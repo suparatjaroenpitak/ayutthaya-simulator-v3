@@ -82,12 +82,21 @@ const T = {
     const r = await ev(() => { const o = {}, p = game.player; const s = game.M.stalls[3]; go(s.x + Math.sin(s.yaw) * 2, s.z + Math.cos(s.yaw) * 2); game.crowd.maxCars = 0; p.food = 20; run(1); const a = game.jobs.action(); o.stall = a?.label; a?.run(); o.food = p.food; const m0 = p.money; const c = new game.Vehicle('tuktuk', 0, 0, 0); game.vehicles.push(c); const n = game.near(300, 400), q = game.M.along(n.e, n.s); c.x = q[0]; c.z = q[1]; p.enter(c); game.jobs.action().run(); for (let i = 0; i < 2; i++) { const k = game.jobs.mark; c.x = k.x; c.z = k.z; c.v = 0; run(.3); } o.taxi = p.money - m0; game.jobs.stop(); const f = game.jobs.shops[0]; go(f.x, f.z); run(.2); const b = game.jobs.action(); o.shop = b?.label; b?.run(); o.open = game.ui.isOpen; game.ui.close(); const l = game.M.lm.sanphet, seen = game.jobs.seen.size; go(l.x + 5, l.z + l.d / 2 - 3); run(.2); o.found = game.jobs.seen.size - seen; return o; });
     ok(r.stall?.includes('กิน') && r.food > 40 && r.taxi > 0 && r.shop && r.open && r.found === 1, 'life', r);
   },
+  /** Officers see, search, lose the player, and arrest one who stands still; the fine follows the stars. */
   async police({ p, ev }) {
+    const h = await ev(() => {
+      const g = game, P = g.police, q = g.player, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; const n = g.near(700, -188), e = g.M.along(n.e, n.s); go(e[0], e[1]); run(.2);
+      const c = new g.Vehicle('police', e[0] + e[2] * 20, e[1] + e[3] * 20, 0); c.driver = q; P.cars = [c]; o.open = P.look();
+      const b = g.M.items.filter((i) => ['shop3', 'shop4', 'office'].includes(i.m)).sort((x, y) => Math.hypot(x.x - q.x, x.z - q.z) - Math.hypot(y.x - q.x, y.z - q.z))[0], s = Math.sin(b.yaw), k = Math.cos(b.yaw); go(b.x + s * 14, b.z + k * 14); c.x = b.x - s * 14; c.z = b.z - k * 14; o.wall = P.look(); P.cars = [];
+      go(e[0], e[1]); g.heat = 0; g.crime(0, q.x, q.z); g.heat = 2.4; run(60, {}, () => P.seen); o.seen = P.seen; o.cars = P.cars.length; const l = { ...P.last }; go(-700, -188); P.seen = false; P.tip = 0; run(2); o.last = Math.hypot(P.last.x - l.x, P.last.z - l.z) < 60; let t = 2; for (; t < 60 && P.stars; t++) run(1); o.t = t; o.free = !g.losing; g.heat = 0; run(.2); P.clear(); return o;
+    });
+    ok(h.open && !h.wall && h.seen && h.cars === 1 && h.last && h.t > 12 && h.t < 58 && h.free, 'sight and escape', h);
+    const m0 = await ev(() => game.player.money - 100 * game.jobs.seen.size);
     const r = await ev(() => { const n = game.near(700, -188), q = game.M.along(n.e, n.s); go(q[0] + 8 * q[3], q[1] - 8 * q[2]); let t = 0; for (; t < 60 && !game.losing; t += 1.5) { game.heat = 3.2; game.player.hp = 100; game.player.down = 0; run(1.5, {}, () => game.losing); } return [t, game.losing, game.police.cars.length]; });
     ok(r[1], 'never arrested', r);
     await p.waitForFunction('!game.losing', null, { timeout: 15000 });
     const a = await ev(() => { run(.2); return [game.heat, game.player.money, game.police.cars.length, game.losing, game.jobs.seen.size]; });
-    ok(a[0] === 0 && a[1] === 425 + 100 * a[4] && a[2] === 0 && !a[3], 'arrest', a);
+    ok(a[0] === 0 && Math.abs(a[1] - (m0 + 100 * a[4]) * .9) <= 10 * a[4] + 1 && a[2] === 0 && !a[3], 'arrest', [m0, ...a]);
   },
   async traffic({ ev }) {
     const r = await ev(() => { go(640, -188); let v = 0, n = 0, off = 0, stuck = 0; for (let i = 0; i < 12; i++) { game.player.hp = 100; run(4); const V = game.vehicles.filter((c) => c.ai); if (i > 5) for (const c of V) { v += Math.abs(c.v); n++; if (game.near(c.x, c.z).d > 8) off++; if (c.ai.stuck > 20) stuck++; } } return { v: v / n, n, off: off / n, stuck: stuck / n, hp: Math.min(...game.vehicles.map((c) => c.hp)) }; });
@@ -236,6 +245,19 @@ const T = {
     const b = await play(4, 8); ok(b.q === 8 && !b.log.length && b.debt === 16000, 'gang story, second half', b);
     const c = await ev(() => { const g = game, G = g.gang, q = g.player, f = g.farm.folk.dao; go(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6); g.jobs.action().run(); let n = 0; while (g.ui.talking && n++ < 9) g.ui.nextTalk(); document.querySelector('#panel li button').click(); const S = G.site, o = {}; const s = G.spot(S.o, 0, 14); go(s.x, s.z); run(.3); o.n = G.thugs.length; const m = q.money; q.hp = 0; run(.1); o.lost = g.losing; o.keep = !!G.bounty; g.losing = false; q.hp = 100; for (const t of G.thugs) G.hit(t, 999, { x: 1, z: 0 }); o.pay = q.money - m; o.done = !G.bounty; return o; });
     ok(c.n === 5 && c.lost && c.keep && c.pay === 1800 && c.done, 'bounty', c);
+  },
+  /** Everybody who gets hurt bleeds: air, clothes, ground; it stops, heals, and can be switched off. */
+  async blood({ p, ev }) {
+    const r = await ev(() => {
+      const g = game, q = g.player, B = g.blood, o = {}, n = () => B.s.filter((x) => x.t < x.l).length; g.crowd.maxCars = 0; const e0 = g.near(700, -188), e = g.M.along(e0.e, e0.s); go(e[0], e[1]); g.crowd.maxPeds = 12; g.crowd.warm = false; run(.2); g.crowd.maxPeds = 0;
+      o.clean = n() === 0 && !(q.wound > 0); q.shot(30, false); run(.1); o.player = [q.wound, n()]; const a = n(); run(3, { z: 1 }); o.trail = n() - a; q.hp = 100; run(.1); o.healed = q.wound;
+      const P = g.crowd.peds.find((x) => x.state === 'walk'); g.crowd.knock(P, 4, 0); run(3); o.ped = [P.wound, !!P.pool, Math.hypot(P.pool?.x - P.x, P.pool?.z - P.z) < 2]; run(8); o.up = P.state; o.pool = P.pool === null;
+      const m = new g.Person('officer', q.x + 1, q.z); m.car = g.vehicles[0] ?? new g.Vehicle('police', q.x + 9, q.z, 0); g.police.men = [m]; g.police.knock(m.x, m.z); o.cop = m.wound; g.police.men = [];
+      const t = Object.assign(new g.Person('man', q.x + 2, q.z), { hp: 100, mood: 'hunt', gun: null }); g.gang.thugs = [t]; g.gang.hit(t, 30, { x: 1, z: 0 }); o.thug = t.wound; g.gang.thugs = [];
+      for (let i = 0; i < 400; i++) B.hit(q, .5); o.most = n(); g.render(.02); o.errors = g.R.info.programs?.filter((x) => x.diagnostics).length ?? 0;
+      g.keep('blood', false); for (const s of B.s) s.t = 99; q.wound = 0; q.shot(20, false); run(.1); g.render(.02); o.off = [q.wound, n(), B.m.visible]; g.keep('blood', true); return o;
+    });
+    ok(r.clean && r.player[0] > .3 && r.player[1] > 1 && r.trail >= 3 && r.healed === 0 && r.ped[0] > 0 && r.ped[1] && r.ped[2] && ['flee', 'walk'].includes(r.up) && r.pool && r.cop > 0 && r.thug > 0 && r.most <= 220 && !r.errors && !(r.off[0] > 0) && r.off[1] === 0 && !r.off[2], 'blood', r);
   },
   /** High and ultra: the passes compile and the picture is neither black nor flat. */
   async ultra({ p, ev }) {

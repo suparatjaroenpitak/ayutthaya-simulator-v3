@@ -64,7 +64,7 @@ function land(g, h, e, d, G) {
   const { kind, q } = h, fall = clamp(1.15 - h.t / G.far * .6, .35, 1);
   if (kind === 'wall') { g.fx.dust(e.x - d.x * .1, e.y - d.y * .1, e.z - d.z * .1, .28, 2); g.fx.sparks(e.x - d.x * .05, e.y, e.z - d.z * .05, 2); return; }
   if (kind === 'car') { q.idle = 0; q.damage(g, G.dmg * .16 * fall, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 4); if (q.driver && q.ai && !q.cop) g.crime(.25, e.x, e.z); return; }
-  g.fx.add(e.x, e.y, e.z, 0, .3, 0, .16, .5, .35, .62, .58, .52, .5);           // a puff of dust from the clothes
+  if (kind === 'target' || !g.blood.on) g.fx.add(e.x, e.y, e.z, 0, .3, 0, .16, .5, .35, .62, .58, .52, .5); else g.blood.hit(q, G.dmg / 90, d, e);      // a puff of dust, or a wound
   if (kind === 'target') { g.gang.knockTarget(q); return; }
   g.sound.hit(q, .35);
   if (kind === 'thug') g.gang.hit(q, G.dmg * fall, d);
@@ -104,7 +104,7 @@ export function fire(g, p, id) {
   }
   flash(g, id, p.gunMat(), ends);
   C.pitch = clamp(C.pitch - G.kick, -.75, 1.25); C.shakeV = Math.min(.5, C.shakeV + G.kick * 1.6);
-  if (!g.gang.quiet(p)) { g.crime(.2, p.x, p.z); }
+  if (!g.gang.quiet(p)) { g.crime(.14, p.x, p.z); }
   if (!free) g.crowd.panic(p.x, p.z, 45);
   if (s.mag <= 0 && p.ammo[id] > 0) reload(g, p, id);
   return true;

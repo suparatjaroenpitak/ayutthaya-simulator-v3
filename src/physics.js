@@ -23,6 +23,20 @@ export function deck(x, z) {
   return y;
 }
 
+/** Pavements beside the main streets are 17 cm high (world.js draws them: 3.4 m wide, open at the corners). */
+const PAVE = .17, PK = 32, pgrid = new Map();
+for (const e of M.edges) if (e.cls === 'main') for (let i = 1; i < e.pts.length; i++) {
+  const [ax, az] = e.pts[i - 1], [bx, bz] = e.pts[i], l = Math.hypot(bx - ax, bz - az), r = e.w / 2 + 3.4, q = { e, ax, az, ux: (bx - ax) / l, uz: (bz - az) / l, l, s: e.len[i - 1] };
+  for (let X = Math.floor((Math.min(ax, bx) - r) / PK); X <= Math.floor((Math.max(ax, bx) + r) / PK); X++) for (let Z = Math.floor((Math.min(az, bz) - r) / PK); Z <= Math.floor((Math.max(az, bz) + r) / PK); Z++) { const k = X * 4096 + Z; if (!pgrid.has(k)) pgrid.set(k, []); pgrid.get(k).push(q); }
+}
+export function pavement(x, z) {
+  for (const q of pgrid.get(Math.floor(x / PK) * 4096 + Math.floor(z / PK)) ?? []) {
+    const dx = x - q.ax, dz = z - q.az, t = dx * q.ux + dz * q.uz, o = Math.abs(dx * q.uz - dz * q.ux) - q.e.w / 2, s = q.s + t;
+    if (t >= 0 && t <= q.l && o >= 0 && o <= 3.4 && s > 9.5 && s < q.e.L - 9.5) return M.LAND + PAVE + M.lift(q.e, s);
+  }
+  return -1e9;
+}
+
 export class Physics {
   constructor(world) { this.world = world; this.damaged = new Map(); }
 
@@ -55,6 +69,7 @@ export class Physics {
     let h = M.landY(x, z);
     const d = deck(x, z);
     if (d > h && d < y + 1.2) h = d;
+    const pv = pavement(x, z); if (pv > h && pv <= y + step) h = pv;
     for (const o of this.world.near(x, z)) {
       const c = Math.cos(o.yaw), s = Math.sin(o.yaw), dx = x - o.x, dz = z - o.z, u = dx * c - dz * s, v = dx * s + dz * c, m = A.models[o.m];
       if (u < m.min[0] - .5 || u > m.max[0] + .5 || v < m.min[2] - .5 || v > m.max[2] + .5) continue;

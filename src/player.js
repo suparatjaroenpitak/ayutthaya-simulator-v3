@@ -148,7 +148,7 @@ export class Player extends Person {
 
   fall(vx, vz, dmg) { this.vx = vx; this.vz = vz; this.yaw = Math.atan2(-vx, -vz); this.down = 2.6; this.play('Fall', 1.3); this.hurt(dmg); }
 
-  hurt(n) { this.hp = Math.max(0, this.hp - n); if (n > 1) this.g.ui.flash(); }
+  hurt(n) { this.hp = Math.max(0, this.hp - n); if (n > 1) { this.g.ui.flash(); this.g.blood.hit(this, n / 30); } }
 
   /** Hit by a bullet or a stick: a vest takes most of a bullet. */
   shot(n, bullet = true) { if (bullet && this.armor > 0) { const k = Math.min(this.armor, n * .65); this.armor -= k; n -= k; } this.hurt(n); }

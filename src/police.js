@@ -1,49 +1,70 @@
-// Crime and police. No shooting: officers chase, and arrest when they stay close.
+// Crime and police. No shooting: officers chase what they can see, look around where they saw the player last, and arrest when they stay close.
 import { nearestRoad, Person, Vehicle, turn } from './actors.js';
 import * as M from './map.js';
 import { clamp, wrap } from './util.js';
 
+// by number of stars
+const CARS = [0, 1, 1, 2, 3, 4], WAIT = [0, 14, 12, 10, 8, 6], RUN = [0, 3.4, 3.6, 3.9, 4.2, 4.5], TOP = [0, 17, 21, 25, 29, 33];
+
 export class Police {
-  constructor(g) { this.g = g; this.cars = []; this.men = []; this.t = 0; this.arrest = 0; this.quiet = 0; }
+  constructor(g) { this.g = g; this.cars = []; this.men = []; this.t = 0; this.arrest = 0; this.quiet = 0; this.last = null; this.tip = 0; }                    // tip: seconds in which people on the street still point out the way
 
   get stars() { return Math.min(5, Math.floor(this.g.heat)); }
+
+  /** They have given up the search and go on patrol. */
+  get lost() { return this.quiet > 14 + 4 * this.stars; }
+
+  /** Somebody called: the officers know this place. */
+  report(at) { if (!this.stars) return; this.quiet = 0; this.last = { x: at.x, z: at.z }; if (at === this.g.player) this.tip = 4 + 3 * this.stars; if (!this.told) { this.told = true; this.g.ui.toast('ตำรวจตามแล้ว หลบให้พ้นสายตา เช่นหลังตึก แล้วดาวจะค่อย ๆ หาย'); } }
+
+  /** Does one of them have a free view of the player? */
+  look() {
+    const g = this.g, p = g.player, far = g.hour < 5.5 || g.hour > 19 ? 42 : 60;
+    return [...this.cars.filter((c) => c.driver), ...this.men.filter((m) => !(m.downT > 0))].some((c) => {
+      const dx = p.x - c.x, dy = p.y - c.y - .1, dz = p.z - c.z, l = Math.hypot(dx, dy, dz) || 1;
+      return l < 3 || (l < far && g.phys.ray(c.x, c.y + 1.5, c.z, dx / l, dy / l, dz / l, l).t >= l - .5);
+    });
+  }
 
   update(dt) {
     const g = this.g, p = g.player, S = this.stars;
     this.cars = this.cars.filter((c) => g.vehicles.includes(c) && c.cop);
-    const seen = Math.min(...[...this.cars, ...this.men].map((c) => Math.hypot(c.x - p.x, c.z - p.z)), 999) < 75;
-    this.quiet = seen ? 0 : this.quiet + dt;
-    if (g.heat > 0) g.heat = Math.max(0, g.heat - dt * (S ? (this.quiet > 9 ? .11 : 0) : .03));
+    if ((this.lookT = (this.lookT ?? 0) - dt) < 0) { this.lookT = .25; this.seen = S > 0 && this.look(); }
+    if (!S) this.last = null; else if (this.seen || !this.last || (this.tip -= dt) > 0) this.last = { x: p.x, z: p.z };
+    const L = this.last, came = L && [...this.cars, ...this.men].some((c) => Math.hypot(c.x - L.x, c.z - L.z) < 40);
+    this.quiet = this.seen ? 0 : this.quiet + dt * (came ? 1 : .5);                // the search starts when they get there
+    if (g.heat > 0) g.heat = Math.max(0, g.heat - dt * (S ? (this.quiet > 11 + 2 * S ? .12 : 0) : .05));
     this.t -= dt;
     this.rt = (this.rt ?? 0) - dt;
     if (S && this.rt < 0) { this.rt = 1.5; this.route(); }
-    if (S && this.t < 0 && this.cars.length < [0, 1, 2, 3, 4, 6][S]) { this.t = 5; this.spawn(); }
+    if (S && !this.lost && this.t < 0 && this.cars.length < CARS[S]) { this.t = WAIT[S]; this.spawn(); }
     for (const c of this.cars) this.chase(c, dt, S);
     let close = false;
     for (const m of this.men) {
       m.tick(dt);
-      const dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz);
+      const L = this.last ?? p, dx = L.x - m.x, dz = L.z - m.z, d = Math.hypot(dx, dz) || 1, near = Math.hypot(p.x - m.x, p.z - m.z);
       if (m.downT > 0) { m.downT -= dt; if (m.clip === 'Fall' && m.done()) m.play('Lie'); continue; }
-      if (S && !p.car && d < 60) {
-        const v = d > 1.3 ? 4.7 : 0; m.x += dx / d * v * dt; m.z += dz / d * v * dt; m.yaw = turn(m.yaw, Math.atan2(dx, dz), 9 * dt); m.play(v ? 'Run' : 'Work', 1.5);
-        if (d < 1.9) close = true;
+      if (S && !this.lost && !p.car && d < 45) {
+        m.puff = ((m.puff ?? 0) + dt) % 12;                                       // out of breath now and then
+        const v = d > 1.3 ? RUN[S] * (m.puff > 9 ? .55 : 1) : 0; m.x += dx / d * v * dt; m.z += dz / d * v * dt; m.yaw = turn(m.yaw, Math.atan2(dx, dz), 9 * dt); m.play(v ? 'Run' : this.seen ? 'Work' : 'Idle', v ? v / 3.1 : 1.5);
+        if (near < 1.8) close = true;
       } else { const c = m.car, ex = c.x - m.x, ez = c.z - m.z, e = Math.hypot(ex, ez); m.play('Run', 1.4); m.x += ex / e * 4.2 * dt; m.z += ez / e * 4.2 * dt; m.yaw = turn(m.yaw, Math.atan2(ex, ez), 9 * dt); if (e < 2.2 || !g.vehicles.includes(c)) { m.gone = true; if (c.cop) { c.driver = m; c.outT = 0; } } }
       g.phys.walls(m, .35, m.y + .5, m.y + 1.6);
       m.y = g.phys.floor(m.x, m.z, m.y, .5);
-      for (const c of g.vehicles) if (Math.hypot(c.vx ?? 0, c.vz ?? 0) > 4 && Math.hypot(c.x - m.x, c.z - m.z) < 1.6) { m.downT = 6; m.play('Fall', 1.2); if (c === p.car) g.crime(1, m.x, m.z); }
+      for (const c of g.vehicles) if (Math.hypot(c.vx ?? 0, c.vz ?? 0) > 4 && Math.hypot(c.x - m.x, c.z - m.z) < 1.6) { m.downT = 9; m.play('Fall', 1.2); g.blood.hit(m, .7, { x: c.vx / 9, z: c.vz / 9 }); if (c === p.car) g.crime(1, m.x, m.z); }
     }
     this.men = this.men.filter((m) => !m.gone && Math.hypot(m.x - p.x, m.z - p.z) < 200);
     if (S && p.car && Math.abs(p.car.v) < 1.6 && this.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 6.5)) close = true;
-    this.arrest = clamp(this.arrest + dt * (close && S ? .42 : -.5), 0, 1);
+    this.arrest = clamp(this.arrest + dt * (close && S ? (.14 + .04 * S) * (p.car ? .65 : p.speed > 2 ? .3 : 1) : -.7), 0, 1);
     if (this.arrest >= 1) { this.arrest = 0; g.busted(); }
   }
 
   /** The player floors an officer. */
-  knock(x, z) { for (const m of this.men) if (!(m.downT > 0) && Math.hypot(m.x - x, m.z - z) < 1.5) { m.downT = 7; m.play('Fall', 1.2); this.g.crime(1.2, x, z); } }
+  knock(x, z) { for (const m of this.men) if (!(m.downT > 0) && Math.hypot(m.x - x, m.z - z) < 1.5) { m.downT = 10; m.play('Fall', 1.2); this.g.blood.hit(m, .4, { x: 0, z: 0 }); this.g.crime(1.2, x, z); } }
 
   /** Road distance from every junction to the player (Dijkstra on the street graph). */
   route() {
-    const p = this.g.player, r = this.to = nearestRoad(p.x, p.z), D = this.D = new Float64Array(M.nodes.length).fill(1e9), open = new Set([r.e.a, r.e.b]);
+    const p = this.last ?? this.g.player, r = this.to = nearestRoad(p.x, p.z), D = this.D = new Float64Array(M.nodes.length).fill(1e9), open = new Set([r.e.a, r.e.b]);
     D[r.e.a] = r.s; D[r.e.b] = r.e.L - r.s;
     while (open.size) {
       let n = -1;
@@ -57,24 +78,25 @@ export class Police {
   cost(e, n) { if (!this.D) this.route(); if (e === this.to.e) return e.a === n ? this.to.s : e.L - this.to.s; return e.L + this.D[e.a === n ? e.b : e.a]; }
 
   spawn() {
-    const g = this.g, p = g.player;
+    const g = this.g, p = g.player, l = this.last ?? p;                          // they come to where the player was seen
     for (let k = 0; k < 40; k++) {
-      const a = Math.random() * 6.28, d = 130 + Math.random() * 90, n = nearestRoad(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d), [x, z] = M.along(n.e, n.s);
+      const a = Math.random() * 6.28, d = 120 + Math.random() * 80, n = nearestRoad(l.x + Math.cos(a) * d, l.z + Math.sin(a) * d), [x, z] = M.along(n.e, n.s);
       if (n.d > 50 || Math.hypot(x - p.x, z - p.z) < 95) continue;
       this.route();
       const toB = n.e === this.to.e ? this.to.s > n.s : n.e.L - n.s + this.D[n.e.b] < n.s + this.D[n.e.a], c = g.crowd.car('police', n.e, toB ? 1 : -1, clamp(n.s, 8, n.e.L - 8));
-      c.c = [1, 1, 1]; c.cop = true; c.driver = new Person('officer', x, z); c.ai.want = 24; c.v = 12;
+      c.c = [1, 1, 1]; c.cop = true; c.driver = new Person('officer', x, z); c.ai.want = 16; c.v = 12;
       this.cars.push(c);
       return c;
     }
   }
 
   chase(c, dt, S) {
-    const g = this.g, p = g.player, dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+    const g = this.g, p = g.player, L = this.last ?? p, dx = L.x - c.x, dz = L.z - c.z, d = Math.hypot(dx, dz);
+    if (this.lost) S = 0;
     c.chase = S ? p : null;
     if (!c.ai) return;
     if (!S) { c.ai.want = 11; c.calm = (c.calm ?? 0) + dt; if (c.driver) g.crowd.drive(c, dt); if (c.calm > 12) c.cop = d < 90; return; }
-    c.calm = 0; c.ai.want = 25;
+    c.calm = 0; c.ai.want = TOP[S];
     if (!c.driver) { c.drive(dt, 0, 0, true); return; }
     if (!p.car && d < 15) {                                       // get out and run
       c.drive(dt, 0, 0, true);
@@ -82,14 +104,15 @@ export class Police {
       return;
     }
     if (d < 55) {
-      const lead = clamp(d / 22, 0, 1.2), tx = p.x + (p.car?.vx ?? 0) * lead, tz = p.z + (p.car?.vz ?? 0) * lead, e = wrap(Math.atan2(tx - c.x, tz - c.z) - c.yaw);
+      const lead = clamp(d / 22, 0, 1.2), mv = this.seen ? p.car : null, tx = L.x + (mv?.vx ?? 0) * lead, tz = L.z + (mv?.vz ?? 0) * lead, e = wrap(Math.atan2(tx - c.x, tz - c.z) - c.yaw);
       c.stuckT = Math.abs(c.v) < 1 ? (c.stuckT ?? 0) + dt : 0;
       if (c.stuckT > 1.2) c.rev = 1.1;
-      if (c.rev > 0) { c.rev -= dt; c.drive(dt, -1, -Math.sign(e)); } else c.drive(dt, Math.abs(e) > 1.3 && Math.abs(c.v) > 9 ? -.6 : 1, clamp(e * 2.4, -1, 1), Math.abs(e) > 1.5 && Math.abs(c.v) > 10);
+      const top = S < 3 && d < 14 ? Math.min(TOP[S], Math.abs(p.car?.v ?? 0) + 3) : TOP[S];      // one or two stars: follow closely, do not ram
+      if (!this.seen && d < 9) c.drive(dt, 0, 0, true); else if (c.rev > 0) { c.rev -= dt; c.drive(dt, -1, -Math.sign(e)); } else c.drive(dt, Math.abs(e) > 1.3 && Math.abs(c.v) > 9 ? -.6 : c.v > top + 3 ? -.4 : c.v > top ? 0 : 1, clamp(e * 2.4, -1, 1), Math.abs(e) > 1.5 && Math.abs(c.v) > 10);
       const n = nearestRoad(c.x, c.z); c.ai.e = n.e; c.ai.s = n.s; c.ai.next = null; const q = M.along(n.e, n.s); c.ai.dir = q[2] * Math.sin(c.yaw) + q[3] * Math.cos(c.yaw) > 0 ? 1 : -1;
     } else g.crowd.drive(c, dt);
   }
 
-  clear() { for (const c of this.cars) { const i = this.g.vehicles.indexOf(c); if (i >= 0 && c !== this.g.player.car) this.g.vehicles.splice(i, 1); } this.cars = []; this.men = []; }
+  clear() { for (const c of this.cars) { const i = this.g.vehicles.indexOf(c); if (i >= 0 && c !== this.g.player.car) this.g.vehicles.splice(i, 1); } this.cars = []; this.men = []; this.last = null; this.seen = false; this.arrest = 0; this.tip = 0; }
 }
 void Vehicle;

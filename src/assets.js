@@ -169,6 +169,7 @@ export async function loadUltra(progress) {
 const VHEAD = (skin) => /* glsl */`
 attribute vec3 aCol; attribute vec3 aLay; attribute float aAO;
 varying vec2 vUvA; varying vec3 vTint; varying float vAO; varying vec3 vWorld; flat varying float vLayer; flat varying float vFlag; flat varying float vSeed;
+${skin ? 'varying vec3 vBody; flat varying float vWound;' : ''}
 uniform float uTime; uniform float uLeaf;
 ${skin ? `attribute vec4 aBone; attribute vec4 aWeight; attribute vec4 iAnim; attribute vec3 iCs; uniform highp sampler2D uBones;
 mat4 boneAt(float b, float f){ int x = int(b + .5) * 3, y = int(f + .5); return mat4(texelFetch(uBones, ivec2(x, y), 0), texelFetch(uBones, ivec2(x + 1, y), 0), texelFetch(uBones, ivec2(x + 2, y), 0), vec4(0., 0., 0., 1.)); }
@@ -179,7 +180,7 @@ const SKIN = `mat4 skM = transpose(iAnim.z > .999 ? skinAt(iAnim.y) : iAnim.z < 
 const VPOS = (skin) => /* glsl */`
 #include <begin_vertex>
 vLayer = aLay.x; vFlag = aLay.y; vAO = aAO; vUvA = uv; vTint = aCol;
-${skin ? `transformed = (skM * vec4(transformed, 1.)).xyz;
+${skin ? `vBody = position; vWound = iAnim.w; transformed = (skM * vec4(transformed, 1.)).xyz;
 if (aLay.z > .5) vTint *= aLay.z < 1.5 ? iC1() : unpackCol(aLay.z < 2.5 ? iCs.x : aLay.z < 3.5 ? iCs.y : iCs.z);` : `
 #ifdef USE_INSTANCING_COLOR
 if (mod(vFlag, 2.) > .5) vTint *= instanceColor;
@@ -225,7 +226,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
       v = depth ? v.replace('#include <begin_vertex>', SKIN + '\n#include <begin_vertex>') : v.replace('#include <beginnormal_vertex>', SKIN + '\n#include <beginnormal_vertex>\nobjectNormal = mat3(skM) * objectNormal;');
     }
     s.vertexShader = v;
-    let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD);
+    let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD + (skin ? '\nvarying vec3 vBody; flat varying float vWound;' : ''));
     const isLeaf = '(' + ['Leaf', 'Palm', 'Grass', 'Flower', 'Blade'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
     if (depth) {
       f = f.replace('#include <map_fragment>', `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < cut(vUvA)) discard;`);
@@ -249,6 +250,11 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
         bool gloss = vFlag > 3.5;                                      // polished car paint: no scratches, sharp reflections
         if (gloss) tc.rgb = vec3(.88);
         diffuseColor.rgb = tc.rgb * vTint;
+        ${skin ? `if (vWound > .02) {                                          // blood on the clothes, most of it on the chest
+          vec2 bq = vBody.xy * 11. + vBody.z * 6., bi = floor(bq), bf = smoothstep(0., 1., fract(bq));
+          float bn = mix(mix(h21(bi), h21(bi + vec2(1., 0.)), bf.x), mix(h21(bi + vec2(0., 1.)), h21(bi + 1.), bf.x), bf.y) + .3 * (1. - min(1., abs(vBody.y - 1.2) * 1.8 + abs(vBody.x) * 1.4));
+          float bk = 1.06 - .5 * vWound; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15, .005, .004), .92 * smoothstep(bk, bk + .07, bn));
+        }` : ''}
         vec3 tn = textureGrad(uN, vec3(uvA, vLayer), gx, gy).xyz;
         vec2 pq = vWorld.xz * .42, pi = floor(pq), pf = smoothstep(0., 1., fract(pq)); float puddle = smoothstep(.50, .66, mix(mix(h21(pi), h21(pi + vec2(1., 0.)), pf.x), mix(h21(pi + vec2(0., 1.)), h21(pi + 1.), pf.x), pf.y) + .12 * (.5 - tn.z));
         float wetK = uWet > .01 && !leaf ? uWet * smoothstep(.55, .95, inverseTransformDirection(normalize(vNormal), viewMatrix).y) * vAO : 0.;

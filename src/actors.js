@@ -34,7 +34,7 @@ export class Person {
     const q = Math.hypot(this.x - cx, this.z - cz);
     if (q > 170 * D) return;
     const b = world.person(this.kind, q < world.hi * .5 ? 'h' : q < 26 * D ? 0 : 1), i = b.push(mat(this.x, this.y, this.z, this.yaw), this.shirt), g = b.mesh.geometry.attributes;
-    g.iAnim.array.set([this.frame(this.last, this.lt), this.frame(this.clip, this.t), this.mix, 0], i * 4);
+    g.iAnim.array.set([this.frame(this.last, this.lt), this.frame(this.clip, this.t), this.mix, world.blood ? this.wound ?? 0 : 0], i * 4);
     g.iCs.array.set([pack(this.pants), pack(this.skin), pack(this.hair)], i * 3);
   }
 
@@ -153,7 +153,7 @@ export class Vehicle {
             c.yaw += (R() - .5) * .04 * rel * (1 - k);
             this.damage(g, rel * k, p.x, p.z); c.damage(g, rel * (1 - k), p.x, p.z);
             if (c.ai) c.ai.stun = 1.5;
-            if (this.driver === g.player && rel > 4) g.crime?.(c.kind === 'police' ? .8 : .12, this.x, this.z);
+            if (this.driver === g.player && rel > 4) g.crime?.(c.kind === 'police' ? .45 : .06, this.x, this.z);
           }
         }
       }
@@ -318,7 +318,7 @@ export class Crowd {
 
   panic(x, z, r) { for (const p of this.peds) if (Math.hypot(p.x - x, p.z - z) < r) this.scare(p, x, z, 6 + R() * 5); }
 
-  knock(p, vx, vz) { if (p.state === 'fall' || p.state === 'lie') return; p.state = 'fall'; p.keep = false; p.vx = vx; p.vz = vz; p.yaw = Math.atan2(-vx, -vz); p.play('Fall', 1.2); }
+  knock(p, vx, vz) { if (p.state === 'fall' || p.state === 'lie') return; p.state = 'fall'; p.keep = false; p.vx = vx; p.vz = vz; p.yaw = Math.atan2(-vx, -vz); p.play('Fall', 1.2); this.g.blood.hit(p, Math.hypot(vx, vz) / 9, { x: vx / 7, z: vz / 7 }); }
 
   ped(p, dt) {
     const g = this.g;
@@ -353,12 +353,12 @@ export class Crowd {
       g.phys.walls(p, .3, p.y + .3, p.y + 1);
       if (p.done()) { p.state = 'lie'; p.wait = 4 + R() * 4; p.play('Lie'); }
     } else if (p.state === 'lie') { p.wait -= dt; if (p.wait < 0) { p.play('Idle'); this.scareUp(p); } } else if (p.state === 'work') p.play('Work'); else if (p.state === 'wave') p.play('Wave');
-    if (p.state !== 'ride') p.y = damp(p.y, g.phys.floor(p.x, p.z, p.y, .4) + (p.state === 'walk' && p.walk.e.cls === 'main' ? .17 : 0), 12, dt);
+    if (p.state !== 'ride') p.y = damp(p.y, g.phys.floor(p.x, p.z, p.y, .4), 12, dt);
     if (p.state === 'walk' || p.state === 'flee' || p.state === 'work' || p.state === 'wave') for (const c of g.vehicles) {
       const sp = Math.hypot(c.vx ?? 0, c.vz ?? 0);
       if (sp < 2.2) continue;
       const dx = p.x - c.x, dz = p.z - c.z, f = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), l = dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw);
-      if (Math.abs(f) < c.L / 2 + .3 && Math.abs(l) < c.W / 2 + .25 && Math.abs(p.y - c.y) < 2) { this.knock(p, c.vx * .75, c.vz * .75); g.sound?.hit(p, .3); if (c === g.player.car) { g.crime?.(.7, p.x, p.z); this.panic(p.x, p.z, 25); } } else if (c === g.player.car && f > 0 && f < sp * .8 && Math.abs(l) < 1.8 && p.state === 'walk') this.scare(p, c.x + Math.cos(c.yaw) * -Math.sign(l) * 4, c.z + Math.sin(c.yaw) * Math.sign(l) * 4, 2.5);
+      if (Math.abs(f) < c.L / 2 + .3 && Math.abs(l) < c.W / 2 + .25 && Math.abs(p.y - c.y) < 2) { this.knock(p, c.vx * .75, c.vz * .75); g.sound?.hit(p, .3); if (c === g.player.car) { g.crime?.(.55, p.x, p.z); this.panic(p.x, p.z, 25); } } else if (c === g.player.car && f > 0 && f < sp * .8 && Math.abs(l) < 1.8 && p.state === 'walk') this.scare(p, c.x + Math.cos(c.yaw) * -Math.sign(l) * 4, c.z + Math.sin(c.yaw) * Math.sign(l) * 4, 2.5);
     }
   }
 

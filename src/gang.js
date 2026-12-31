@@ -184,6 +184,7 @@ export class Gang {
     if (t.hp <= 0) return;
     const g = this.g;
     this.alarm(t); t.mood = 'hunt';
+    g.blood.hit(t, n / 70, d);
     t.hp -= n; t.stun = t.boss ? .12 : .4; g.ui.hitmark();
     if (t.hp > 0) return;
     t.hp = 0; t.aim = false;
