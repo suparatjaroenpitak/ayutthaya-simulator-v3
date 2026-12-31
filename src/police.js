@@ -43,6 +43,7 @@ export class Police {
     for (const m of this.men) {
       m.tick(dt);
       const L = this.last ?? p, dx = L.x - m.x, dz = L.z - m.z, d = Math.hypot(dx, dz) || 1, near = Math.hypot(p.x - m.x, p.z - m.z);
+      if (m.dead) m.gone ||= (m.goneT -= dt) < 0;
       if (m.downT > 0) { m.downT -= dt; if (m.clip === 'Fall' && m.done()) m.play('Lie'); continue; }
       if (S && !this.lost && !p.car && d < 45) {
         m.puff = ((m.puff ?? 0) + dt) % 12;                                       // out of breath now and then
@@ -51,12 +52,22 @@ export class Police {
       } else { const c = m.car, ex = c.x - m.x, ez = c.z - m.z, e = Math.hypot(ex, ez); m.play('Run', 1.4); m.x += ex / e * 4.2 * dt; m.z += ez / e * 4.2 * dt; m.yaw = turn(m.yaw, Math.atan2(ex, ez), 9 * dt); if (e < 2.2 || !g.vehicles.includes(c)) { m.gone = true; if (c.cop) { c.driver = m; c.outT = 0; } } }
       { const h = g.phys.walls(m, .35, m.y + .5, m.y + 1.6); if (h?.door) g.doors.set(h.door.o, h.door.n, true); }
       m.y = g.phys.floor(m.x, m.z, m.y, .5);
-      for (const c of g.vehicles) if (Math.hypot(c.vx ?? 0, c.vz ?? 0) > 4 && Math.hypot(c.x - m.x, c.z - m.z) < 1.6) { m.downT = 9; m.play('Fall', 1.2); g.blood.hit(m, .7, { x: c.vx / 9, z: c.vz / 9 }); if (c === p.car) g.crime(1, m.x, m.z); }
+      for (const c of g.vehicles) if (Math.hypot(c.vx ?? 0, c.vz ?? 0) > 4 && Math.hypot(c.x - m.x, c.z - m.z) < 1.6) { m.downT = 9; m.play('Fall', 1.2); g.blood.hit(m, .7, { x: c.vx / 9, z: c.vz / 9 }); if (c === p.car) { g.crime(1, m.x, m.z); this.hurt(m, Math.hypot(c.vx, c.vz) * 5.5); } }
     }
     this.men = this.men.filter((m) => !m.gone && Math.hypot(m.x - p.x, m.z - p.z) < 200);
     if (S && p.car && Math.abs(p.car.v) < 1.6 && this.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 6.5)) close = true;
     this.arrest = clamp(this.arrest + dt * (close && S ? (.14 + .04 * S) * (p.car ? .65 : p.speed > 2 ? .3 : 1) : -.7), 0, 1);
     if (this.arrest >= 1) { this.arrest = 0; g.busted(); }
+  }
+
+  /** The player hurts an officer: down for a while, or dead. */
+  hurt(m, n) {
+    if (m.dead) return;
+    if (!(m.downT > 0)) this.knock(m.x, m.z);
+    m.hp -= n;
+    if (m.hp > 0) return;
+    m.dead = true; m.downT = 1e9; m.goneT = 25; this.g.crime(.8, m.x, m.z); this.g.reward(m);
+    if (m.car && !m.car.driver) { m.car.cop = false; m.car.ai = null; }                 // nobody comes back to this car
   }
 
   /** The player floors an officer. */

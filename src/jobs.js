@@ -27,7 +27,8 @@ export class Jobs {
 
   /** What E / the action button does here: {label, run} */
   action() {
-    const g = this.g, p = g.player, shut = !p.car && p.down <= 0 ? g.doors.action(p, true) : null, f = shut ?? g.gang.action() ?? g.farm.action();   // a shut door first, an open one last
+    const g = this.g, p = g.player, coin = g.coins.action(); if (coin) return coin;
+    const shut = !p.car && p.down <= 0 ? g.doors.action(p, true) : null, f = shut ?? g.gang.action() ?? g.farm.action();   // a shut door first, an open one last
     if (f) return f;
     if (p.car) {
       const s = this.gas.find((q) => dist(q, p) < 11);
@@ -72,7 +73,7 @@ export class Jobs {
 
   fare() { const g = this.g, k = somewhere(g.player, 110, 420), p = new Person(pick(['man', 'woman', 'woman_skirt', 'man_cap']), k.x, k.z, Math.atan2(k.rx - k.x, k.rz - k.z)); p.state = 'wave'; p.keep = true; g.crowd.peds.push(p); this.job.p = p; this.job.step = 'pick'; this.to(k, 'ไปรับผู้โดยสาร'); }
 
-  stop(why) { const j = this.job; if (!j) return; if (j.p) { j.p.keep = false; if (j.p.state !== 'fall' && j.p.state !== 'lie') { j.p.state = 'x'; this.g.crowd.scare(j.p, j.p.x + 1, j.p.z, .1); } } this.job = null; this.mark = null; this.text = ''; if (why) this.g.ui.toast(why); }
+  stop(why) { const j = this.job; if (!j) return; if (j.p) { j.p.keep = false; if (j.p.state !== 'fall' && j.p.state !== 'lie' && !j.p.dead) { j.p.state = 'x'; this.g.crowd.scare(j.p, j.p.x + 1, j.p.z, .1); } } this.job = null; this.mark = null; this.text = ''; if (why) this.g.ui.toast(why); }
 
   update(dt) {
     const g = this.g, p = g.player, j = this.job, c = p.car;

@@ -353,20 +353,41 @@ const T = {
     await ev(() => { window.run = (s, inp = {}, cb) => { game.input.read = () => ({ x: 0, z: 0, ...inp }); for (let t = 0; t < s; t += 1 / 40) { game.step(1 / 40); if (cb?.()) break; } delete game.input.read; game.cam.update(1 / 40); }; window.go = (x, z, yaw = 0) => { const q = game.player; Object.assign(q, { down: 0, hp: 100, x, z, y: 2.3, yaw, vy: 0, speed: 0 }); game.cam.yaw = yaw; }; });
     const b = await play(4, 8); ok(b.q === 8 && !b.log.length && b.debt === 16000, 'gang story, second half', b);
     const c = await ev(() => { const g = game, G = g.gang, q = g.player, f = g.farm.folk.dao; go(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6); g.jobs.action().run(); let n = 0; while (g.ui.talking && n++ < 9) g.ui.nextTalk(); document.querySelector('#panel li button').click(); const S = G.site, o = {}; const s = G.spot(S.o, 0, 14); go(s.x, s.z); run(.3); o.n = G.thugs.length; const m = q.money; q.hp = 0; run(.1); o.lost = g.losing; o.keep = !!G.bounty; g.losing = false; q.hp = 100; for (const t of G.thugs) G.hit(t, 999, { x: 1, z: 0 }); o.pay = q.money - m; o.done = !G.bounty; return o; });
-    ok(c.n === 5 && c.lost && c.keep && c.pay === 1800 && c.done, 'bounty', c);
+    ok(c.n === 5 && c.lost && c.keep && c.pay >= 2200 && c.pay <= 3800 && c.done, 'bounty', c);
   },
-  /** Everybody who gets hurt bleeds: air, clothes, ground; it stops, heals, and can be switched off. */
+  /** Killing pays a random sum (only what the player did himself), and gold coins lie in the rooms. */
+  async money({ ev }) {
+    const r = await ev(() => {
+      const g = game, q = g.player, o = {}, cash = (f) => { const a = q.money; f(); return q.money - a; }, d = { x: 1, z: 0 }; g.crowd.maxCars = g.crowd.maxPeds = 0; const n0 = g.near(700, -188), e = g.M.along(n0.e, n0.s); go(e[0], e[1]); run(.2); g.crowd.peds.length = 0;
+      const man = (k, x = 3) => new g.Person(k, q.x + x, q.z), put = () => { const p = man('man'); p.state = 'walk'; p.walk = { e: n0.e, s: n0.s, dir: 1, side: 1, off: 4 }; p.speed = 1.2; g.crowd.peds.push(p); return p; };
+      let P = put(); o.push = cash(() => g.crowd.knock(P, 3, 0, 20, true)); o.alive = P.dead; run(12); o.up = P.state;
+      o.paid = []; for (let i = 0; i < 12; i++) { P = put(); o.paid.push(cash(() => { for (let k = 0; k < 9; k++) g.crowd.knock(P, 3, 0, 20, true); })); }
+      run(9); o.lies = [P.dead, P.clip]; run(18); o.gone = g.crowd.peds.includes(P); P = put(); o.others = cash(() => g.crowd.knock(P, 3, 0, 200)); o.otherDead = P.dead;
+      const m = man('officer'); m.car = new g.Vehicle('police', q.x + 9, q.z, 0); m.car.cop = true; g.police.men = [m]; o.cop = cash(() => { for (let k = 0; k < 6; k++) g.police.hurt(m, 27); }); o.car = m.car.cop; g.police.men = []; g.heat = 0;
+      const t = Object.assign(man('man'), { hp: 100, mood: 'hunt', gun: null }); g.gang.thugs = [t]; o.thug = cash(() => { for (let k = 0; k < 6; k++) g.gang.hit(t, 27, d); }); g.gang.thugs = [];
+      // coins: in every kind of building with rooms, near the floor of a room, and they can be picked up
+      const C = g.coins, seen = new Set(); o.bad = []; o.n = []; o.high = 0; for (const b of g.M.items) { const R = g.A.models[b.m].rooms; if (!R || seen.has(b.m)) continue; seen.add(b.m); const L = C.place(b); o.n.push(L.length); if (!L.length) o.bad.push(b.m); for (const l of L) { if (l.y - b.y > Math.min(...R.map((z) => z[1])) + .25) o.high++; if (g.phys.indoors(l.x, l.y + .5, l.z) !== b) o.bad.push(b.m + '!'); } }
+      const b = g.M.items.find((x) => x.m === 'h24'), R = g.A.models.h24.rooms[0], c = Math.cos(b.yaw), s = Math.sin(b.yaw); go(b.x + R[0] * c + R[2] * s, b.z - R[0] * s + R[2] * c); q.y = b.y + R[1] + .05; run(.8); o.inside = g.phys.indoors(q.x, q.y + 1, q.z) === b; o.list = C.list.length; const same = JSON.stringify(C.place(b)) === JSON.stringify(C.place(b));
+      o.sums = []; const l = { ...C.list[0] }, N = C.list.length; q.x = l.x + .9; q.z = l.z; q.y = l.y; let k = 0; for (; k < 16; k++) { q.x = l.x + .9 * Math.cos(k * .4); q.z = l.z + .9 * Math.sin(k * .4); if (g.jobs.action()?.label === 'เก็บเหรียญทอง') break; }
+      o.label = g.jobs.action()?.label; o.sums.push(cash(() => g.key('KeyE'))); o.left = N - C.list.length; for (let i = 0; i < 30; i++) o.sums.push(cash(() => C.take({ id: 'x' }))); C.got.delete('x');
+      const sv = JSON.parse(JSON.stringify(C.save())); C.load(sv); q.x = b.x + R[0] * c + R[2] * s; q.z = b.z - R[0] * s + R[2] * c; run(.8); o.again = [C.list.length, C.list.some((x) => x.id === l.id), same]; g.day++; run(.8); o.next = C.list.length; g.render(.02); return o;
+    });
+    const many = (a) => new Set(a).size > 5;
+    ok(r.push === 0 && !r.alive && ['walk', 'flee'].includes(r.up) && r.paid.every((v) => v >= 20 && v <= 250) && many(r.paid) && r.lies[0] && r.lies[1] === 'Lie' && !r.gone && r.others === 0 && r.otherDead && r.cop >= 60 && !r.car && r.thug >= 80, 'money of the dead', r);
+    ok(!r.bad.length && r.high > 0 && Math.max(...r.n) > 1 && r.inside && r.list > 0 && r.label === 'เก็บเหรียญทอง' && r.left === 1 && r.sums.every((v) => v >= 10 && v <= 200) && many(r.sums) && r.again[0] === r.list - 1 && !r.again[1] && r.again[2] && r.next > 0, 'coins', r);
+  },
+  /** Everybody who gets hurt bleeds a little: air, clothes, ground; it stops, heals, and can be switched off. */
   async blood({ p, ev }) {
     const r = await ev(() => {
       const g = game, q = g.player, B = g.blood, o = {}, n = () => B.s.filter((x) => x.t < x.l).length; g.crowd.maxCars = 0; const e0 = g.near(700, -188), e = g.M.along(e0.e, e0.s); go(e[0], e[1]); g.crowd.maxPeds = 12; g.crowd.warm = false; run(.2); g.crowd.maxPeds = 0;
       o.clean = n() === 0 && !(q.wound > 0); q.shot(30, false); run(.1); o.player = [q.wound, n()]; const a = n(); run(3, { z: 1 }); o.trail = n() - a; q.hp = 100; run(.1); o.healed = q.wound;
-      const P = g.crowd.peds.find((x) => x.state === 'walk'); g.crowd.knock(P, 4, 0); run(3); o.ped = [P.wound, !!P.pool, Math.hypot(P.pool?.x - P.x, P.pool?.z - P.z) < 2]; run(8); o.up = P.state; o.pool = P.pool === null;
+      const P = g.crowd.peds.find((x) => x.state === 'walk'); g.crowd.knock(P, 4, 0); run(3); o.ped = [P.wound, !!P.pool,  Math.hypot(P.pool?.x - P.x, P.pool?.z - P.z) < 2]; run(8); o.up = P.state; o.pool = P.pool === null;
       const m = new g.Person('officer', q.x + 1, q.z); m.car = g.vehicles[0] ?? new g.Vehicle('police', q.x + 9, q.z, 0); g.police.men = [m]; g.police.knock(m.x, m.z); o.cop = m.wound; g.police.men = [];
       const t = Object.assign(new g.Person('man', q.x + 2, q.z), { hp: 100, mood: 'hunt', gun: null }); g.gang.thugs = [t]; g.gang.hit(t, 30, { x: 1, z: 0 }); o.thug = t.wound; g.gang.thugs = [];
-      for (let i = 0; i < 400; i++) B.hit(q, .5); o.most = n(); g.render(.02); o.errors = g.R.info.programs?.filter((x) => x.diagnostics).length ?? 0;
+      for (let i = 0; i < 400; i++) B.hit(q, .5); o.most = n(); o.size = Math.max(...B.s.map((x) => x.b ?? 0)); o.wound = q.wound; g.render(.02); o.errors = g.R.info.programs?.filter((x) => x.diagnostics).length ?? 0;
       g.keep('blood', false); for (const s of B.s) s.t = 99; q.wound = 0; q.shot(20, false); run(.1); g.render(.02); o.off = [q.wound, n(), B.m.visible]; g.keep('blood', true); return o;
     });
-    ok(r.clean && r.player[0] > .3 && r.player[1] > 1 && r.trail >= 3 && r.healed === 0 && r.ped[0] > 0 && r.ped[1] && r.ped[2] && ['flee', 'walk'].includes(r.up) && r.pool && r.cop > 0 && r.thug > 0 && r.most <= 220 && !r.errors && !(r.off[0] > 0) && r.off[1] === 0 && !r.off[2], 'blood', r);
+    ok(r.clean && r.player[0] > .03 && r.player[1] >= 1 && r.player[1] <= 2 && r.trail <= 3 && r.healed === 0 && r.ped[0] > 0 && r.ped[1] && r.ped[2] && ['flee', 'walk'].includes(r.up) && r.pool && r.cop > 0 && r.thug > 0 && r.most <= 48 && r.size <= .2 && r.wound <= .4 && !r.errors && !(r.off[0] > 0) && r.off[1] === 0 && !r.off[2], 'blood', r);
   },
   /** High and ultra: the passes compile and the picture is neither black nor flat. */
   async ultra({ p, ev }) {
@@ -381,7 +402,12 @@ const T = {
     ok(r.high[0] > 30 && r.high[1] > 12 && r.ultra[0] > 30 && r.ultra[1] > 12 && r.low[0] > 30 && Math.abs(r.scale - .67) < .02 && r.ready > 0 && r.tris > 800000 && r.broken && r.fine.length && r.fine.every((q) => q[2] > q[1]) && !r.post, 'ultra', r);
     void p;
   },
-  async portrait(x) { await T.phone(x); }, async tablet(x) { await T.phone(x); },
+  async portrait(x) {      // held upright: a hint covers the game until the device is turned or the player says no
+    const { p, ev } = x, wait = () => ev(async () => { game.render(.2); const t = game.time; game.manual = false; await new Promise((q) => setTimeout(q, 900)); game.manual = true; return [document.querySelector('#turn').offsetHeight > 0, game.time - t]; });
+    const a = await wait(); await ev(() => document.exitFullscreen?.().catch(() => {})); await p.waitForTimeout(400); await p.setViewportSize({ width: 844, height: 390 }); await ev(() => { game.ui.lines = null; game.paused = false; }); const b = await wait(); await p.setViewportSize({ width: 390, height: 844 }); const c = await wait(); await p.tap('#turn button'); const d = await wait();
+    ok(a[0] && a[1] === 0 && !b[0] && b[1] > 0 && c[0] && c[1] === 0 && !d[0] && d[1] > 0, 'turn the device', [a, b, c, d]);
+    await T.phone(x);
+  }, async tablet(x) { await T.phone(x); },
   async phone({ p, ev }) {
     const m = await ev(() => { run(.1); const r = (s) => document.querySelector(s).getBoundingClientRect(), all = [...document.querySelectorAll('#pad button, #stick, #tbtn button')].map((e) => [e.dataset.k ?? 'stick', e.getBoundingClientRect()]), hit = []; for (let i = 0; i < all.length; i++) { const a = all[i][1]; if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) hit.push(all[i][0] + ' off screen'); for (let j = i + 1; j < all.length; j++) { const b = all[j][1]; if (a.left < b.right - 9 && b.left < a.right - 9 && a.top < b.bottom - 9 && b.top < a.bottom - 9) hit.push(all[i][0] + '×' + all[j][0]); } } void r; return hit; });
     ok(!m.length, 'controls overlap', m);
@@ -410,6 +436,7 @@ const T = {
       await touch('touchStart', [g]); const a1 = await sim(4);
       ok(a1.v > 7 && a1.road < 1, 'gas alone keeps to the road: ' + drv, a1);
       const l = { ...await at(drv === 'wheel' ? 'wheel' : 'left'), id: 2 }; await touch('touchStart', [g, l]); if (drv === 'wheel') await touch('touchMove', [g, { ...l, x: l.x - 70 }]);
+      await p.waitForFunction(() => game.input.stick[0] < 0 || game.input.tb.left, null, { timeout: 10000 });      // a move arrives with the next frame, which can be late without a graphics card
       const a2 = await sim(1); ok(a2.v > 6 && a2.side > 2 && a2.side < 8.5 && Math.sin(a2.yaw - a1.yaw) > .2, 'gas and steering together: ' + drv, [a1, a2]);
       await touch('touchEnd', []); await touch('touchStart', [{ ...await at('brake'), id: 3 }]); const a3 = await sim(1.2); await touch('touchEnd', []); const a4 = await sim(.2);
       ok(a3.v < 2, 'brake: ' + drv, a3); void a4;

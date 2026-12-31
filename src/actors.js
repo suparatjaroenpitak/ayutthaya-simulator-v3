@@ -308,21 +308,30 @@ export class Crowd {
       M.piers.forEach((p, i) => { const k = 'b' + i; if (!this.used.has(k) && Math.hypot(p.bx - px, p.bz - pz) < 220) { this.used.add(k); const c = new Vehicle('boat', p.bx, p.bz, p.byaw); c.spot = k; V.push(c); } });
       const wp = Math.round(this.maxPeds * night * clamp(.2 + M.density(px, pz) * .9, .15, 1));
       for (let i = 0; this.peds.length < wp && i < (first ? 60 : 2); i++) this.spawnPed(px, pz, first ? 8 : 45);
-      this.peds = this.peds.filter((p) => p.keep || Math.hypot(p.x - px, p.z - pz) < 120);
+      this.peds = this.peds.filter((p) => p.keep || !(p.gone < 0) && Math.hypot(p.x - px, p.z - pz) < 120);
+      for (const [i, v] of this.vendors) if (v.state !== 'work' && Math.hypot(M.stalls[i].x - px, M.stalls[i].z - pz) > 130) this.vendors.delete(i);      // somebody else takes over the stall
       M.stalls.forEach((o, i) => { const v = this.vendors.get(i), near = Math.hypot(o.x - px, o.z - pz) < 100; if (near && !v && !o.gone) { const p = new Person(i % 3 ? 'vendor' : 'woman', o.x - Math.sin(o.yaw) * 1.0, o.z - Math.cos(o.yaw) * 1.0, o.yaw); p.state = 'work'; p.stall = o; p.keep = true; this.vendors.set(i, p); this.peds.push(p); } else if (v && (!near || o.gone) && v.state === 'work') { if (!near) { this.vendors.delete(i); this.peds = this.peds.filter((q) => q !== v); } else { v.keep = false; this.scare(v, px, pz); } } });
     }
     for (const p of this.peds) this.ped(p, dt);
   }
 
-  scare(p, x, z, t = 7) { if (p.state === 'fall' || p.state === 'lie' || p.keep) return; p.state = 'flee'; p.wait = t; p.fx = p.x - x; p.fz = p.z - z; const l = Math.hypot(p.fx, p.fz) || 1; p.fx /= l; p.fz /= l; }
+  scare(p, x, z, t = 7) { if (p.state === 'fall' || p.state === 'lie' || p.dead || p.keep) return; p.state = 'flee'; p.wait = t; p.fx = p.x - x; p.fz = p.z - z; const l = Math.hypot(p.fx, p.fz) || 1; p.fx /= l; p.fz /= l; }
 
   panic(x, z, r) { for (const p of this.peds) if (Math.hypot(p.x - x, p.z - z) < r) this.scare(p, x, z, 6 + R() * 5); }
 
-  knock(p, vx, vz) { if (p.state === 'fall' || p.state === 'lie') return; p.state = 'fall'; p.keep = false; p.vx = vx; p.vz = vz; p.yaw = Math.atan2(-vx, -vz); p.play('Fall', 1.2); this.g.blood.hit(p, Math.hypot(vx, vz) / 9, { x: vx / 7, z: vz / 7 }); }
+  /** Somebody is thrown over. n = how much it hurts (100 kills), mine = the player did it. */
+  knock(p, vx, vz, n = 0, mine = false) {
+    if (p.dead) return;
+    p.hp -= n;
+    if (p.hp <= 0) { p.dead = true; p.gone = 25; if (mine) this.g.reward(p); }
+    if (p.state === 'fall' || p.state === 'lie') return;
+    p.state = 'fall'; p.keep = false; p.vx = vx; p.vz = vz; p.yaw = Math.atan2(-vx, -vz); p.play('Fall', 1.2); this.g.blood.hit(p, Math.hypot(vx, vz) / 9, { x: vx / 7, z: vz / 7 });
+  }
 
   ped(p, dt) {
     const g = this.g;
     p.tick(dt);
+    if (p.dead) p.gone -= dt;
     if (p.state === 'walk') {
       const w = p.walk;
       if (p.wait > 0) { p.wait -= dt; p.play('Idle'); } else {
@@ -352,13 +361,13 @@ export class Crowd {
       p.x += p.vx * dt; p.z += p.vz * dt; p.vx *= Math.exp(-3 * dt); p.vz *= Math.exp(-3 * dt);
       g.phys.walls(p, .3, p.y + .3, p.y + 1);
       if (p.done()) { p.state = 'lie'; p.wait = 4 + R() * 4; p.play('Lie'); }
-    } else if (p.state === 'lie') { p.wait -= dt; if (p.wait < 0) { p.play('Idle'); this.scareUp(p); } } else if (p.state === 'work') p.play('Work'); else if (p.state === 'wave') p.play('Wave');
+    } else if (p.state === 'lie') { p.wait -= dt; if (!p.dead && p.wait < 0) { p.play('Idle'); this.scareUp(p); } } else if (p.state === 'work') p.play('Work'); else if (p.state === 'wave') p.play('Wave');
     if (p.state !== 'ride') p.y = damp(p.y, g.phys.floor(p.x, p.z, p.y, .4), 12, dt);
     if (p.state === 'walk' || p.state === 'flee' || p.state === 'work' || p.state === 'wave') for (const c of g.vehicles) {
       const sp = Math.hypot(c.vx ?? 0, c.vz ?? 0);
       if (sp < 2.2) continue;
       const dx = p.x - c.x, dz = p.z - c.z, f = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), l = dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw);
-      if (Math.abs(f) < c.L / 2 + .3 && Math.abs(l) < c.W / 2 + .25 && Math.abs(p.y - c.y) < 2) { this.knock(p, c.vx * .75, c.vz * .75); g.sound?.hit(p, .3); if (c === g.player.car) { g.crime?.(.55, p.x, p.z); this.panic(p.x, p.z, 25); } } else if (c === g.player.car && f > 0 && f < sp * .8 && Math.abs(l) < 1.8 && p.state === 'walk') this.scare(p, c.x + Math.cos(c.yaw) * -Math.sign(l) * 4, c.z + Math.sin(c.yaw) * Math.sign(l) * 4, 2.5);
+      if (Math.abs(f) < c.L / 2 + .3 && Math.abs(l) < c.W / 2 + .25 && Math.abs(p.y - c.y) < 2) { { const mine = c === g.player.car; this.knock(p, c.vx * .75, c.vz * .75, mine ? sp * 6.5 : 0, mine); } g.sound?.hit(p, .3); if (c === g.player.car) { g.crime?.(.55, p.x, p.z); this.panic(p.x, p.z, 25); } } else if (c === g.player.car && f > 0 && f < sp * .8 && Math.abs(l) < 1.8 && p.state === 'walk') this.scare(p, c.x + Math.cos(c.yaw) * -Math.sign(l) * 4, c.z + Math.sin(c.yaw) * Math.sign(l) * 4, 2.5);
     }
   }
 

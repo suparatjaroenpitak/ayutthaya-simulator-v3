@@ -1,10 +1,10 @@
-// Wounds: drops in the air, stains on the clothes, a trail and a pool on the ground. Can be switched off in the menu.
+// Wounds, kept mild on purpose: a few drops, small stains that fade soon, no pools. Can be switched off in the menu.
 import * as THREE from 'three';
 import { A } from './assets.js';
 import * as M from './map.js';
 import { clamp } from './util.js';
 
-const N = 220, R = () => Math.random() - .5, ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+const N = 48, MOST = .4, R = () => Math.random() - .5, ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 
 export class Blood {
   constructor(g) {
@@ -34,18 +34,18 @@ export class Blood {
   get on() { return this.g.set.blood; }
 
   /** One stain on the ground that grows from size a to b within some seconds. */
-  drop(x, y, z, a, b = a, grow = 1, life = 60) { const o = this.s[this.i]; this.i = (this.i + 1) % N; Object.assign(o, { x, y: y + .025, z, a, b, grow, l: life, t: 0, seed: Math.random() }); return o; }
+  drop(x, y, z, a, b = a, grow = 1, life = 18) { const o = this.s[this.i]; this.i = (this.i + 1) % N; Object.assign(o, { x, y: y + .025, z, a, b, grow, l: life, t: 0, seed: Math.random() }); return o; }
 
   /** Somebody is hurt. k 0..1 how badly, d the direction of the blow, at where it landed. */
   hit(q, k, d = { x: 0, z: 0 }, at = null) {
     if (!this.on) return;
     k = clamp(k, .12, 1);
-    q.wound = Math.min(1, (q.wound ?? 0) + k * .6); q.bleedT = Math.max(q.bleedT ?? 0, 3 + k * 14);
+    q.wound = Math.min(MOST, (q.wound ?? 0) + k * .25); q.bleedT = Math.max(q.bleedT ?? 0, 2 + k * 3);
     if (q.car || this.wet(q)) return;
     const x = at?.x ?? q.x, y = at?.y ?? q.y + 1.15, z = at?.z ?? q.z, f = this.g.fx;
-    for (let i = 0, n = 4 + k * 12; i < n; i++) f.add(x, y, z, d.x * 2.4 * Math.random() + R() * 1.6, .5 + Math.random() * 1.6, d.z * 2.4 * Math.random() + R() * 1.6, .035 + Math.random() * .05, 0, .55, .22, .005, .004, 1, 9.8, .4);
-    f.add(x, y, z, d.x * .8, .1, d.z * .8, .12, .6, .22, .3, .012, .01, .5);
-    for (let i = 0, n = 1 + Math.round(k * 3); i < n; i++) { const e = .2 + Math.random() * .9; this.drop(q.x + d.x * e + R() * .5, q.y, q.z + d.z * e + R() * .5, .06 + Math.random() * .12 * (1 + k)); }
+    for (let i = 0, n = 2 + k * 2; i < n; i++) f.add(x, y, z, d.x * 2.4 * Math.random() + R() * 1.6, .5 + Math.random() * 1.6, d.z * 2.4 * Math.random() + R() * 1.6, .025 + Math.random() * .025, 0, .4, .22, .005, .004, 1, 9.8, .4);
+    f.add(x, y, z, d.x * .8, .1, d.z * .8, .07, .3, .16, .3, .012, .01, .28);
+    if (this.g.time > (q.stainT ?? 0)) { q.stainT = this.g.time + .8; const e = .2 + Math.random() * .5; this.drop(q.x + d.x * e + R() * .3, q.y, q.z + d.z * e + R() * .3, .035 + Math.random() * .035); }      // eight pellets leave one stain
   }
 
   wet(q) { return q.y < .1 && M.sample(M.water, q.x, q.z) < 0; }
@@ -57,14 +57,14 @@ export class Blood {
     if (!(q.bleedT > 0)) { if (!lies) q.wound = Math.max(0, q.wound - dt * .008); return; }
     q.bleedT -= dt;
     if (q.car || !this.on || this.wet(q)) return;
-    if (q.clip === 'Lie' && !q.pool) { const m = q.held('spine_05', [...ONE, ...A.joints.spine_05, 1]); q.pool = this.drop(m[12], q.y, m[14], .12, .3 + .45 * q.wound, 7, 75); }
-    if (!lies && Math.hypot(q.x - (q.dripX ?? 1e9), q.z - (q.dripZ ?? 0)) > 1.1 - .4 * q.wound) { q.dripX = q.x; q.dripZ = q.z; this.drop(q.x + R() * .3, q.y, q.z + R() * .3, .04 + .07 * Math.random() * (1 + q.wound)); }
+    if (q.clip === 'Lie' && !q.pool) { const m = q.held('spine_05', [...ONE, ...A.joints.spine_05, 1]); q.pool = this.drop(m[12], q.y, m[14], .04, .1 + .1 * q.wound, 5, 20); }
+    if (!lies && Math.hypot(q.x - (q.dripX ?? 1e9), q.z - (q.dripZ ?? 0)) > 3 && q.wound > .2) { q.dripX = q.x; q.dripZ = q.z; this.drop(q.x + R() * .3, q.y, q.z + R() * .3, .025 + .025 * Math.random()); }
   }
 
   update(dt) {
     const g = this.g, p = g.player;
-    p.wound = Math.min(p.wound ?? 0, (100 - p.hp) / 45);                          // heals together with the health bar
-    if (p.hp < 35 && p.wound > .2) p.bleedT = Math.max(p.bleedT ?? 0, .5);
+    p.wound = Math.min(p.wound ?? 0, (100 - p.hp) / 45, MOST);                          // heals together with the health bar
+    if (p.hp < 35 && p.wound > .2) p.bleedT = Math.max(p.bleedT ?? 0, .1);
     for (const q of [p, ...g.crowd.peds, ...g.police.men, ...g.gang.thugs]) this.bleed(q, dt);
     let any = false;
     for (let i = 0; i < N; i++) {
@@ -72,7 +72,7 @@ export class Blood {
       if (o.t >= o.l) { this.K[i * 3] = 0; continue; }
       o.t += dt; any = true;
       this.P.set([o.x, o.y, o.z, o.a + (o.b - o.a) * (1 - (1 - Math.min(1, o.t / o.grow)) ** 2)], i * 4);
-      this.K.set([Math.min(1, (o.l - o.t) / 8), o.seed, Math.min(1, o.t / 40)], i * 3);
+      this.K.set([Math.min(1, (o.l - o.t) / 6), o.seed, Math.min(1, o.t / 40)], i * 3);
     }
     this.m.visible = any && this.on;
     if (any) this.q.attributes.aP.needsUpdate = this.q.attributes.aK.needsUpdate = true;

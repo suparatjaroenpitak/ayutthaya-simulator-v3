@@ -68,8 +68,8 @@ function land(g, h, e, d, G) {
   if (kind === 'target') { g.gang.knockTarget(q); return; }
   g.sound.hit(q, .35);
   if (kind === 'thug') g.gang.hit(q, G.dmg * fall, d);
-  if (kind === 'ped') { if (q.state !== 'fall' && q.state !== 'lie') g.crime(q.cop ? 1.4 : 1.1, q.x, q.z); g.crowd.knock(q, d.x * 2.2, d.z * 2.2); }
-  if (kind === 'cop' && !(q.downT > 0)) g.police.knock(q.x, q.z);
+  if (kind === 'ped') { if (!q.dead && q.state !== 'fall' && q.state !== 'lie') g.crime(q.cop ? 1.4 : 1.1, q.x, q.z); g.crowd.knock(q, d.x * 2.2, d.z * 2.2, G.dmg * 1.4 * fall, true); }
+  if (kind === 'cop') g.police.hurt(q, G.dmg * fall);
 }
 
 /** On touch screens (and only there) a shot near an opponent finds him. */

@@ -1,3 +1,4 @@
+import { Coins } from './coins.js';
 import { FLEET } from './fleet.js';
 import '@fontsource/sarabun/thai-400.css';
 import '@fontsource/sarabun/latin-400.css';
@@ -166,11 +167,18 @@ class Game {
 
   keep(k, v) { this.set[k] = v; store.set(SETKEY, this.set); }
 
-  fullscreen() { const d = document, e = d.documentElement; if (d.fullscreenElement) d.exitFullscreen(); else (e.requestFullscreen ?? e.webkitRequestFullscreen)?.call(e)?.catch?.(() => {}); }
+  fullscreen(on) { const d = document, e = d.documentElement, full = d.fullscreenElement ?? d.webkitFullscreenElement; if (full && !on) { (d.exitFullscreen ?? d.webkitExitFullscreen)?.call(d); return; } const f = full ? null : (e.requestFullscreen ?? e.webkitRequestFullscreen)?.call(e); Promise.resolve(f).catch(() => {}).then(() => this.landscape()); }
+
+  /** Phones and tablets are held sideways. Android turns the picture by itself; iPhone and iPad do not allow it, there a hint asks for it. */
+  landscape() { if (!this.input.touch || this.set.upright) return; try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch { /* not allowed here */ } }
+
+  /** Held upright although the game wants to be sideways: wait. */
+  get upright() { return this.on && this.input.touch && !this.set.upright && innerHeight > innerWidth; }
 
   begin(cont) {
     this.on = true;
     this.sound.start();
+    if (this.input.touch) this.fullscreen(true);
     const S = cont ? store.get(KEY) ?? store.get(KEY + '.bak') : null;
     if (S) this.restore(S);
     if (S?.version !== 2) { const h = this.jobs.home, p = this.player; p.x = h.x + 4.6; p.z = h.z + 2.4; p.y = M.LAND + .1; p.yaw = this.cam.yaw = -2.2; this.cam.pitch = .2; }
@@ -209,12 +217,19 @@ class Game {
 
   onLeave() { /* jobs time out by themselves */ }
 
+  /** The player killed somebody: what was in the pockets, different every time. */
+  reward(q) {
+    const [a, b] = q.kind === 'officer' ? [60, 300] : this.gang.thugs.includes(q) ? [80, 400] : [20, 250], n = Math.round(a + (b - a) * Math.random() ** 1.6);
+    this.player.money += n; this.sound.coin(); this.ui.pop(`+฿${n}`); this.ui.toast(`ได้เงินจากคนตาย ฿${n}`);
+    return n;
+  }
+
   shake(k, at) { const d = Math.hypot(at.x - this.player.x, at.z - this.player.z); this.cam.shakeV = Math.min(1.1, this.cam.shakeV + k / (1 + d / 14)); }
 
   hurt(n) { this.player.hurt(n); }
 
   crime(k, x, z) {
-    const w = this.crowd.peds.some((p) => p.state !== 'lie' && Math.hypot(p.x - x, p.z - z) < 60) || this.police.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 90);
+    const w = this.crowd.peds.some((p) => p.state !== 'lie' && !p.dead && Math.hypot(p.x - x, p.z - z) < 60) || this.police.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 90);
     this.heat = Math.min(5.4, this.heat + k * (w ? 1 : .25));                       // nobody saw it: hardly anybody calls
     this.police.report(w ? this.player : { x, z });
   }
@@ -243,8 +258,9 @@ class Game {
     this.fx.boom(x, y, z, k); this.sound.boom({ x, z }); this.shake(.9 * k, { x, z });
     this.destroy.hit(x, y, z, 4.6 * k, 2.6 * k, null, by);
     for (const o of [...this.world.postsNear(x, z, 4.2 * k)]) { const d = Math.hypot(o.x - x, o.z - z) || 1; this.destroy.topple(o, (o.x - x) / d * 6, (o.z - z) / d * 6); }
-    for (const p of this.crowd.peds) { const d = Math.hypot(p.x - x, p.z - z) || 1; if (d < 6.5 * k) { p.state = 'x'; this.crowd.knock(p, (p.x - x) / d * 7, (p.z - z) / d * 7); if (by === 'player') this.crime(.5, x, z); } }
-    this.police.knock(x, z); this.gang.strike(x, z, 6.5 * k, 220);
+    for (const p of this.crowd.peds) { const d = Math.hypot(p.x - x, p.z - z) || 1; if (d < 6.5 * k && !p.dead) { p.state = 'x'; this.crowd.knock(p, (p.x - x) / d * 7, (p.z - z) / d * 7, 150 * (1.15 - d / (6.5 * k)), by === 'player'); if (by === 'player') this.crime(.5, x, z); } }
+    if (by === 'player') for (const m of [...this.police.men]) { const d = Math.hypot(m.x - x, m.z - z); if (d < 6.5 * k) this.police.hurt(m, 150 * (1.15 - d / (6.5 * k))); }
+    this.gang.strike(x, z, 6.5 * k, 220, undefined, by === 'player');
     for (const c of this.vehicles) { const d = Math.hypot(c.x - x, c.z - z) || 1; if (d < 7 * k) { const f = (1 - d / (7 * k)); c.damage(this, 90 * f * k, c.x, c.z); c.v += f * 5 * (Math.sin(c.yaw) * (c.x - x) + Math.cos(c.yaw) * (c.z - z)) / d; c.slip += f * 6 * (Math.cos(c.yaw) * (c.x - x) - Math.sin(c.yaw) * (c.z - z)) / d; c.idle = 0; if (!c.boat) c.vy = 3 * f; } }
     const p = this.player, d = Math.hypot(p.x - x, p.y + 1 - y, p.z - z) || 1;
     if (d < 6 * k && !p.car) p.fall((p.x - x) / d * 7, (p.z - z) / d * 7, 65 * (1 - d / (6 * k)));
@@ -287,7 +303,7 @@ class Game {
 
   save() {
     const p = this.player, r = (v) => Math.round(v * 10) / 10;
-    return store.set(KEY, { version: 2, farm: this.farm.save(), gang: this.gang.save(), day: this.day, hour: r(this.hour), heat: r(this.heat), player: { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), hp: r(p.hp), food: r(p.food), energy: r(p.energy), money: Math.round(p.money), tool: p.tool, ammo: p.ammo, guns: p.guns, licence: p.licence, armor: Math.round(p.armor) }, seen: [...this.jobs.seen], stats: this.jobs.stats, total: this.destroy.total, damage: this.destroy.save() });
+    return store.set(KEY, { version: 2, coins: this.coins.save(), farm: this.farm.save(), gang: this.gang.save(), day: this.day, hour: r(this.hour), heat: r(this.heat), player: { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), hp: r(p.hp), food: r(p.food), energy: r(p.energy), money: Math.round(p.money), tool: p.tool, ammo: p.ammo, guns: p.guns, licence: p.licence, armor: Math.round(p.armor) }, seen: [...this.jobs.seen], stats: this.jobs.stats, total: this.destroy.total, damage: this.destroy.save() });
   }
 
   restore(S) {
@@ -296,6 +312,7 @@ class Game {
     Object.assign(p, o, { x, z, y: Math.max(y, M.landY(x, z)) });
     this.day = S.day; this.hour = S.hour; this.heat = Math.min(1, S.heat);
     this.jobs.seen = new Set(S.seen); this.jobs.stats = S.stats; this.destroy.total = S.total;
+    this.coins.load(S.coins);
     if (S.version === 2) { this.farm.load(S.farm); this.gang.load(S.gang); this.destroy.load(S.damage); }      // version 1 had another map: keep money and progress only
     this.cam.yaw = p.yaw;
   }
@@ -326,6 +343,7 @@ class Game {
     if (I.act && !p.car && p.busy <= 0) { const a = this.jobs.action(); if (a?.hold) a.run(); }
     this.updateShots(dt);
     this.blood.update(dt);
+    this.coins.update(dt);
     this.destroy.update(dt, this.vehicles.filter((c) => Math.abs(c.v) > 1 && Math.hypot(c.x - p.x, c.z - p.z) < 60).slice(0, 8));
     if (this.way && Math.hypot(this.way.x - p.x, this.way.z - p.z) < 14) { this.way = null; this.ui.toast('ถึงหมุดแล้ว'); }
     if (p.hp <= 0) this.lose('สลบไปแล้ว', null, .1);
@@ -358,6 +376,7 @@ class Game {
     const r = this.jobs.job?.p; if (r?.state === 'ride') r.draw(w, cx, cz, D);
     if (this.cam.d > .9) p.draw(w, cx, cz, D);
     p.tools(w);
+    this.coins.draw(w);
     for (const s of this.shots) w.batch(s.k, 0).push(s.k === 'rocket' ? (() => { const l = Math.hypot(s.vx, s.vz) || 1, yaw = Math.atan2(s.vx, s.vz), pt = -Math.atan2(s.vy, l), m = mat(s.x, s.y, s.z, yaw), a = Math.cos(pt), b = Math.sin(pt); return [m[0], 0, m[2], 0, m[8] * b, a, m[10] * b, 0, m[8] * a, -b, m[10] * a, 0, s.x, s.y, s.z, 1]; })() : mat(s.x, s.y, s.z, s.r));
     this.marker(dt);
     if (this.on) this.nav.update(dt);
@@ -394,7 +413,7 @@ class Game {
       const raw = (now - last) / 1000, dt = Math.min(raw, .05);
       last = now;
       if (this.manual) return;
-      if (this.on && !this.paused) { const n = dt > .025 ? 2 : 1; for (let i = 0; i < n; i++) this.step(dt / n); }
+      if (this.on && !this.paused && !this.upright) { const n = dt > .025 ? 2 : 1; for (let i = 0; i < n; i++) this.step(dt / n); }
       if (!this.on) { this.cam.yaw += dt * .04; }
       this.render(this.paused ? 0 : dt, dt);
       // keep the frame rate: draw fewer pixels when frames are slow
@@ -426,7 +445,7 @@ async function main() {
   g.player = new Pl.Player(g, M.lm.sanphet.x + 60, M.lm.sanphet.z + 60);
   g.farm = new Fa.Farm(g);
   g.gang = new Ga.Gang(g);
-  g.nav = new Na.Nav(g);
+  g.nav = new Na.Nav(g); g.coins = new Coins(g);
   g.input = new Input(g, Ui.touch);
   g.online = new On.Online(g);
   const fade = new THREE.DataTexture(new Uint8Array(Array.from({ length: 64 }, (_, i) => { const v = Math.round(255 * (1 - (i >> 2) / 15) ** 1.6); return i % 4 < 3 ? v : 255; })), 1, 16);
@@ -438,6 +457,7 @@ async function main() {
   g.ui.drawMap();
   g.cam.yaw = 2.4; g.cam.pitch = .12;
   addEventListener('resize', () => g.size());
+  addEventListener('orientationchange', () => { for (const t of [80, 400, 900]) setTimeout(() => g.size(), t); });      // iPads tell the new size late
   document.addEventListener('visibilitychange', () => { if (document.hidden && g.on && !g.police.stars && !g.player.car) g.save(); });
   g.apply();
   g.ui.title(!!(store.get(KEY) ?? store.get(KEY + '.bak')));

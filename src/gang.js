@@ -180,7 +180,7 @@ export class Gang {
 
   alarm(t) { if (t.mood !== 'idle') return; for (const q of this.thugs) if (q.hp > 0 && q.mood === 'idle' && dist(q, t) < (this.site?.s.who.length > 4 ? 13 : 30)) q.mood = 'hunt'; this.g.ui.toast(['เฮ้ย! มันมาแล้ว', 'ใครวะ จัดการมัน!', 'อย่าให้มันเข้าไปได้!'][Math.floor(Math.random() * 3)]); }
 
-  hit(t, n, d) {
+  hit(t, n, d, mine = true) {
     if (t.hp <= 0) return;
     const g = this.g;
     this.alarm(t); t.mood = 'hunt';
@@ -191,18 +191,19 @@ export class Gang {
     if (t.boss) { t.mood = 'give'; t.play('Fear', .5); g.ui.big(BOSS + 'ยอมแพ้', 'เข้าไปจับกุมได้เลย'); return; }
     t.mood = 'down'; t.vx = d.x * 2.4; t.vz = d.z * 2.4; t.yaw = Math.atan2(-d.x, -d.z); t.play('Fall', 1.2);
     this.stats.down++;
+    if (mine) g.reward(t);
     if (this.bounty) { if (--this.bounty.left <= 0) { this.calm = { o: this.site.o, t: g.time + 25 }; this.bounty = null; this.stats.bounty++; g.jobs.earn(BOUNTY, 'ส่งตัวตามหมายจับครบแล้ว'); } } else this.ev('thug', 1);
   }
 
   /** A blow or a blast of the player at x, z */
-  strike(x, z, r, n, d) { let k = 0; for (const t of this.thugs) if (t.hp > 0) { const a = Math.hypot(t.x - x, t.z - z); if (a < r) { this.hit(t, n * (r > 2 ? 1.2 - a / r : 1), d ?? { x: (t.x - x) / (a || 1), z: (t.z - z) / (a || 1) }); k++; } } return k; }
+  strike(x, z, r, n, d, mine = true) { let k = 0; for (const t of this.thugs) if (t.hp > 0) { const a = Math.hypot(t.x - x, t.z - z); if (a < r) { this.hit(t, n * (r > 2 ? 1.2 - a / r : 1), d ?? { x: (t.x - x) / (a || 1), z: (t.z - z) / (a || 1) }, mine); k++; } } return k; }
 
   think(t, dt, i) {
     const g = this.g, p = g.player, q = p.car ?? p, dx = q.x - t.x, dz = q.z - t.z, d = Math.hypot(dx, dz) || 1;
     t.tick(dt);
     if (t.mood === 'down') { t.x += t.vx * dt; t.z += t.vz * dt; t.vx *= Math.exp(-3 * dt); t.vz *= Math.exp(-3 * dt); g.phys.walls(t, .3, t.y + .3, t.y + 1); if (t.clip === 'Fall' && t.done()) t.play('Lie'); return; }
     if (t.mood === 'give') { t.play('Fear', .5); return; }
-    for (const c of g.vehicles) if (Math.hypot(c.vx ?? 0, c.vz ?? 0) > 4 && dist(c, t) < 1.7) { this.hit(t, 200, { x: c.vx / 9, z: c.vz / 9 }); return; }
+    for (const c of g.vehicles) if (Math.hypot(c.vx ?? 0, c.vz ?? 0) > 4 && dist(c, t) < 1.7) { this.hit(t, 200, { x: c.vx / 9, z: c.vz / 9 }, c === p.car); return; }
     if ((t.lookT = (t.lookT ?? i * .06) - dt) < 0) {                                // one look every quarter of a second
       t.lookT = .25;
       const y = t.y + 1.5, ey = q.y + 1.2 - y, l = Math.hypot(dx, ey, dz);

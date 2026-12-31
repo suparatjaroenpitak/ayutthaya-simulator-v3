@@ -161,7 +161,7 @@ export class Player extends Person {
       this.yaw = yaw; this.busy = .85; this.play('Swing', 1.15); this.t = T === 'fist' ? .15 : 0;
       g.after(.42, () => {
         const x = this.x + Math.sin(yaw) * 1.25, z = this.z + Math.cos(yaw) * 1.25, y = this.y + 1.05 + clamp(dir.y, -.5, .7), h = T === 'hammer';
-        for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < 1.1 && Math.abs(p.y - this.y) < 1.5) { g.crowd.knock(p, Math.sin(yaw) * 4, Math.cos(yaw) * 4); g.sound.hit(p, .5); g.crime(p.cop ? 1.3 : .6, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
+        for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < 1.1 && Math.abs(p.y - this.y) < 1.5) { { const was = p.dead; g.crowd.knock(p, Math.sin(yaw) * 4, Math.cos(yaw) * 4, h ? 55 : 24, true); if (was) continue; } g.sound.hit(p, .5); g.crime(p.cop ? 1.3 : .6, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
         if (g.gang.strike(x, z, 1.25, h ? 45 : 22, { x: Math.sin(yaw), z: Math.cos(yaw) })) g.sound.hit(this, .6);
         for (const c of g.vehicles) if (Math.hypot(c.x - x, c.z - z) < c.W * .5 + 1) { c.damage(g, h ? 16 : 2, x, z); if (h) g.crime(.25, x, z); }
         const o = g.phys.near?.(x, z), n = g.destroy.hit(x, y, z, h ? 1.1 : .5, h ? 1.05 : .12, null);
