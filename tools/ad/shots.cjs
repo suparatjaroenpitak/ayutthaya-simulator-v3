@@ -1,0 +1,51 @@
+// Films the scenes of the advertisement inside the real game, frame by frame, so that a slow computer gives a smooth film too.
+//   GAME_URL=http://localhost:5310/ node tools/ad/shots.cjs OUT_DIR shot,shot|all [preview]
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
+const [out, names = 'all', mode] = process.argv.slice(2), FPS = 24, LEN = { temple: 3, farm: 3, food: 2.6, street: 3.6, boat: 2.6, room: 2.4, chase: 3, boom: 3, back: .1 };
+const W = mode ? 640 : 1280, H = mode ? 360 : 720;
+
+function director(name) {
+  const g = game, M = g.M, A = g.A, p = g.player, G = (x, z) => M.landY(x, z), mix = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t), extra = [], S = Math.sin, C = Math.cos;
+  g.manual = true; document.getElementById('ui').style.visibility = 'hidden'; while (g.ui.talking) g.ui.nextTalk();
+  g.input.read = () => ({ x: 0, z: 0 }); g.cam.update = () => {}; g.cam.d = 0; g.set.blood = false; g.crowd.maxCars = 0; g.crowd.maxPeds = 0; g.weather.force = 0; g.weather.rain = 0; g.nav.off = true; g.marker = () => {}; for (const k of ['ringM', 'gangM', 'homeM']) g[k].visible = false; g.lose = () => {}; g.crime = () => {}; g.save = () => {};
+  g.vehicles.length = 0; g.crowd.peds.length = 0; g.sound.ear = p;
+  const od = g.online.draw.bind(g.online); g.online.draw = (w, x, z, D) => { od(w, x, z, D); for (const q of extra) q.draw(w, x, z, D); };
+  const man = (kind, x, z, yaw, clip, rate = 1) => { const q = new g.Person(kind, x, z, yaw); q.y = g.phys.floor(x, z, M.LAND + .4, .4); q.play(clip, rate); q.t = Math.random() * 2; extra.push(q); return q; };
+  const at = (x, z) => Object.assign(p, { x, z, y: G(x, z), down: 0, hp: 100, food: 100, energy: 100 });
+  const car = (kind, e, s, side, c) => { const v = new g.Vehicle(kind, 0, 0, 0); if (c) v.c = c; v.driver = new g.Person(kind === 'police' ? 'officer' : 'man_cap', 0, 0); g.vehicles.push(v); v.put = (s2, sp, sway = 0, spin = 0) => { const q = M.along(e, s2), o = side + sway; v.x = q[0] + q[3] * o; v.z = q[1] - q[2] * o; v.yaw = Math.atan2(q[2], q[3]) + spin; v.v = sp; v.y = M.LAND; v.vx = q[2] * sp; v.vz = q[3] * sp; return v; }; v.put(s, 0); return v; };
+  const rel = (v, f, r, h) => [v.x + S(v.yaw) * f - C(v.yaw) * r, v.y + h, v.z + C(v.yaw) * f + S(v.yaw) * r];                  // in front, to the right, above
+  const road = (x, z) => g.near(x, z).e;
+  const shots = {
+    temple() { const o = M.lm.sanphet; g.hour = 6.75; at(o.x + 60, o.z + 60); const L = [['woman_skirt', 40, 44], ['man', 41.2, 44.6]].map(([k, a, b]) => man(k, o.x + a, o.z + b, -2.4, 'Walk', .9)); return { up: (t, dt) => L.forEach((q) => { q.x += S(q.yaw) * 1.2 * dt; q.z += C(q.yaw) * 1.2 * dt; }), cam: (u) => { const a = mix(.95, .62, u), d = mix(74, 60, u); return [[o.x + S(a) * d, mix(3.4, 15, ease(u)), o.z + C(a) * d], [o.x, mix(13, 14, u), o.z - 4], 52]; } }; },
+    farm() { g.hour = 8; M.plots.forEach((q) => { q.own = true; }); for (const t of g.farm.tiles) Object.assign(t, { till: true, c: 'rice', g: 0, w: 1 }); const q = M.plots[0]; at(q.x + 30, q.z + 30); { const u = g.farm.up.pump; g.farm.up.pump = 1; g.farm.pass(2000); g.farm.up.pump = u; } [['woman', -1.6, 1.2, .3, 'Reap'], ['man_cap', .6, .3, .1, 'Reap'], ['woman_skirt', 2.6, 1.5, -.3, 'Reap'], ['man', 5, -1.4, .2, 'Reap']].forEach(([k, a, b, y, c]) => man(k, q.x + a, q.z + b, y, c, .9)); return { cam: (u) => [[q.x + mix(-6.5, -2, u), G(q.x, q.z) + mix(1.1, 1.9, u), q.z + 7.6], [q.x + mix(0, 2, u), G(q.x, q.z) + 1, q.z - 1], 48] }; },
+    food() { g.hour = 10; const s = M.stalls.map((o) => [o, M.items.filter((i) => ['umbrella', 'redstool', 'cooler', 'grill'].includes(i.m) && Math.hypot(i.x - o.x, i.z - o.z) < 3.5).length - Math.abs(o.x - 640) / 900 - Math.abs(o.z) / 900]).sort((a, b) => b[1] - a[1])[0][0], f = [S(s.yaw), C(s.yaw)], r = [C(s.yaw), -S(s.yaw)], P = (a, b) => [s.x + r[0] * a + f[0] * b, s.z + r[1] * a + f[1] * b]; at(...P(0, 12)); man('woman', ...P(.1, -1.1), s.yaw, 'Work'); man('man', ...P(-.9, 1.35), s.yaw + Math.PI, 'Idle'); man('woman_skirt', ...P(.4, 1.5), s.yaw + Math.PI - .2, 'Wave'); const w = man('man_cap', ...P(-5, 2.6), s.yaw + Math.PI / 2, 'Walk'); return { up: (t, dt) => { w.x += S(w.yaw) * 1.3 * dt; w.z += C(w.yaw) * 1.3 * dt; }, cam: (u) => { const e = P(mix(4.6, 2.4, u), mix(5.2, 4.4, u)), t = P(.2, 0); return [[e[0], M.LAND + mix(2.3, 1.7, u), e[1]], [t[0], M.LAND + 1.15, t[1]], 50]; } }; },
+    street() { g.hour = 9.4; const e = road(640, -200), v = car('tuktuk', e, 60, 2.4, [.12, .55, .22]), o = [['songthaew', 210], ['sedan', 250], ['motorbike', 185]].map(([k, s]) => [car(k, e, s, -2.6), s]); at(v.x, v.z); [40, 70, 100, 130].forEach((s, i) => { const q = M.along(e, s + 40); man(['man', 'woman', 'woman_skirt', 'man_cap'][i], q[0] + q[3] * 8.3, q[1] - q[2] * 8.3, Math.atan2(q[2], q[3]), 'Walk'); }); return { up: (t) => { v.put(60 + t * 14, 14, S(t * 1.4) * .25, C(t * 1.4) * .025); for (const [c, s] of o) { c.put(s - t * 11, 11); c.yaw += Math.PI; } at(v.x, v.z); p.y -= 40; }, cam: (u) => [rel(v, mix(7.4, 5.2, ease(u)), mix(4.6, -2.6, ease(u)), mix(1.0, 2.0, u)), rel(v, .5, 0, 1.1), 55] }; },
+    boat() { g.hour = 17.55; const w = M.piers[1], d = [S(w.byaw), C(w.byaw)], n = [w.bx - w.x, w.bz - w.z], l = Math.hypot(...n), v = new g.Vehicle('boat', 0, 0, w.byaw); v.driver = new g.Person('man_cap', 0, 0); g.vehicles.push(v); const put = (t) => { v.x = w.bx + n[0] / l * 10 + d[0] * (t * 6 - 10); v.z = w.bz + n[1] / l * 10 + d[1] * (t * 6 - 10); v.yaw = w.byaw; v.v = 6; }; put(0); at(w.x, w.z); return { up: put, cam: (u) => [[v.x - n[0] / l * mix(7, 6, u) + d[0] * mix(9, 4, u), mix(1.5, 2.3, u), v.z - n[1] / l * mix(7, 6, u) + d[1] * mix(9, 4, u)], [v.x + n[0] / l * 3, 1.3, v.z + n[1] / l * 3], 52] }; },
+    room() { g.hour = 11; const o = M.items.filter((i) => i.m === 'shopwood' && !i.dark).sort((a, b) => Math.hypot(a.x - 640, a.z) - Math.hypot(b.x - 640, b.z))[0], P = (a, b, h) => [o.x + a * C(o.yaw) + b * S(o.yaw), o.y + h, o.z - a * S(o.yaw) + b * C(o.yaw)], r = A.models.shopwood.rooms.filter((q) => q[1] < 1); const R = r[Math.min(1, r.length - 1)]; const q = P(R[0], 9, 0); at(q[0], q[2]); return { info: r, cam: (u) => [P(R[0] + .2, mix(10.5, 3.6, ease(u)), 1.75), P(R[0] - .2, mix(0, -6, u), 1.2), 58], after: () => { const e = P(R[0], mix(10.5, 3.6, 1), 1); void e; } }; },
+    chase() { g.hour = 18.55; const e = road(640, 190), s0 = 40, a = car('muscle', e, s0, 1.8, [.7, .05, .04]), b = car('police', e, s0 - 8, 3.4), c = car('police', e, s0 - 13, -1); g.heat = 3.2; Object.defineProperty(g.police, 'stars', { get: () => 3 }); g.police.update = () => {}; b.cop = c.cop = true; g.police.cars = [b, c]; for (const v of [b, c]) { v.siren = true; v.chase = p; } at(a.x, a.z); return { up: (t) => { a.put(s0 + t * 21, 21, S(t * 2.1) * 1.3, C(t * 2.1) * .11); b.put(s0 - 8.5 + t * 21.5, 21, S(t * 2.1 - .5) * 1.1, C(t * 2.1 - .5) * .08); c.put(s0 - 13 + t * 21.6, 21, S(t * 1.7 - 1) * 1.2, C(t * 1.7 - 1) * .07); at(a.x, a.z); p.y -= 40; }, cam: (u) => [rel(a, mix(7, 5.4, u), mix(-4.6, 3.4, ease(u)), mix(1.2, 2.5, u)), rel(a, -4, 0, .7), 58] }; },
+    boom() { g.hour = 15.5; const o = M.items.filter((i) => i.m === 'shop4' && !i.dark).sort((a, b) => Math.hypot(a.x - 640, a.z) - Math.hypot(b.x - 640, b.z))[0], P = (a, b, h) => [o.x + a * C(o.yaw) + b * S(o.yaw), o.y + h, o.z - a * S(o.yaw) + b * C(o.yaw)]; const q = P(6, 26, 0); at(q[0], q[2]); const T = [[.45, -4, 5, 2], [.75, 4, 5, 3], [1.0, 0, 4, 6], [1.3, -5, 2, 9], [1.55, 5, 0, 7], [1.9, 0, 0, 3]]; let k = 0; return { up: (t) => { while (k < T.length && t >= T[k][0]) { g.explode(...P(...T[k].slice(1)), 1.5, 'npc'); k++; } p.down = 0; p.hp = 100; }, cam: (u, t) => { const s = t > .45 ? .22 * Math.exp(-((t - .45) % .5) * 5) : 0; return [P(mix(13, 9, u) + S(t * 71) * s, mix(21, 24, u), 2 + C(t * 83) * s), P(0, 0, mix(6.5, 5, u)), 58]; } }; },
+    back() { const o = M.lm.chaiwat; g.hour = 17.7; at(o.x + 50, o.z + 54); return { cam: () => [[o.x + 58, 4, o.z + 46], [o.x, 15, o.z], 55] }; },
+  };
+  const s = shots[name](); let n = 0;
+  window.shotFrame = async (i, fps, len) => {
+    const c = g.cam.c, t = i / fps; for (; n <= i; n++) { for (let k = 0; k < 2; k++) { g.step(.5 / fps); for (const q of extra) q.tick(.5 / fps); s.up?.(n / fps + k * .5 / fps, .5 / fps); } }
+    const [e, l, f] = s.cam(t / len, t); c.position.set(...e); c.lookAt(...l); c.fov = f; c.updateProjectionMatrix(); c.updateMatrixWorld(); g.cam.yaw = Math.atan2(l[0] - e[0], l[2] - e[2]);
+    if (i === 0) { g.time += 1; if (g.world.xr) for (let j = 0; j < 200; j++) { g.world.begin(c); g.world.finish(); if (!g.world.fine.jobs) break; await new Promise((q) => setTimeout(q, 30)); } if (g.post) g.post.reset = 1; for (let j = 0; j < 8; j++) g.render(.2); }
+    g.render(1 / fps); return g.canvas.toDataURL('image/jpeg', .95);
+  };
+  return s.info;
+}
+
+(async () => {
+  const L = names === 'all' ? Object.keys(LEN) : names.split(',');
+  for (const k of L) {
+    const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: W, height: H } });
+    p.on('pageerror', (e) => console.log(k, 'ERROR', e.message)); const t0 = Date.now();
+    await p.goto(`${process.env.GAME_URL ?? 'http://localhost:5173/'}?q=${process.env.Q ?? 'high'}`); await p.waitForFunction('window.game?.ready', null, { timeout: 90000 }); await p.evaluate(() => { game.manual = true; }); await p.click('[data-a=new]');
+    await p.evaluate(async () => { while (game.loadingUltra || game.loadingDense) await new Promise((r) => setTimeout(r, 200)); game.scale = 1; game.size(); });
+    const info = await p.evaluate(`(${director})(${JSON.stringify(k)})`); if (info) console.log(JSON.stringify(info));
+    const d = path.join(out, k), N = Math.round(LEN[k] * FPS); fs.mkdirSync(d, { recursive: true });
+    for (let i = 0; i < N; i++) { if (mode && ![0, N >> 1, N - 1].includes(i)) continue; const u = await p.evaluate(([i, f, l]) => shotFrame(i, f, l), [i, FPS, LEN[k]]); fs.writeFileSync(path.join(d, `${String(i).padStart(4, '0')}.jpg`), Buffer.from(u.split(',')[1], 'base64')); }
+    console.log(k, N, 'frames', Math.round((Date.now() - t0) / 1000), 's'); await b.close();
+  }
+})();
