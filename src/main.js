@@ -187,6 +187,7 @@ class Game {
     if (c === 'Escape' || c === 'KeyP') { if (this.ui.isOpen) this.ui.close(); else this.ui.menu(); return; }
     if (c === 'KeyT' && !this.ui.isOpen) { this.online.toggleSay(); return; }
     if (c.startsWith('Digit') && !this.online.elSay.classList.contains('hide')) { this.online.say((+c.slice(5) + 9) % 10); return; }
+    if (c === 'KeyN' && !this.ui.isOpen) { this.nav.next(); return; }
     if (c === 'KeyM') { if (this.ui.panelMap) this.ui.close(); else if (!this.ui.isOpen) this.ui.bigMap(); return; }
     if (this.paused) return;
     const p = this.player;
@@ -356,6 +357,7 @@ class Game {
     p.tools(w);
     for (const s of this.shots) w.batch(s.k, 0).push(s.k === 'rocket' ? (() => { const l = Math.hypot(s.vx, s.vz) || 1, yaw = Math.atan2(s.vx, s.vz), pt = -Math.atan2(s.vy, l), m = mat(s.x, s.y, s.z, yaw), a = Math.cos(pt), b = Math.sin(pt); return [m[0], 0, m[2], 0, m[8] * b, a, m[10] * b, 0, m[8] * a, -b, m[10] * a, 0, s.x, s.y, s.z, 1]; })() : mat(s.x, s.y, s.z, s.r));
     this.marker(dt);
+    if (this.on) this.nav.update(dt);
     w.finish();
     this.fx.update(dt, lerp(1, .12, U.uNight.value), this.canvas.height / (2 * Math.tan(c.fov * Math.PI / 360)));
     if (this.post) this.post.render(this.scene, c, w.light); else this.R.render(this.scene, c);
@@ -409,7 +411,7 @@ async function main() {
   const load = document.getElementById('ui');
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
   try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low'); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
-  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga, Bl] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js'), import('./blood.js')]);
+  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga, Bl, Na] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js'), import('./blood.js'), import('./nav.js')]);
   M = g.M = map; g.A = A;
   await D.Destroy.init();
   g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad; g.Person = Ac.Person;
@@ -421,6 +423,7 @@ async function main() {
   g.player = new Pl.Player(g, M.lm.sanphet.x + 60, M.lm.sanphet.z + 60);
   g.farm = new Fa.Farm(g);
   g.gang = new Ga.Gang(g);
+  g.nav = new Na.Nav(g);
   g.input = new Input(g, Ui.touch);
   g.online = new On.Online(g);
   const fade = new THREE.DataTexture(new Uint8Array(Array.from({ length: 64 }, (_, i) => { const v = Math.round(255 * (1 - (i >> 2) / 15) ** 1.6); return i % 4 < 3 ? v : 255; })), 1, 16);

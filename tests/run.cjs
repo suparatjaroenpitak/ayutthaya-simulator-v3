@@ -96,6 +96,39 @@ const T = {
     const d = await ev(() => { game.world.begin(game.cam.c); game.render(.02); return game.R.info.programs.every((p) => !p.diagnostics || p.diagnostics.runnable); });
     ok(d, 'shader');
   },
+  /** Taking a quest starts the navigator; the route follows streets to every kind of target, and its directions fit the road. */
+  async nav({ p, ev }) {
+    const r = await ev(() => {
+      const g = game, N = g.nav, M = g.M, P = g.farm.place, o = { bad: [] }, q = g.player; g.crowd.maxCars = g.crowd.maxPeds = 0;
+      const say = () => { while (g.ui.talking) g.ui.nextTalk(); };
+      run(.2); o.first = [N.to?.k, N.to?.t, N.off];                                     // the first quest was taken when the game began
+      g.farm.on = false; run(.2); o.talk = N.to?.t;
+      N.focus = 'way'; g.farm.meet(g.farm.quest.by); say(); run(.2); o.farm = N.to?.k;    // accepted: the navigator turns to it
+      g.gang.q = 1; g.farm.q = 9; g.farm.on = true; run(.2); g.gang.on = false; run(.2); const by = g.gang.quest.by; g.gang.meet(by); say(); run(.2); o.gang = [by, g.gang.on, N.to?.k];
+      const wet = (a, b) => { const l = Math.hypot(a.x - b.x, a.z - b.z); let n = 0; for (let i = 0; i <= l; i += 4) n += M.sample(M.water, a.x + (b.x - a.x) * i / l, a.z + (b.z - a.z) * i / l) < 0; return n * 4; };
+      // from the farm and from the middle of the town to everything, by car
+      const T = [...Object.values(P), g.jobs.home, ...g.jobs.shops.slice(0, 12), ...g.jobs.depots.slice(0, 12), ...Object.values(M.dark), ...M.landmarks.filter((l) => !l.farm)], c = new g.Vehicle('pickup', 0, 0, 0); g.vehicles.length = 0; g.vehicles.push(c); o.n = 0;
+      for (const from of [[P.home.x, P.home.z], [640, -200], [1500, 1200]]) { const n = g.near(...from), e = M.along(n.e, n.s); go(e[0], e[1]); Object.assign(c, { x: e[0], z: e[1], yaw: Math.atan2(e[2], e[3]), v: 0 }); q.car = c;
+        for (const t of T) {
+          g.way = { x: t.x, z: t.z }; N.off = false; N.focus = 'way'; N.sig = null; N.t = 0; N.update(0); const L = N.path, far = Math.hypot(t.x - q.x, t.z - q.z); if (far < 60) continue; o.n++;
+          if (!L || N.to.k !== 'way') { o.bad.push(['no route', t.x | 0, t.z | 0]); continue; }
+          if (N.direct) { o.bad.push(['no street', t.x | 0, t.z | 0]); continue; }
+          if (N.left > far * 3 + 700) o.bad.push(['detour', N.left | 0, far | 0]);
+          for (let i = 1; i < L.length; i++) if (!L[i].e || L[i].e !== L[i - 1].e) { const w = wet(L[i - 1], L[i]); if (w > 8) o.bad.push(['through water', w, t.x | 0, t.z | 0]); }
+          for (const k of N.turns) { const i = L.findIndex((v) => v.l >= k.l - .01), a = L[i - 1], b = L[i], d = L.slice(i).find((v) => v.l > k.l + 1), cr = (b.x - a.x) * (d.z - b.z) - (b.z - a.z) * (d.x - b.x); if (cr * k.a > 0) o.bad.push(['wrong side', k.a]); }      // to the right (+z when driving to +x) is a < 0
+        } }
+      // follow one route: what is left shrinks all the way
+      g.way = null; g.jobs.mark = null; const n = g.near(P.home.x, P.home.z), e = M.along(n.e, n.s); c.x = e[0]; c.z = e[1]; g.way = { x: 640, z: -190 }; N.focus = 'way'; N.sig = null; N.t = 0; N.update(0); const L = N.path.slice(1, -1), D = []; o.turns = N.turns.length;
+      for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i], l = b.l - a.l; for (let s = 0; s < l; s += 15) { c.x = q.x = a.x + (b.x - a.x) * s / l; c.z = q.z = a.z + (b.z - a.z) * s / l; c.yaw = q.yaw = Math.atan2(b.x - a.x, b.z - a.z); c.v = 10; N.t = 0; N.update(0); if (N.path) D.push(N.left); } }
+      o.follow = [D.length, D[0] | 0, D.at(-1) | 0, D.filter((v, i) => i && v > D[i - 1] + 6).length]; o.back = N.back;
+      q.car = null; g.way = null; { const n = g.near(260, 300), e = M.along(n.e, n.s); go(e[0], e[1]); } run(.3); return o;
+    });
+    ok(r.first[0] === 'farm' && !r.first[2] && r.talk.startsWith('คุยกับ') && r.farm === 'farm' && r.gang[1] && r.gang[2] === 'gang', 'starts with the quest', r);
+    ok(!r.bad.length && r.n > 80, 'routes', { n: r.n, bad: r.bad.slice(0, 8), all: r.bad.length }); ok(r.follow[0] > 40 && r.follow[2] < 60 && !r.follow[3], 'following', r);
+    // N: next target ... off ... on again
+    const seen = []; for (let i = 0; i < 4; i++) { const v = await ev(() => { game.ui.tm = game.nav.t = 0; run(.1); return [game.nav.off ? 'off' : game.nav.to?.k, !document.querySelector('#nav').classList.contains('hide'), game.nav.text?.h]; }); ok(v[1] && v[2], 'sign', v); seen.push(v[0]); await p.keyboard.press('KeyN'); }
+    ok(seen.includes('off') && seen.includes('farm') && seen.includes('gang'), 'change target', seen);
+  },
   async destroy({ ev }) {
     const r = await ev(() => { game.police.spawn = () => {}; const seen = {}, bad = []; for (const o of game.M.items) { if (!game.M.isBuilding(o.m) || seen[o.m]) continue; seen[o.m] = 1; const s = game.M; void s; game.player.hp = 100; game.player.down = 0; const L = game.destroy.state(o), n0 = L.left; if (game.destroy.unsupported(L).length) bad.push([o.m, 'falls by itself']); for (let i = 0; i < 40 && L.left > n0 * .3; i++) { const a = i * 2.4, k = L.L.filter((c) => L.alive[c.i])[0]; if (!k) break; const c = Math.cos(o.yaw), q = Math.sin(o.yaw); void a; game.destroy.hit(o.x + k.c[0] * c + k.c[2] * q, o.y + k.c[1], o.z - k.c[0] * q + k.c[2] * c, 4.6, 2.6); } if (L.left > n0 * .3) bad.push([o.m, L.left, n0]); } run(3); return { kinds: Object.keys(seen).length, bad, bodies: game.destroy.bodies.length }; });
     ok(r.kinds >= 24 && !r.bad.length && r.bodies <= 170, 'some buildings cannot be destroyed', r);
@@ -313,6 +346,8 @@ const T = {
       await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: k.x + k.width / 2, y: k.y + k.height / 2 }] }); await played(p, 2.2); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
     ok(await ev(() => game.farm.tiles.some((t) => t.till)), 'hold to farm by touch', await ev(() => [game.jobs.action()?.label]));
+    // a tap on the sign of the navigator goes on to the next target
+    await ev(() => { game.manual = true; const n = game.near(260, 300), e = game.M.along(n.e, n.s); go(e[0], e[1]); game.nav.t = game.ui.tm = 0; run(.1); }); const nb = await p.locator('#nav').boundingBox(), n0 = await ev(() => `${game.nav.off} ${game.nav.to?.k}`); await p.touchscreen.tap(nb.x + nb.width / 2, nb.y + nb.height / 2); ok(await ev((v) => `${game.nav.off} ${game.nav.to?.k}` !== v, n0), 'tap on the navigator', n0); await ev(() => { game.nav.off = false; });
     // driving with two thumbs, through real touches
     for (const drv of ['wheel', 'keys']) {
       await ev((drv) => { game.manual = true; game.set.drv = drv; game.police.spawn = () => {}; const n = game.near(700, -188), q = game.M.along(n.e, 20), v = new game.Vehicle('tuktuk', q[0] + 2.2 * q[3], q[1] - 2.2 * q[2], Math.atan2(q[2], q[3]) + .16); game.vehicles.length = 0; game.vehicles.push(v); go(v.x, v.z); game.player.enter(v); game.ui.tm = 0; game.render(.01); }, drv);

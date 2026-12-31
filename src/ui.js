@@ -6,6 +6,7 @@ import { TOOLS } from './player.js';
 import { LEVEL } from './util.js';
 
 const $ = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
+const ARROW = { go: 'M12 21V5M5 12l7-7 7 7', left: 'M18 21v-8a3 3 0 0 0-3-3H5M10 5l-5 5 5 5', right: 'M6 21v-8a3 3 0 0 1 3-3h10M14 5l5 5-5 5', back: 'M18 21V9a5 5 0 0 0-10 0v8M3 12l5 5 5-5', off: 'M12 5v14M5 12h14' };
 export const touch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
 
 export class Ui {
@@ -16,7 +17,7 @@ export class Ui {
     <div id="hud" class="hide">
       <div id="mini"><canvas width="220" height="220"></canvas><div id="place"></div></div>
       <div id="bars">${[['hp', 'เลือด'], ['food', 'อิ่ม'], ['energy', 'แรง'], ['armor', 'เกราะ']].map(([k, n]) => `<div class="bar ${k}"><i></i><span>${n}</span></div>`).join('')}</div>
-      <div id="quest" class="hide"></div><div id="tags"></div><div id="note" class="hide"></div><div id="fps" class="hide"></div>
+      <div id="side"><button id="nav" class="hide" aria-label="เปลี่ยนเป้าหมายนำทาง"><i></i><span><b></b><small></small></span></button><div id="quest" class="hide"></div></div><div id="tags"></div><div id="note" class="hide"></div><div id="fps" class="hide"></div>
       <div id="top"><div id="money"></div><div id="rank"></div><div id="clock"></div><div id="stars" aria-label="ระดับตำรวจ"></div></div>
       <div id="tools"></div><div id="speed" class="hide"><b></b><small>กม./ชม.</small><div class="bar car"><i></i></div></div>
       <div id="job" class="hide"></div><div id="act" class="hide"></div><div id="cross" class="hide"></div><div id="cap" class="hide"><span>กำลังถูกจับ</span><i></i></div>
@@ -32,6 +33,7 @@ export class Ui {
     this.q = (s) => r.querySelector(s);
     this.mini = this.q('#mini canvas').getContext('2d');
     this.queue = [];
+    this.q('#nav').onclick = (e) => { e.currentTarget.blur(); this.g.nav.next(); };
     this.q('#talk').onclick = () => this.nextTalk();
     if (touch) { this.q('#pad').classList.remove('hide'); this.q('#tbtn').classList.remove('hide'); document.body.classList.add('touch'); }
   }
@@ -75,7 +77,7 @@ export class Ui {
   minimap() {
     const x = this.mini, g = this.g, p = g.player, R = 110, z = p.car ? .34 : .62, k = 2000 / 5000, a = g.cam.yaw;
     x.save(); x.clearRect(0, 0, 220, 220); x.beginPath(); x.arc(R, R, R - 3, 0, 7); x.clip(); x.fillStyle = '#4e7a8c'; x.fillRect(0, 0, 220, 220);
-    x.translate(R, R); x.rotate(Math.PI + a); x.scale(z / k, z / k); x.drawImage(this.map, -(p.x + 2500) * k, -(p.z + 2500) * k); x.restore();
+    x.translate(R, R); x.rotate(Math.PI + a); x.scale(z / k, z / k); x.drawImage(this.map, -(p.x + 2500) * k, -(p.z + 2500) * k); g.nav.line(x, (v) => (v - p.x) * k, (v) => (v - p.z) * k, 5.5 * k / z); x.restore();
     const put = (wx, wz, edge) => { const dx = wx - p.x, dz = wz - p.z, c = Math.cos(a), s = Math.sin(a); let u = (-dx * c + dz * s) * z, v = -(dx * s + dz * c) * z; const l = Math.hypot(u, v); if (l > R - 12) { if (!edge) return null; u *= (R - 12) / l; v *= (R - 12) / l; } return [R + u, R + v]; };
     for (const i of this.icons()) { const q = put(i.x, i.z, i.edge); if (!q) continue; x.fillStyle = i.c; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(q[0], q[1], i.big ? 8 : 5.5, 0, 7); x.fill(); x.stroke(); }
     x.save(); x.translate(R, R); x.rotate(-(p.yaw - a)); x.fillStyle = '#c4161c'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -10); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fill(); x.stroke(); x.restore();
@@ -102,6 +104,7 @@ export class Ui {
     show('#cross', !p.car && (['bomb', 'launcher'].includes(TOOLS[p.tool].id) || p.aiming || (p.gun && touch)));
     const j = g.jobs.status; show('#job', j); set('#job', j);
     const dk = g.gang.status, fs = g.farm.status, fq = g.gang.near ? dk : [fs, dk].filter(Boolean).join('<hr>'); show('#quest', fq); set('#quest', fq);
+    const nv = g.nav.text; show('#nav', nv); this.q('#side').classList.toggle('drive', !!p.car && !!nv); if (nv) { set('#nav i', `<svg viewBox="0 0 24 24"><path d="${ARROW[nv.i]}"/></svg>`); this.q('#nav i').style.transform = `rotate(${nv.a}rad)`; this.q('#nav').style.setProperty('--c', nv.c); set('#nav b', nv.h); set('#nav small', nv.d || (touch ? 'แตะเพื่อเปิด' : 'กด N เพื่อเปิด')); this.q('#nav').classList.toggle('new', g.nav.ping > g.time); }
     const pad = this.q('#pad').classList, onFarm = g.farm.here && !p.car && !g.gang.near; pad.toggle('gun', !!p.gun); pad.toggle('farm', onFarm); pad.toggle('car', !!p.car); pad.toggle('keys', g.set.drv === 'keys'); const cb = this.q('#pad .b3'), ct = p.car ? 'ลง' : 'รถ'; if (cb.textContent !== ct) cb.textContent = ct;
     show('#fps', g.set.fps); if (g.set.fps) set('#fps', `${Math.round(g.fpsV ?? 0)} fps · ${g.canvas.width}×${g.canvas.height}${g.post ? ` จาก ${g.post.iw}×${g.post.ih}` : ''}`);
     const near = g.nearCar(), a = g.jobs.action(), H = [];
@@ -178,7 +181,7 @@ export class Ui {
   }
 
   menu() {
-    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['คลิกขวา', 'เล็งปืน'], ['R', 'บรรจุกระสุน'], ['1–7 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['X', 'เลิกงาน'], ['T', 'ทักทาย (ออนไลน์)']];
+    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['คลิกขวา', 'เล็งปืน'], ['R', 'บรรจุกระสุน'], ['1–7 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['N', 'เปลี่ยนเป้าหมาย / ปิดนำทาง'], ['X', 'เลิกงาน'], ['T', 'ทักทาย (ออนไลน์)']];
     const p = this.open(`<h2>เมนู</h2><div class="cols"><div><h3>ไร่นา</h3><p>${g.farm.quest ? `บทที่ ${g.farm.q + 1} จาก 15 · ${g.farm.quest.t}` : 'จบเนื้อเรื่องแล้ว ทำไร่ต่อได้ตามใจ'}</p><p>ฐานะ <b>${g.farm.rank}</b> · ทรัพย์สินสุทธิ ${baht(g.farm.wealth)} · หนี้ ${baht(g.farm.debt)}</p><h3>งานเสริมในเมือง</h3><p>ขึ้น<b>ตุ๊กตุ๊ก</b>แล้วกด E เพื่อรับผู้โดยสาร</p><p>ขึ้น<b>มอเตอร์ไซค์</b>แล้วกด E เพื่อส่งอาหาร</p><p>ขึ้น<b>รถบรรทุก</b> (ซื้อที่โกดัง) แล้วกด E เพื่อรับงานรื้อถอน</p><p>ค้นพบสถานที่ ${J.seen.size}/${M.landmarks.filter((l) => !l.farm).length} · พังไปแล้ว ${g.destroy.total.toLocaleString('th-TH')} ชิ้น</p>
       </div><div><h3>ภาพ</h3><label>รายละเอียด <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option><option value="high">สูง</option><option value="ultra">อัลตรา (โหลดเพิ่ม ~60 MB)</option></select></label><label>Ray tracing บนจอ <select data-s="rt"><option value="off">ปิด</option><option value="on">เปิด</option><option value="max">สูงสุด</option></select></label><label>อัปสเกลตามเวลา <select data-s="up"><option value="off">ปิด</option><option value="native">ความละเอียดเต็ม</option><option value="quality">คุณภาพ 67%</option><option value="balanced">สมดุล 58%</option><option value="performance">ลื่น 50%</option></select></label><label>แสดงเฟรมต่อวินาที <input data-s="fps" type="checkbox"></label><small>เกมคำนวณแสงสะท้อน เงา และการอัปสเกลเอง ใช้ได้กับการ์ดจอทุกยี่ห้อ ไม่ใช่ NVIDIA RTX / DLSS เพราะเบราว์เซอร์เรียกใช้สองอย่างนั้นไม่ได้</small>
       ${g.input.touch ? `<h3>ขับรถบนจอสัมผัส</h3><label>พวงมาลัย <select data-s="drv"><option value="wheel">แถบเลื่อน</option><option value="keys">ปุ่มซ้าย–ขวา</option></select></label><label>ช่วยประคองรถตามถนน <input data-s="hold" type="checkbox"></label>` : ''}
@@ -203,6 +206,7 @@ export class Ui {
   fullMap() {
     const x = this.panelMap.getContext('2d'), P = (v) => (v + 2500) / 5, g = this.g, p = g.player;
     x.drawImage(this.map, 0, 0, 1000, 1000);
+    g.nav.line(x, P, P, 6);
     const px = Math.min(30, Math.max(16, 11.5 * 1000 / (this.panelMap.clientWidth || 700)));
     x.font = `700 ${px}px Sarabun, sans-serif`; x.textAlign = 'center'; x.lineJoin = 'round';
     const T = (t, a, b) => { a = Math.min(1000 - x.measureText(t).width / 2 - 6, Math.max(x.measureText(t).width / 2 + 6, a)); x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.9)'; x.strokeText(t, a, b); x.fillStyle = '#2a211a'; x.fillText(t, a, b); };
