@@ -152,6 +152,21 @@ const T = {
     const k = await p.locator('#pad [data-k=act]').boundingBox();
     await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: k.x + k.width / 2, y: k.y + k.height / 2 }] }); await played(p, 2.2); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     ok(await ev(() => game.farm.tiles.some((t) => t.till)), 'hold to farm by touch', await ev(() => [game.jobs.action()?.label]));
+    // driving with two thumbs, through real touches
+    for (const drv of ['wheel', 'keys']) {
+      await ev((drv) => { game.manual = true; game.set.drv = drv; game.police.spawn = () => {}; const n = game.near(700, -188), q = game.M.along(n.e, 20), v = new game.Vehicle('tuktuk', q[0] + 2.2 * q[3], q[1] - 2.2 * q[2], Math.atan2(q[2], q[3]) + .16); game.vehicles.length = 0; game.vehicles.push(v); go(v.x, v.z); game.player.enter(v); game.ui.tm = 0; game.render(.01); }, drv);
+      const hit = await ev(() => { const L = [...document.querySelectorAll('#pad button, #stick, #tbtn button')].map((e) => [e.dataset.k ?? 'stick', e.getBoundingClientRect()]).filter((e) => e[1].width), bad = []; L.forEach(([n, a], i) => { if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) bad.push(n + ' off screen'); for (const [m, b] of L.slice(i + 1)) if (a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2) bad.push(n + '×' + m); }); return bad; });
+      ok(!hit.length, 'driving controls overlap: ' + drv, hit);
+      const at = async (k) => { const r = await p.locator(k === 'wheel' ? '#stick' : `#pad [data-k=${k}]`).boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, touch = (type, touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints }), sim = (s) => ev((s) => { let w = 0; for (let t = 0; t < s; t += 1 / 40) { game.step(1 / 40); const v = game.player.car; w = Math.max(w, Math.abs(v.w * v.v)); } const v = game.player.car; return { v: v.v, yaw: v.yaw, side: w, road: game.M.sample(game.M.roadD, v.x, v.z) }; }, s);
+      const g = { ...await at('gas'), id: 1 };
+      await touch('touchStart', [g]); const a1 = await sim(4);
+      ok(a1.v > 7 && a1.road < 1, 'gas alone keeps to the road: ' + drv, a1);
+      const l = { ...await at(drv === 'wheel' ? 'wheel' : 'left'), id: 2 }; await touch('touchStart', [g, l]); if (drv === 'wheel') await touch('touchMove', [g, { ...l, x: l.x - 70 }]);
+      const a2 = await sim(1); ok(a2.v > 6 && a2.side > 2 && a2.side < 8.5 && Math.sin(a2.yaw - a1.yaw) > .2, 'gas and steering together: ' + drv, [a1, a2]);
+      await touch('touchEnd', []); await touch('touchStart', [{ ...await at('brake'), id: 3 }]); const a3 = await sim(1.2); await touch('touchEnd', []); const a4 = await sim(.2);
+      ok(a3.v < 2, 'brake: ' + drv, a3); void a4;
+      await ev(() => { game.player.leave(); }); ok(await ev(() => !game.input.stick[0] && !game.input.wheel && !game.input.tb.gas), 'controls are free after getting out');
+    }
   },
 };
 

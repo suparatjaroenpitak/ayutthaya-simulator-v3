@@ -40,26 +40,36 @@ class Input {
 
   pads() {
     const g = this.g, st = document.querySelector('#stick'), dot = st.firstChild;
-    let id = null, look = null;
-    const mv = (t) => { const r = st.getBoundingClientRect(), x = (t.clientX - r.left - r.width / 2) / (r.width / 2), y = (t.clientY - r.top - r.height / 2) / (r.height / 2), l = Math.max(1, Math.hypot(x, y)); this.stick = [x / l, -y / l]; dot.style.transform = `translate(${x / l * 40}px,${y / l * 40}px)`; };
-    st.addEventListener('pointerdown', (e) => { id = e.pointerId; st.setPointerCapture(id); mv(e); });
+    let id = null, look = null, x0 = 0;
+    const mv = (t) => {
+      if (this.wheel) {                                            // in a vehicle: only left and right, measured from where the thumb came down
+        const R = st.offsetHeight * .85, d = clamp((t.clientX - x0) / R, -1, 1), a = Math.max(0, Math.abs(d) - .07) / .93;
+        this.stick = [Math.sign(d) * a ** 1.4, 0]; dot.style.transform = `translateX(${d * (st.offsetWidth / 2 - dot.offsetWidth / 2 - 5)}px)`; return;
+      }
+       const r = st.getBoundingClientRect(), x = (t.clientX - r.left - r.width / 2) / (r.width / 2), y = (t.clientY - r.top - r.height / 2) / (r.height / 2), l = Math.max(1, Math.hypot(x, y)); this.stick = [x / l, -y / l]; dot.style.transform = `translate(${x / l * 40}px,${y / l * 40}px)`; };
+    st.addEventListener('pointerdown', (e) => { id = e.pointerId; x0 = e.clientX; st.setPointerCapture(id); mv(e); });
     st.addEventListener('pointermove', (e) => { if (e.pointerId === id) mv(e); });
-    for (const n of ['pointerup', 'pointercancel']) st.addEventListener(n, () => { id = null; this.stick = [0, 0]; dot.style.transform = ''; });
+    this.freeStick = () => { id = null; this.stick = [0, 0]; dot.style.transform = ''; };
+    for (const n of ['pointerup', 'pointercancel']) st.addEventListener(n, (e) => { if (e.pointerId === id) this.freeStick(); });
     g.canvas.addEventListener('pointerdown', (e) => { look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
     addEventListener('pointermove', (e) => { if (look && e.pointerId === look.id) { g.cam.turn((e.clientX - look.x) * 2.2, (e.clientY - look.y) * 2.2); look.x = e.clientX; look.y = e.clientY; } });
-    addEventListener('pointerup', (e) => { if (look?.id === e.pointerId) look = null; });
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (look?.id === e.pointerId) look = null; });
     document.querySelectorAll('[data-k]').forEach((b) => {
       const k = b.dataset.k;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); g.sound.start(); this.tb[k] = true; const m = { car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyQ' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); g.sound.start(); this.tb[k] = true; const m = { car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyQ' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
       for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { this.tb[k] = false; });
     });
   }
+
+  /** Called when the player gets into or out of a vehicle: the controls under the thumbs change. */
+  mode(car) { if (!this.touch) return; this.wheel = car; this.tb = {}; this.freeStick(); }
 
   stop() { this.k = {}; this.tb = {}; this.fire = this.aim = false; }
 
   read() {
     const k = this.k, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + this.stick[0], z = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + this.stick[1];
-    return { x: clamp(x, -1, 1), z: clamp(z, -1, 1), sprint: k.ShiftLeft || k.ShiftRight || this.run, walk: k.AltLeft || k.ControlLeft, jump: k.Space || this.tb.jump, horn: k.KeyH, act: k.KeyE || this.tb.act, fire: this.fire || this.tb.fire, aim: this.aim || this.touch || (this.g.player.tool === 3) };
+    const T = this.tb, c = this.touch && this.wheel, tx = c ? (T.right ? 1 : 0) - (T.left ? 1 : 0) : 0, tz = c ? (T.brake ? -1 : T.gas ? 1 : 0) : 0;
+    return { x: clamp(x + tx, -1, 1), z: clamp(z + tz, -1, 1), assist: c, sprint: k.ShiftLeft || k.ShiftRight || this.run, walk: k.AltLeft || k.ControlLeft, jump: k.Space || this.tb.jump, horn: k.KeyH, act: k.KeyE || this.tb.act, fire: this.fire || this.tb.fire, aim: this.aim || this.touch || (this.g.player.tool === 3) };
   }
 }
 
@@ -75,8 +85,9 @@ class Cam {
   update(dt) {
     const g = this.g, p = g.player, car = p.car;
     this.idle += dt;
-    if (car && this.idle > 1.1 && Math.abs(car.v) > 2) { this.yaw = wrap(this.yaw + wrap(car.yaw + (car.v < -1 ? Math.PI : 0) - this.yaw) * (1 - Math.exp(-2.6 * dt))); this.pitch = damp(this.pitch, .2, 2, dt); }
-    const far = car ? { truck: 11.5, boat: 10, van: 8.2, motorbike: 5, harvester: 10.5, tractor: 7.5 }[car.kind] ?? 7 : p.tool === 3 ? 3.1 : 4.3, up = car ? (car.kind === 'truck' || car.kind === 'harvester' ? 2.8 : 1.6) : p.swimming ? 1.2 : 1.55;
+    const tch = g.input.touch;
+    if (car && this.idle > (tch ? .6 : 1.1) && Math.abs(car.v) > 2) { this.yaw = wrap(this.yaw + wrap(car.yaw + (car.v < -1 ? Math.PI : 0) - this.yaw) * (1 - Math.exp(-(tch ? 4.2 : 2.6) * dt))); this.pitch = damp(this.pitch, .2, 2, dt); }
+    const far = car ? ({ truck: 11.5, boat: 10, van: 8.2, motorbike: 5, harvester: 10.5, tractor: 7.5 }[car.kind] ?? 7) * (this.c.aspect < .8 ? 1.45 : 1) : p.tool === 3 ? 3.1 : 4.3, up = car ? (car.kind === 'truck' || car.kind === 'harvester' ? 2.8 : 1.6) : p.swimming ? 1.2 : 1.55;
     const sx = car || p.tool < 2 ? 0 : .55, ty = damp(this.ty ?? p.y + up, (car ? car.y : p.y) + up, 14, dt), tx = (car ?? p).x - Math.cos(this.yaw) * sx, tz = (car ?? p).z + Math.sin(this.yaw) * sx;
     this.ty = Math.abs(ty - p.y) > 6 ? p.y + up : ty;
     const cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;
@@ -97,7 +108,7 @@ class Game {
   constructor() {
     this.canvas = document.getElementById('view');
     const q = new URLSearchParams(location.search).get('q') ?? guess();
-    this.set = { q, ...LEVEL[q], sens: 1, snd: true, fps: false, ...store.get(SETKEY) };
+    this.set = { q, ...LEVEL[q], sens: 1, snd: true, fps: false, drv: 'wheel', hold: true, ...store.get(SETKEY) };
     if (!LEVEL[this.set.q]) this.set.q = 'mid';
     if (this.set.rt === undefined) Object.assign(this.set, LEVEL[this.set.q]);
     this.vehicles = []; this.shots = []; this.timers = []; this.time = 0; this.hour = 8.5; this.day = 1; this.heat = 0; this.on = false; this.paused = false;
@@ -246,7 +257,7 @@ class Game {
     this.losing = true;
     this.sound.bad();
     this.ui.big(t, at === M.lm.police ? 'เสียค่าปรับ 15% ของเงินที่มี' : 'ฟื้นที่บ้าน เสียค่ารักษา 10%');
-    this.ui.fade(() => { const p = this.player; if (p.car) { p.car.driver = null; p.car.keep = false; p.car = null; } this.jobs.stop(); p.money = Math.floor(p.money * (1 - cut)); p.hp = 100; p.food = Math.max(p.food, 40); p.energy = Math.max(p.energy, 40); p.down = 0; p.speed = 0; p.vy = 0; this.heat = 0; this.police.clear(); if (at === M.lm.police) { p.x = at.x; p.z = at.z - 16; } else { p.x = this.jobs.home.x; p.z = this.jobs.home.z; } p.y = M.LAND + .3; p.play('Idle'); this.losing = false; this.save(); });
+    this.ui.fade(() => { const p = this.player; if (p.car) { p.car.driver = null; p.car.keep = false; p.car = null; this.input.mode(false); } this.jobs.stop(); p.money = Math.floor(p.money * (1 - cut)); p.hp = 100; p.food = Math.max(p.food, 40); p.energy = Math.max(p.energy, 40); p.down = 0; p.speed = 0; p.vy = 0; this.heat = 0; this.police.clear(); if (at === M.lm.police) { p.x = at.x; p.z = at.z - 16; } else { p.x = this.jobs.home.x; p.z = this.jobs.home.z; } p.y = M.LAND + .3; p.play('Idle'); this.losing = false; this.save(); });
   }
 
   goHome() { const p = this.player, h = this.jobs.home; if (p.car) p.leave(); p.down = 0; p.x = h.x; p.z = h.z; p.y = M.LAND + .1; p.speed = 0; }

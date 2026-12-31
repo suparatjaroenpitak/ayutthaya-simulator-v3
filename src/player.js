@@ -1,8 +1,8 @@
 // The player: walking, swimming, driving, tools, needs, crime.
 import { A } from './assets.js';
-import { mul, Person, turn } from './actors.js';
+import { mul, nearestRoad, Person, turn } from './actors.js';
 import * as M from './map.js';
-import { clamp, damp, lin } from './util.js';
+import { clamp, damp, lerp, lin, wrap } from './util.js';
 
 export const TOOLS = [
   { id: 'fist', name: 'มือเปล่า', icon: '✋' }, { id: 'hammer', name: 'ค้อนปอนด์', icon: '🔨' }, { id: 'bomb', name: 'ระเบิดรื้อถอน', icon: '🧨', ammo: true }, { id: 'launcher', name: 'เครื่องยิงจรวด', icon: '🚀', ammo: true },
@@ -69,9 +69,23 @@ export class Player extends Person {
     else this.play('Idle');
   }
 
+  /** Touch screens: calmer steering at speed, and the vehicle stays in line with the road while nobody steers. turn: 1 = left */
+  steerHelp(turn) {
+    const c = this.car, v = Math.abs(c.v);
+    if (c.boat) return turn;
+    const max = lerp(.62, .09, clamp(v / 34, 0, 1)), wb = c.kind === 'truck' ? 4.6 : c.kind === 'motorbike' ? 1.25 : 2.6;
+    const most = v < 1 ? 1 : Math.min(1, Math.atan(6.5 * wb / (v * v)) / max, Math.atan(1.35 * wb / v) / max);   // at most 6.5 m/s2 sideways and 77 degrees a second
+    if (turn) return turn * most;
+    if (!this.g.set.hold || c.v < 4 || M.sample(M.roadD, c.x, c.z) > 1) return 0;
+    if (!this.road || this.g.time - this.roadT > .15 || this.g.time < this.roadT) { this.road = nearestRoad(c.x, c.z); this.roadT = this.g.time; }   // a search through all roads: not every frame
+    const n = this.road, q = M.along(n.e, n.s), a = Math.atan2(q[2], q[3]), d = wrap(a - c.yaw), e = Math.abs(d) < Math.PI / 2 ? d : wrap(d + Math.PI);
+    return Math.abs(e) < .5 ? clamp(e * 2.2, -.7, .7) * most : 0;        // 29 degrees: more than that is a turn, not a drift
+  }
+
   inCar(dt, I) {
     const c = this.car, g = this.g;
-    if (c.dead) { c.v *= Math.exp(-2 * dt); c.drive(dt, 0, 0, true); } else c.drive(dt, I.gas ?? I.z, -I.x, I.jump || I.hand);
+    if (c.dead) { c.v *= Math.exp(-2 * dt); c.drive(dt, 0, 0, true); } else c.drive(dt, I.gas ?? I.z, I.assist ? this.steerHelp(-I.x) : -I.x, I.jump || I.hand);
+    if (I.assist && !I.z && !c.boat) c.v *= Math.exp(-.45 * dt);          // thumbs off: the vehicle slows down by itself
     if (I.horn && !this.hornT) { g.sound.horn(c); this.hornT = .5; g.crowd.peds.forEach((p) => { if (Math.hypot(p.x - c.x, p.z - c.z) < 14 && p.state === 'walk') g.crowd.scare(p, c.x, c.z, 2); }); }
     this.hornT = Math.max(0, (this.hornT ?? 0) - dt);
     c.seat(this);
@@ -88,7 +102,7 @@ export class Player extends Person {
       g.crowd.scare(p, c.x, c.z, 9);
       g.crime(c.kind === 'police' ? 2 : .8, c.x, c.z);
     } else if (c.kind === 'police') g.crime(1.2, c.x, c.z);
-    c.ai = null; c.cop = false; c.driver = this; c.keep = true;
+    c.ai = null; c.cop = false; c.driver = this; c.keep = true; g.input.mode(true);
     this.car = c;
     this.air = false;
     g.cam.yawV = 0;
@@ -98,7 +112,7 @@ export class Player extends Person {
   leave() {
     const c = this.car, g = this.g;
     if (!c) return;
-    c.driver = null; c.keep = !!c.own; this.car = null;
+    c.driver = null; c.keep = !!c.own; this.car = null; this.g.input.mode(false);
     const s = Math.cos(c.yaw), k = -Math.sin(c.yaw);
     for (const sd of [-1, 1]) {
       const p = { x: c.x + s * sd * (c.W / 2 + .7), z: c.z + k * sd * (c.W / 2 + .7) };
