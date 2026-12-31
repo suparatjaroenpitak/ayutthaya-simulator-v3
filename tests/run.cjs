@@ -22,6 +22,17 @@ const T = {
     await p.keyboard.press('Escape'); ok(await p.isVisible('text=ปุ่มควบคุม'), 'menu does not open'); await p.click('[data-a=back]');
     ok(!(await ev(() => game.paused)), 'still paused');
   },
+  /** A phone held sideways: every step of both stories can be read in full, and the licence is ticked off. */
+  async questbox({ ev }) {
+    const r = await ev(() => { const g = game, q = g.player, G = g.gang, f = g.farm, el = document.querySelector('#quest'), bad = [], o = {}, show = () => { g.ui.tm = 0; g.ui.update(.05); };
+      const fits = (n) => { show(); const e = el.getBoundingClientRect(); if (el.scrollHeight > el.clientHeight + 1 || e.bottom > innerHeight / 2 + 4) bad.push([n, el.scrollHeight, el.clientHeight, Math.round(e.bottom), el.innerText]); };
+      g.gang.told = true; q.money = 27; q.licence = true; f.q = 3; f.on = true; f.prog = {}; G.q = 2; G.on = true; G.prog = {}; const d = G.desk; go(d.x, d.z); g.nav.focus = 'gang'; g.nav.off = false; g.nav.t = 0; g.step(.02); show(); o.text = el.innerText; o.now = G.now; o.nav = g.nav.options().find((x) => x.k === 'gang').t;
+      q.guns.pistol.own = true; show(); o.owned = el.innerText; o.next = G.now; q.guns.pistol.own = false;
+      go(0, 0); for (const k of ['farm', 'gang']) for (let i = 0; i < 8; i++) for (let j = 3; j < 15; j += k === 'farm' ? 1 : 4) { G.q = i; f.q = j; Object.defineProperty(g.nav, 'to', { value: { k, x: 9e3, z: 9e3, r: 1 }, configurable: true, writable: true }); fits(`${k} ${i} ${j}`); }
+      o.bad = bad.slice(0, 4); o.n = bad.length; return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(r, null, 1));
+    ok(/ปืนกระบอกแรก[^]*✓ ได้ใบอนุญาตแล้ว[^]*ซื้อปืน[^]*ขาดอีก ฿1,473[^]*ยิงเป้า/.test(r.text) && /^ซื้อปืน/.test(r.now) && r.nav === r.now && /✓ ซื้อปืน/.test(r.owned) && /^ยิงเป้า/.test(r.next), 'the first gun', r); ok(!r.n, 'quest text is cut off', [r.n, r.bad]);
+  },
   /** Q runs on its own, the camera steers, W, S or Q again stops it. */
   async autorun({ p, ev }) {
     await ev(() => { const n = game.near(700, -188), e = game.M.along(n.e, 20); game.crowd.maxCars = game.crowd.maxPeds = 0; game.vehicles.length = game.crowd.peds.length = 0; go(e[0], e[1], Math.atan2(e[2], e[3])); game.cam.pitch = .16; });
@@ -330,7 +341,7 @@ const T = {
     });
     ok(!far.length, 'places that cannot be reached', far);
     const play = (from, to) => ev(([from, to]) => {
-      const g = game, G = g.gang, F = g.farm, q = g.player, log = [], hurt = []; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles = g.vehicles.filter((c) => c.keep); g.police.spawn = () => {};
+      const g = game, G = g.gang, F = g.farm, q = g.player, log = [], hurt = []; g.crowd.maxCars = g.crowd.maxPeds = 0; g.crowd.peds.length = 0; g.vehicles = g.vehicles.filter((c) => c.keep); g.police.spawn = () => {};
       const talk = () => { let n = 0; while (g.ui.talking && n++ < 20) g.ui.nextTalk(); };
       const aimAt = (t, h = 1.15) => { for (let i = 0; i < 6; i++) { g.cam.update(.2); const c = g.cam.c.position, x = t.x - c.x, y = t.y + h - c.y, z = t.z - c.z, l = Math.hypot(x, y, z); g.cam.yaw = Math.atan2(x, z); g.cam.pitch = -Math.asin(y / l); } };
       const seen = (t) => { const d = Math.hypot(t.x - q.x, t.z - q.z) || 1; return g.phys.ray(q.x, q.y + 1.45, q.z, (t.x - q.x) / d, (t.y - q.y - .3) / d, (t.z - q.z) / d, d).t >= d - .4; };
@@ -503,7 +514,7 @@ const T = {
 
 async function one(n) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });      // one browser each: pages of one browser share the renderer
-  const t0 = Date.now(), ph = { phone: [844, 390], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], mobilefull: [392, 872] }[n], c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
+  const t0 = Date.now(), ph = { phone: [844, 390], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], questbox: [800, 360], mobilefull: [392, 872] }[n], c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   const ev = (f, a) => p.evaluate(f, a);

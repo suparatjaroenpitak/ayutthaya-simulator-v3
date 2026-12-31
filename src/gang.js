@@ -146,8 +146,12 @@ export class Gang {
     if (this.bounty) return `<b class="dark">หมายจับ</b><br>· จับลูกน้องเก่า ${5 - this.bounty.left}/5`;
     if (!this.open || !q) return '';
     if (!this.on) return `<b class="dark">${q.t}</b><br>คุยกับ${FOLK[q.by].name}`;
-    return `<b class="dark">${q.t}</b>${this.goals().map((o) => `<br>${o.v >= o.n ? '✓' : '·'} ${o.t}${o.n > 1 ? ` ${o.v}/${o.n}` : ''}`).join('')}`;
+    const p = this.g.player, first = q.go[0].is === 'gun', miss = GUNS.pistol.cost - p.money;
+    return `<b class="dark">${q.t}</b>${first && p.licence ? '<br>✓ ได้ใบอนุญาตแล้ว' : ''}${this.goals().map((o) => `<br>${o.v >= o.n ? '✓' : '·'} ${o.t}${o.n > 1 ? ` ${o.v}/${o.n}` : ''}${o.e === 'gun' && !o.v && miss > 0 ? `<br><i>${GUNS.pistol.name} ${baht(GUNS.pistol.cost)} ขาดอีก ${baht(miss)}</i>` : ''}`).join('')}`;
   }
+
+  /** What to do now, in a few words. */
+  get now() { return (this.on && this.goals().find((o) => o.v < o.n)?.t) || this.quest?.t; }
 
   /** The gang is close: the story of the farm can wait. */
   get near() { const S = this.site; return !!S && dist(S.o, this.g.player) < 110; }

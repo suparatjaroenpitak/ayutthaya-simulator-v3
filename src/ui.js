@@ -105,7 +105,9 @@ export class Ui {
     show('#speed', p.car); if (p.car) { set('#speed b', Math.round(Math.abs(p.car.v) * 3.6)); this.q('#speed .bar i').style.width = `${p.car.hp}%`; }
     show('#cross', !p.car && (['bomb', 'launcher'].includes(TOOLS[p.tool].id) || p.aiming || (p.gun && touch)));
     const j = g.jobs.status; show('#job', j); set('#job', j);
-    const dk = g.gang.status, fs = g.farm.status, fq = g.gang.near ? dk : [fs, dk].filter(Boolean).join('<hr>'); show('#quest', fq); set('#quest', fq);
+    const dk = g.gang.status, fs = g.farm.status, dark = dk && (g.nav.to?.k === 'gang' || (g.gang.mark && Math.hypot(g.gang.mark.x - p.x, g.gang.mark.z - p.z) < 30)),
+      two = (dark ? [dk, fs] : [fs, dk]).filter(Boolean), low = touch && innerHeight <= 480 && innerWidth > innerHeight, fq = g.gang.near ? dk : two.map((s, i) => (i && low ? s.slice(0, s.indexOf('</b>') + 4) : s)).join('<hr>');      // the story that is followed comes first; a low screen has room for the name of the other only
+    show('#quest', fq); set('#quest', fq);
     const nv = g.nav.text; show('#nav', nv); this.q('#side').classList.toggle('drive', !!p.car); if (nv) { set('#nav i', `<svg viewBox="0 0 24 24"><path d="${ARROW[nv.i]}"/></svg>`); this.q('#nav i').style.transform = `rotate(${nv.a}rad)`; this.q('#nav').style.setProperty('--c', nv.c); set('#nav b', nv.h); set('#nav small', nv.d || (touch ? 'แตะเพื่อเปิด' : 'กด N เพื่อเปิด')); this.q('#nav').classList.toggle('new', g.nav.ping > g.time); }
     const pad = this.q('#pad').classList, onFarm = g.farm.here && !p.car && !g.gang.near; pad.toggle('gun', !!p.gun); pad.toggle('farm', onFarm); pad.toggle('car', !!p.car); pad.toggle('keys', g.set.drv === 'keys'); const cb = this.q('#pad .b3'), ct = p.car ? 'ลง' : 'รถ'; if (cb.textContent !== ct) cb.textContent = ct;
     show('#fps', g.set.fps); if (g.set.fps) set('#fps', `${Math.round(g.fpsV ?? 0)} fps · ${NAMES[g.set.q]} · ${g.canvas.width}×${g.canvas.height}${g.post ? ` จาก ${g.post.iw}×${g.post.ih}` : ''}`);

@@ -26,7 +26,7 @@ export class Nav {
     const m = f.mark ?? (o ? { ...P.barn, r: 5 } : null);
     if (m) L.push({ k: 'farm', ...m, t: f.quest && !f.on && !(o && dist(m, o) < 1) ? `คุยกับ${Object.values(f.folk).find((q) => dist(q, m) < 1)?.name ?? 'คนในเรื่อง'}` : o && dist(m, o) < 1 ? `ส่งของให้${o.who}` : Object.entries(NAME).find(([, k]) => dist(P[k], m) < 6)?.[0] ?? 'แปลงนา' });
     const d = g.gang.mark;
-    if (d) L.push({ k: 'gang', ...d, t: g.gang.bounty ? 'หมายจับ' : g.gang.quest?.t ?? 'คดี' });
+    if (d) L.push({ k: 'gang', ...d, t: g.gang.bounty ? 'หมายจับ' : g.gang.now ?? 'คดี' });
     if (g.way) L.push({ k: 'way', ...g.way, r: 14, t: 'หมุด' });
     return L;
   }
