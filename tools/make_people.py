@@ -22,7 +22,22 @@ def oval(x, y, z, w, d, n=2.4, seg=16):
     return [(x + px, y + py, z) for px, _, py in geo.superellipse(0, 0, w, d, n, seg)]
 
 
+def fine(rows, n=0):
+    """Ultra: a curve through the rows instead of straight pieces between them (three rings for one)."""
+    if not ULTRA or len(rows) < 3:
+        return rows
+    Q = [np.array([*r[:5], *([r[5] if len(r) > 5 else n] if n else [])], float) for r in rows]
+    out = []
+    for i in range(len(Q) - 1):
+        a, b, c, d = Q[max(0, i - 1)], Q[i], Q[i + 1], Q[min(len(Q) - 1, i + 2)]
+        for t in (0, 1 / 3, 2 / 3):
+            v = .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+            out.append(tuple(np.clip(v, np.minimum(b, c), np.maximum(b, c)) if t else b))       # never beyond the two rows
+    return [*out, tuple(Q[-1])]
+
+
 def tube(rows, mat, slot, n=2.4, seg=16):
+    rows = fine(rows, n)
     g = geo.loft([oval(*r[:5], r[5] if len(r) > 5 else n, seg) for r in rows], mat)
     g.slot, g.smooth = slot, 70
     return g
@@ -30,6 +45,7 @@ def tube(rows, mat, slot, n=2.4, seg=16):
 
 def limb(rows, mat, slot, seg=10):
     """Along +X: rows (x, y, z, height, depth)."""
+    rows = fine(rows)
     g = geo.loft([[(x, y + p, z + q) for p, _, q in geo.superellipse(0, 0, d, h, 2.3, seg)] for x, y, z, h, d in rows], mat)
     g.slot, g.smooth = slot, 70
     return g
@@ -304,7 +320,7 @@ def main():
     Vs, Is, Ws, nv, ni, models = [], [], [], 0, 0, {}
     for n, k in kinds.items():
         e = {"kind": "person", "lod": []}
-        for seg in ((40,) if ULTRA else (18, 8)):
+        for seg in ((72,) if ULTRA else (18, 8)):
             parts = person(**k, seg=seg)
             V, I, W = weighted(parts, tree_of([g for g, _ in parts]) if seg > 8 else None)
             top = np.argsort(-W, 1)[:, :4]

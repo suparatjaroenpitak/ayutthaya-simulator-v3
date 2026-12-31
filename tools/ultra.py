@@ -11,6 +11,7 @@ import architecture_kit as ak
 import hard_surface_kit as hk
 import interiors as it
 
+FINE = {"props": 4.5, "trees": 4, "farm": 3.4}   # the small sets can afford rounder parts
 RH = np.random.default_rng(99)          # extra detail has its own dice: the base model must break in the same places
 
 
@@ -307,22 +308,44 @@ def trunk(h, r, top, flare=1.9):
     return g
 
 
+def leaves(c, r, n, size, tint):
+    """Single folded leaves in sprays all over an uneven crown."""
+    V, F, U = [], [], []
+    for _ in range(n):
+        d = RH.normal(0, 1, 3)
+        d /= np.linalg.norm(d)
+        k = (.80 + .22 * noise.noise(Vector(tuple(d * 2.3 + c)))) * RH.uniform(.72, 1.05)
+        at = c + d * r * k * (1, 1, 1 if d[2] > -.2 else .75)
+        for _ in range(13):
+            p = at + RH.normal(0, .42, 3) * size
+            out = d + RH.normal(0, .75, 3) + (0, 0, -.35)                 # leaves hang a little and point outwards
+            out /= np.linalg.norm(out)
+            s = np.cross(out, (0, 0, 1.)) + RH.normal(0, .3, 3)
+            s /= np.linalg.norm(s) + 1e-6
+            up, l, o = np.cross(s, out), size * RH.uniform(.32, .55), len(V)  # noqa: E741
+            w = l * .24
+            V += [tuple(p), tuple(p + out * l * .45 + s * w + up * w * .5), tuple(p + out * l * .5), tuple(p + out * l * .45 - s * w + up * w * .5), tuple(p + out * l - up * l * .12)]
+            F += [(o, o + 1, o + 2), (o, o + 2, o + 3), (o + 1, o + 4, o + 2), (o + 2, o + 4, o + 3)]
+            U += [((.5, 0), (1, .45), (.5, .5)), ((.5, 0), (.5, .5), (0, .45)), ((1, .45), (.5, 1), (.5, .5)), ((.5, .5), (.5, 1), (0, .45))]
+    return mesh(V, F, U, "Blade" + {"": "#8aa868", "#b8d49a": "#7c9a5c", "#d8f0b0": "#9dbb74"}.get(tint, tint), uvraw=True, puff=tuple(c), fine=True)
+
+
 def crown(ns, c, r, n, size, mat, tint, root, rb):
     """Boughs and twigs inside the crown, small leaf sprays on the outside."""
     c, r = np.array(c, float), np.array(r, float)
     out, tips = [], []
-    for i in range(9):
+    for i in range(13):
         a, e = i * 2.4 + RH.uniform(-.3, .3), RH.uniform(-.25, .9)
         d = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
-        tip = c + d * r * .82
+        tip = c + d * r * .72
         mid = (np.array(root) + tip) / 2 + RH.normal(0, .06, 3) * r.max() + [0, 0, -.05 * r.max()]
         out.append(tube([root, mid, tip], rb * .55, rb * .12, 7))
-        for _ in range(3):
-            q = tip + RH.normal(0, .32, 3) * r
+        for _ in range(6):
+            q = tip + np.clip(RH.normal(0, .22, 3), -.3, .3) * r
             s = mid * .35 + tip * .65
             out.append(tube([s, (s + q) / 2 + RH.normal(0, .04, 3) * r.max(), q], rb * .16, rb * .04, 5, k=2))
             tips.append(q)
-    leaf = ns["cards0"](c, r, n, size, mat, tint)
+    leaf = leaves(c, r, n, size, tint) if mat == "Leaf" else ns["cards0"](c, r, n, size, mat, tint)
     leaf.fine = True
     return out + [leaf]
 
@@ -350,12 +373,12 @@ def frond(L, w, seg, droop, up, n, tint, rib="Blade#c9c98a"):
             d = d / np.linalg.norm(d)
             k = len(V)
             hang = np.array([0, 0, -1.])
-            for f, wd in ((0, .6), (.45, 1), (1, .08)):
+            for f, wd in ((0, .6), (.3, 1), (.65, .85), (1, .08)):
                 m = o + d * l * f + hang * l * (.12 + .3 * t) * f * f
                 V += [tuple(m - ax * b * wd), tuple(m + ax * b * wd)]
-            for h in (0, 2):
+            for h in (0, 2, 4):
                 F.append((k + h, k + h + 1, k + h + 3, k + h + 2))
-                U.append([(0, h / 4), (1, h / 4), (1, (h + 2) / 4), (0, (h + 2) / 4)])
+                U.append([(0, h / 6), (1, h / 6), (1, (h + 2) / 6), (0, (h + 2) / 6)])
     return V, F, U, geo.sweep([tuple(q) for q in pts], .035 * (L / 4) ** .5, 6, rib, taper=lambda t: 1 - .85 * t)
 
 
@@ -423,7 +446,7 @@ def install(ns, on):
     if not on:
         return
     ns["HD"] = True
-    ns["geo"] = hk.geo = Rich(2.4)
+    ns["geo"] = hk.geo = Rich(FINE.get(ns.get("PART"), 2.4))
     ns["B"] = lambda x, y, z, w, d, h, m, bv=0: geo.box(w, d, h, max(bv, min(.02, .22 * min(w, d, h))) if min(w, d, h) > .024 else 0, 2 if bv > .02 else 1, m, base=True).move(x, y, z)
     ns["wall"] = wall(ns)
     ns["slope"] = slope

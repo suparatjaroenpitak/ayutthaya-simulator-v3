@@ -777,7 +777,7 @@ def broadleaf(P, name, h, trunk, crowns, tint="", mat="Leaf", dens=1.0, card=1.5
         for c, r in crowns:
             c, r = np.array(c) * h, np.array(r) * h
             a = float(r[0] * r[1] + r[0] * r[2] * 2)
-            o += ultra.crown(globals(), c, r, round(a * dens * 5), card * .62, mat, tint, (.02 * h, 0, top * .9), trunk)
+            o += ultra.crown(globals(), c, r, round(a * dens * 10), card * .46, mat, tint, (.02 * h, 0, top * .9), trunk)
         P.add(name, o, "tree")
         return
     bk.append(geo.sweep([(0, 0, -.3), (.05 * h * .3, 0, top * .5), (0, 0, top)], trunk, 8, "Bark", taper=lambda t: 1.35 - .6 * t))
@@ -817,9 +817,9 @@ def palmtree(P, name, h, r, n, L, w, droop, tint="", nuts=None, **k):
         o = [ultra.trunk(h, r, (0, 0), 1.7)] if name != "banana" else [geo.sweep([(-lean, 0, -.3), (-lean * .3, 0, h * .5), (0, 0, h)], r * 1.1, 10, "Blade#b9c98a", taper=lambda t: 1.3 - .6 * t)]
         if name == "banana":
             for i in range(n + 2):
-                o.append(ultra.big_leaf(L * ultra.RH.uniform(.85, 1.1), w * .95, droop, 1.15 - 1.1 * i / n, "#a9d06a", 14, split=.12).rot("Z", math.degrees(i * 2.39996)).move(0, 0, h - .1))
+                o.append(ultra.big_leaf(L * ultra.RH.uniform(.85, 1.1), w * .95, droop, 1.15 - 1.1 * i / n, "#a9d06a", 40, split=.10).rot("Z", math.degrees(i * 2.39996)).move(0, 0, h - .1))
         else:
-            o += ultra.palm_crown(h, L, w, droop, n + 4, 46 if n < 24 else 30, "#8fb35e" if name == "coconut" else "#9db884")
+            o += ultra.palm_crown(h, L, w, droop, n + 8, 90 if n < 24 else 64, "#8fb35e" if name == "coconut" else "#9db884")
             o += [geo.lathe([(r * 1.02, 0), (r * 1.12, .05), (r * 1.02, .1)], 14, "Bark#8a7a64", True).scale(k, k, 1).move(0, 0, z) for z, k in ((z, 1.24 - .53 * z / h) for z in np.arange(.8, h - .3, .34))]
         if nuts:
             o += [geo.sphere(.15 * q, 6, 4, nuts, 1.2).move((.30 + .1 * (i % 2)) * math.cos(i * .8), (.30 + .1 * (i % 2)) * math.sin(i * .8), h - .25 - .22 * (i % 3)) for i, q in enumerate(ultra.RH.uniform(.8, 1.1, 14))]
@@ -841,7 +841,7 @@ def trees(P):
     palmtree(P, "sugarpalm", 15, .32, 26, 2.3, 1.05, .9, "#c4d8b8", nuts="Plastic#2c2420")
     palmtree(P, "banana", 2.6, .13, 9, 2.5, .42, 1.5, "#dcff9a")
     if HD:
-        o = [cards((0, 0, .5), (.8, .8, .5), 90, .3, "Leaf", "#c8e09a")] + [ultra.tube([(0, 0, 0), (.3 * math.cos(a), .3 * math.sin(a), .3), (.6 * math.cos(a), .6 * math.sin(a), .7)], .03, .008, 6) for a in range(7)]
+        o = [cards((0, 0, .5), (.8, .8, .5), 300, .19, "Leaf", "#c8e09a")] + [ultra.tube([(0, 0, 0), (.3 * math.cos(a), .3 * math.sin(a), .3), (.6 * math.cos(a), .6 * math.sin(a), .7)], .03, .008, 6) for a in range(7)]
         P.add("bush", o, "plant")
         def lawn(n, h, tint):                                        # 2 x 2 m of short blades
             V, F, U = [], [], []
@@ -852,9 +852,9 @@ def trees(P):
                 F += [(o, o + 1, o + 3, o + 2), (o + 2, o + 3, o + 4)]
                 U += [((0, 0), (1, 0), (1, .6), (0, .6)), ((0, .6), (1, .6), (.5, 1))]
             return ultra.mesh(V, F, U, "Blade" + tint, uvraw=True, puff=(0, 0, -6), fine=True)
-        P.add("lawn", [lawn(520, .13, "#86a552")], "plant")
-        P.add("grass0", [ultra.tuft(46, .55, "#8fae5e")], "plant")
-        P.add("grass1", [ultra.tuft(54, .85, "#c9c46a")], "plant")
+        P.add("lawn", [lawn(1000, .13, "#86a552")], "plant")
+        P.add("grass0", [ultra.tuft(90, .55, "#8fae5e")], "plant")
+        P.add("grass1", [ultra.tuft(110, .85, "#c9c46a")], "plant")
         return
     bush = [cards((0, 0, .5), (.8, .8, .5), n, s, "Leaf", "#c8e09a") for n, s in ((16, .55), (8, .8), (3, 1.2))]
     P.add("bush", [bush[0]], "plant", lods=[[bush[1]], [bush[2]]])
@@ -1033,7 +1033,7 @@ def fruit_tree(h, r, n, fruit=None, tint="#b8d49a"):
     for i in range(7 if HD else 4):
         a = i * 2.4
         o.append(geo.sweep([(0, 0, h * .36), (r * .4 * math.cos(a), r * .4 * math.sin(a), h * .55), (r * .8 * math.cos(a), r * .8 * math.sin(a), h * (.6 + .05 * (i % 3)))], .018 * h, 5, "Bark", taper=lambda t: 1 - .8 * t))
-    o.append(cards(c, q, int(n * (4 if HD else 1.6)), .26 * h ** .5 * (.62 if HD else 1.15), "Leaf", tint))
+    o.append(cards(c, q, int(n * (9 if HD else 1.6)), .26 * h ** .5 * (.44 if HD else 1.15), "Leaf", tint))
     if fruit:
         for i in range(16 if HD else 9):
             a, e = i * 2.4, -.5 + .9 * ((i * 7) % 10) / 10
@@ -1046,7 +1046,7 @@ def fruit_tree(h, r, n, fruit=None, tint="#b8d49a"):
 
 
 def durian(r, at_, n=0):
-    n = n or (110 if HD else 34)
+    n = n or (220 if HD else 34)
     V, F, U = [], [], []
     for i in range(n):
         z = 1 - 2 * (i + .5) / n
@@ -1123,7 +1123,7 @@ def pineapple(x, y, k, fruit=False):
 def banana(h, n, bunch=False):
     o = [geo.sweep([(0, 0, -.1), (.03, 0, h * .5), (0, .02, h)], .10 * h ** .5 * .75, 8, "Blade#b9c98a", taper=lambda t: 1.25 - .6 * t)]
     for i in range(n):
-        o.append(ultra.big_leaf(h * .75 * R.uniform(.85, 1.1), .11 * h, 1.5, 1.2 - 1.1 * i / n, "#a9d06a", 14 if HD else 5, split=.12 if HD else 0).rot("Z", math.degrees(i * 2.39996)).move(0, 0, h * .96))
+        o.append(ultra.big_leaf(h * .75 * R.uniform(.85, 1.1), .11 * h, 1.5, 1.2 - 1.1 * i / n, "#a9d06a", 32 if HD else 5, split=.12 if HD else 0).rot("Z", math.degrees(i * 2.39996)).move(0, 0, h * .96))
     if bunch:
         o.append(geo.sweep([(0, 0, h * .97), (.28, 0, h * 1.02), (.42, 0, h * .86), (.42, 0, h * .42)], .03, 6, "Blade#a9b46a"))
         o.append(geo.lathe([(0, 0), (.05, .03), (.065, .1), (.03, .2), (0, .22)], 8, "Leather#7a2340").move(.42, 0, h * .42 - .2))
@@ -1206,10 +1206,10 @@ def farm(P):
     P.add("farmstand", lambda: farmstand(), "building", (1.7, 1.6, 1.4), title="แผงขายของ")
     k = 8 if HD else 6
     C = lambda name, f, far_, near=9: P.add(name, f, "crop", lods=[[far_], [far_]])  # noqa: E731
-    C("rice1", lambda: [blades(rows(k), .24, 9 if HD else 5, "#a8dc62", .5, .008)], standing(9, .24, "#b8ff7a"))
-    C("rice2", lambda: [blades(rows(k), .62, 15 if HD else 8, "#86c64e", .4, .010)], standing(9, .6, "#9af06a"))
-    C("rice3", lambda: [blades(rows(k), .92, 15 if HD else 9, "#8fbf4e", .4, .010), ears(rows(k), .84, "#8fa04a", 2 if HD else 1, 8 if HD else 5)], standing(9, .95, "#b0e070"))
-    C("rice4", lambda: [blades(rows(k), .86, 13 if HD else 8, "#e0c45a", .5, .010), ears(rows(k), .86, "#f1dc9c", 3 if HD else 2, 11 if HD else 6)], standing(9, .98, "#ffd86a"))
+    C("rice1", lambda: [blades(rows(k), .24, 18 if HD else 5, "#a8dc62", .5, .008)], standing(9, .24, "#b8ff7a"))
+    C("rice2", lambda: [blades(rows(k), .62, 28 if HD else 8, "#86c64e", .4, .010)], standing(9, .6, "#9af06a"))
+    C("rice3", lambda: [blades(rows(k), .92, 28 if HD else 9, "#8fbf4e", .4, .010), ears(rows(k), .84, "#8fa04a", 2 if HD else 1, 8 if HD else 5)], standing(9, .95, "#b0e070"))
+    C("rice4", lambda: [blades(rows(k), .86, 24 if HD else 8, "#e0c45a", .5, .010), ears(rows(k), .86, "#f1dc9c", 3 if HD else 2, 11 if HD else 6)], standing(9, .98, "#ffd86a"))
     C("melon1", lambda: vines(5, 2), standing(2, .1, "#8fd060"))
     C("melon2", lambda: vines(9, 6), standing(5, .2, "#8fd060"))
     C("melon3", lambda: vines(9, 6) + [g for x, y in ((-.8, -.6), (.7, -.8), (.1, .2), (-.6, .8), (.9, .7)) for g in melon(x, y)], standing(5, .24, "#8fd060"))
@@ -1298,5 +1298,5 @@ def buildings(P):
 
 
 if __name__ == "__main__":
-    what = sys.argv[1]
+    what = PART = sys.argv[1]
     run(what, {"buildings": buildings, "props": props, "trees": trees, "vehicles": vehicles, "farm": farm}[what], globals(), sys.argv[2:])

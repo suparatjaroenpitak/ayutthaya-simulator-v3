@@ -182,7 +182,7 @@ export class Vehicle {
   draw(world, cx, cz, D) {
     const q = Math.hypot(this.x - cx, this.z - cz);
     if (q > 420 * D) return;
-    const hi = q < world.hi * .8, l = hi ? 'h' : q < 38 * D ? 0 : q < 130 * D ? 1 : 2, B = this.body, wl = hi ? 'h' : q < 22 * D ? 0 : q < 70 * D ? 1 : 2, w = this.m.wheel && q < 230 * D ? world.batch(this.m.wheel, wl) : null, w2 = w && this.m.wheel2 ? world.batch(this.m.wheel2, wl) : w;
+    const hi = q < world.hi * .8, l = hi ? world.near1(this.kind, q - 2) : q < 38 * D ? 0 : q < 130 * D ? 1 : 2, B = this.body, wl = hi ? world.near1(this.m.wheel ?? this.kind, q - 1) : q < 22 * D ? 0 : q < 70 * D ? 1 : 2, w = this.m.wheel && q < 230 * D ? world.batch(this.m.wheel, wl) : null, w2 = w && this.m.wheel2 ? world.batch(this.m.wheel2, wl) : w;
     world.batch(this.kind, l)?.push(B, this.dead ? [.05, .05, .05] : this.c);
     if (this.m.glass && (hi || l === 0)) world.batch(this.m.glass, l)?.push(B);                 // see-through windows; far cars have dark ones in the body
     if (w) this.m.wheels.forEach((k, i) => (i > 1 ? w2 : w)?.push(mul(B, this.wheelMat(k))));

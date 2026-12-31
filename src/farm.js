@@ -302,7 +302,7 @@ export class Farm {
     const Y = M.LAND;
     for (const p of M.plots) {
       if (!p.own) { w.batch('forsale', 0).push(mat(p.x, Y, p.z + 4.3, 0)); continue; }
-      const d = Math.hypot(p.x - cx, p.z - cz), l = d < w.hi * .5 ? 'h' : d < 50 * D ? 0 : 1, b = w.batch('bund', l);
+      const d = Math.hypot(p.x - cx, p.z - cz), l = d < w.hi * .5 ? w.near1('bund', d) : d < 50 * D ? 0 : 1, b = w.batch('bund', l);
       for (let i = 0; i < 4; i++) for (const s of [-1, 1]) b.push(mat(p.x + (i - 1.5) * 3.08, Y - .02, p.z + s * 4.85, 0));
       for (let i = 0; i < 3; i++) for (const s of [-1, 1]) b.push(mat(p.x + s * 6.35, Y - .02, p.z + (i - 1) * 3.1, Math.PI / 2));
     }

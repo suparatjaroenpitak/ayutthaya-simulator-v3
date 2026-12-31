@@ -4,7 +4,7 @@ import '@fontsource/sarabun/latin-400.css';
 import '@fontsource/sarabun/thai-700.css';
 import '@fontsource/sarabun/latin-700.css';
 import * as THREE from 'three';
-import { A, loadAll, loadUltra, U } from './assets.js';
+import { A, ALL, loadAll, loadDense, loadUltra, SMALL, U } from './assets.js';
 import { Post } from './post.js';
 import { GUNS, reload } from './guns.js';
 import { clamp, damp, lerp, LEVEL, mat, wrap } from './util.js';
@@ -129,9 +129,12 @@ class Game {
   apply() {
     store.set(SETKEY, this.set);
     const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, high: 3072, ultra: 4096 }[q];
-    if (q === 'ultra' && !A.ultra) this.ultra();
-    this.world.hi = q === 'ultra' && A.ultra ? 34 : 0;
-    U.uPom.value = this.world.hi ? 1 : 0; U.uAge.value = q === 'low' ? 0 : 1;
+    if (q === 'ultra' && !A.ultra) this.ultra(); else if (q === 'high' || q === 'mid') this.dense(q);
+    const lush = this.world.lush = q === 'ultra' && A.ultra;
+    this.world.hi = lush ? 38 : q === 'high' && this.denseOf === 'high' ? 24 : q === 'mid' && this.denseOf ? 12 : 0;      // metres
+    this.world.xr = lush ? 13 : 0;
+    if (!lush) this.world.fine.clear();
+    U.uPom.value = lush ? 1 : 0; U.uAge.value = q === 'low' ? 0 : 1;
     this.world.detail = { low: .62, mid: 1, high: 1.45, ultra: 1.8 }[q];
     this.world.setShadow({ low: 42, mid: 70, high: 95, ultra: 95 }[q]);
     if (sh.mapSize.x !== n) { sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; }
@@ -148,6 +151,16 @@ class Game {
     this.loadingUltra = true;
     try { await loadUltra((f) => this.ui.note(`กำลังโหลดชุดภาพอัลตรา ${Math.round(f * 100)}%`)); this.apply(); this.ui.note(''); this.ui.toast('ชุดภาพอัลตราพร้อมแล้ว'); } catch (e) { console.warn(e); this.ui.note(''); this.ui.toast('โหลดชุดภาพอัลตราไม่สำเร็จ ใช้ระดับสูงแทน'); this.set.q = 'high'; this.apply(); }
     this.loadingUltra = false;
+  }
+
+  /** Mid and high draw the dense models near the camera too: the small sets on mid, everything on high. Loaded in the background. */
+  async dense(q) {
+    if (A.ultra) { this.denseOf = 'high'; return; }
+    if (this.denseOf === 'high' || this.denseOf === q || this.loadingDense) return;
+    this.loadingDense = true;
+    try { await loadDense(q === 'high' ? ALL : SMALL); this.denseOf = q; } catch (e) { console.warn(e); this.denseOf = null; this.loadingDense = false; return; }
+    this.loadingDense = false;
+    this.apply();
   }
 
   keep(k, v) { this.set[k] = v; store.set(SETKEY, this.set); }
@@ -380,7 +393,7 @@ class Game {
       this.render(this.paused ? 0 : dt, dt);
       // keep the frame rate: draw fewer pixels when frames are slow
       if (raw < .5) this.fpsV = this.fpsV ? this.fpsV + (1 / Math.max(raw, .001) - this.fpsV) * .06 : 1 / raw;
-      if (raw < .5) { if (raw > .030) { slow++; fast = 0; } else { fast++; slow = Math.max(0, slow - 1); } if (slow > 50 && this.scale > .55) { this.scale *= .85; slow = 0; this.size(); } if (fast > 900 && this.scale < 1) { this.scale = Math.min(1, this.scale / .85); fast = 0; this.size(); } }
+      if (raw < .5) { if (raw > .030) { slow++; fast = 0; } else { fast++; slow = Math.max(0, slow - 1); } if (slow > 50 && this.scale > .55) { this.scale *= .85; slow = 0; this.size(); if (this.scale < .8) this.world.xr *= .6; } if (fast > 900 && this.scale < 1) { this.scale = Math.min(1, this.scale / .85); fast = 0; this.size(); } }
     };
     requestAnimationFrame(f);
   }

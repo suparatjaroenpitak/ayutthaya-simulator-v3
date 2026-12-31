@@ -66,6 +66,10 @@ async function textureArray(names, suffix, srgb, onStep, N = 512, dir = 'tex', h
     data.set(d, i * N * N * 4);
     if (hs) { cx.drawImage(hs[i], 0, 0, N, N); hs[i].close(); const h = cx.getImageData(0, 0, N, N).data; for (let k = 0, o = i * N * N * 4 + 3; k < h.length; k += 4, o += 4) data[o] = h[k]; }   // height rides in alpha
   });
+  if (hs) {                                          // a small copy of the heights stays here for the modelled relief (fine.js); rows start at v = 0 like the texture
+    const H = A.heights = new Uint8Array(names.length * 65536), k = N / 256;
+    for (let i = 0; i < names.length; i++) for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) H[i * 65536 + y * 256 + x] = data[(i * N * N + y * k * N + x * k) * 4 + 3];
+  }
   const t = new THREE.DataArrayTexture(data, N, N, names.length);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -118,7 +122,7 @@ export function rangeGeometry(pack, ranges, bounds) {
 }
 
 const packs = ['buildings', 'props', 'trees', 'vehicles', 'farm', 'people'];
-const REL = { RuinBrick: .035, BrickNew: .018, Paving: .012, OldStucco: .014, Concrete: .005, Soil: .06, Wood: .008, PaintedWood: .005, Bark: .035, Straw: .02, RoofTile: .025, Asphalt: .008 };
+export const REL = { RuinBrick: .035, BrickNew: .018, Paving: .012, OldStucco: .014, Concrete: .005, Soil: .06, Wood: .008, PaintedWood: .005, Bark: .035, Straw: .02, RoofTile: .025, Asphalt: .008 };
 
 export async function loadAll(progress, small = false) {
   const L = await get('layers.json', 'json');
@@ -161,24 +165,34 @@ export async function loadAll(progress, small = false) {
   }
 }
 
-/** The ultra set: 1024 px textures with height, and a very dense extra level of every model. About 60 MB, once. */
-export async function loadUltra(progress) {
-  if (A.ultra) return;
-  const L = A.layers.map((l) => l.name), total = L.length * 3 + packs.length * 2;
-  let done = 0;
-  const step = () => progress?.(++done / total);
-  const [c, n, ...ps] = await Promise.all([textureArray(L, 'c', true, step, 1024, 'texu'), textureArray(L, 'n', false, step, 1024, 'texu', true),
-    ...packs.map(async (p) => [p, await get(`u_${p}.json`, 'json', step), await get(`u_${p}.pack`, 'arrayBuffer', step)])]);
-  for (const [k, t] of [['uC', c], ['uN', n]]) { U[k].value.dispose(); U[k].value = t; }
+/** The dense level of the models: all of them, or only the small sets (people, props). */
+export const SMALL = ['people', 'props'], ALL = packs;
+const fine = {};
+export async function loadDense(names, step) {
+  await Promise.all(names.map((p) => fine[p] ??= densePack(p, step).catch((e) => { delete fine[p]; throw e; })));
+}
+async function densePack(p, step) {
+  const ps = [[p, ...await Promise.all([get(`u_${p}.json`, 'json', step), get(`u_${p}.pack`, 'arrayBuffer', step)])]];
   for (const [p, info, buf] of ps) {
     const pack = packGeometry(info, buf, p === 'people');
     for (const k in info.models) {
       const m = A.models[k], e = info.models[k];
       if (!m) continue;
       m.geo.h = rangeGeometry(pack, [e.lod[0]]);
-      m.hd = { pack, chunks: e.chunks };                            // same chunk numbers as the base model
+      m.hd = { pack, chunks: e.chunks, lod: e.lod[0] };             // same chunk numbers as the base model
+      if (p === 'people') m.flat = true;
     }
   }
+}
+
+/** The ultra set: 1024 px textures with height, and the dense level of every model. About 60 MB, once. */
+export async function loadUltra(progress) {
+  if (A.ultra) return;
+  const L = A.layers.map((l) => l.name), total = L.length * 3 + packs.length * 2;
+  let done = 0;
+  const step = () => progress?.(++done / total);
+  const [c, n] = await Promise.all([textureArray(L, 'c', true, step, 1024, 'texu'), textureArray(L, 'n', false, step, 1024, 'texu', true), loadDense(packs, step)]);
+  for (const [k, t] of [['uC', c], ['uN', n]]) { U[k].value.dispose(); U[k].value = t; }
   U.uPom.value = 1;
   A.ultra = true;
 }

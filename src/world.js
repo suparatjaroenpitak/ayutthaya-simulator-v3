@@ -1,10 +1,11 @@
 // Draws the static city: ground, roads, water, sky and all placed items (instanced, three detail levels, culled by 125 m cells).
 import * as THREE from 'three';
+import { Fine } from './fine.js';
 import { A, Batch, NOISE, U, cityMaterial } from './assets.js';
 import * as M from './map.js';
 import { clamp, hash2, lerp, noise2, smooth } from './util.js';
 
-const HI = { tree: 1.7, building: 1.3, temple: 2, ruin: 1.6, plant: .8 };           // ultra level: farther for the big things
+const HI = { tree: 1.25, building: 1.3, temple: 2, ruin: 1.6, plant: .8 };           // ultra level: farther for the big things
 const CS = 125, CN = 40;                                       // cells
 export const cellOf = (x, z) => clamp(Math.floor((z + 2500) / CS), 0, CN - 1) * CN + clamp(Math.floor((x + 2500) / CS), 0, CN - 1);
 const FAR = { crop: [22, 60, 170], tool: [18, 45, 80], building: [95, 300, 2600], temple: [190, 600, 4500], ruin: [150, 480, 4500], tree: [55, 170, 1150], plant: [40, 80, 130], pole: [70, 170, 420], prop: [50, 100, 190], prop0: [120, 400, 900] };
@@ -43,6 +44,9 @@ export class World {
     this.rain = 0;
     this.mat = cityMaterial();
     this.glassMat = cityMaterial({ glass: true });
+    this.fine = new Fine(this);
+    this.lush = false;                                          // the ultra lawn
+    this.xr = 0;                                                // > 0: metres in which the finest level is drawn (fine.js)
     this.hi = 0;                                                // > 0: metres in which the ultra level is drawn
     this.depth = cityMaterial({ depth: true });
     this.skinMat = cityMaterial({ skin: true });
@@ -312,6 +316,7 @@ export class World {
   }
 
   batch(m, l) {
+    if (l === 'x' && !A.models[m].geo.x) l = 'h';
     const k = m + l;
     if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass'; this.batches[k] = g ? new Batch(this.scene, g, pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
     return this.batches[k];
@@ -319,8 +324,14 @@ export class World {
 
   person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.scene, A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1, cap: 16 }); return this.batches[k]; }
 
+  /** The dense level, or the finest one when the camera is close enough. */
+  near1(m, d, k = 1) { return d < this.xr * k ? this.fine.level(m) : 'h'; }
+
+  forget(k) { const b = this.batches[k]; if (b) { this.scene.remove(b.mesh); b.mesh.dispose(); b.mesh.geometry.dispose(); } delete this.batches[k]; }
+
   /** Start of a frame: fill all batches with what the camera can see. Moving things are pushed by their owners, then finish(). */
   begin(camera) {
+    this.fine.tick();
     for (const k in this.batches) this.batches[k]?.begin();
     this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const cx = camera.position.x, cz = camera.position.z, D = this.detail, E = D * (D < .7 ? .55 : 1);                  // phones change to the lighter levels sooner, but see as far
@@ -339,22 +350,22 @@ export class World {
           b.many(g.M, g.C, n);
           this.seen += n;
         } else for (const o of g.list) {
-          const q = Math.hypot(o.x - cx, o.z - cz), l = q - A.models[o.m].reach * (o.s ?? 1) < this.hi * (HI[A.models[o.m].kind] ?? 1) ? 'h' : q < F[0] * E ? 0 : q < F[1] * E ? 1 : 2;
+          const q = Math.hypot(o.x - cx, o.z - cz), l = q - A.models[o.m].reach * (o.s ?? 1) < this.hi * (HI[A.models[o.m].kind] ?? 1) ? this.near1(o.m, q - A.models[o.m].reach * (o.s ?? 1), HI[A.models[o.m].kind] ?? 1) : q < F[0] * E ? 0 : q < F[1] * E ? 1 : 2;
           if (q > F[2] * D) continue;
           this.batch(m, l)?.push(o.mx, o.c);
-          if ((l === 0 || l === 'h') && !A.models[o.m].geo.h && A.models[o.m].geo.in && q - A.models[o.m].reach < 9 + 13 * D) this.batch(m, 'in').push(o.mx, o.c);
+          if ((l === 0 || l === 'h' || l === 'x') && !A.models[o.m].geo.h && A.models[o.m].geo.in && q - A.models[o.m].reach < 9 + 13 * D) this.batch(m, 'in').push(o.mx, o.c);
           this.seen++;
         }
       }
     }
     this.grass(cx, cz, D);
-    if (this.hi) this.lawn(cx, cz);
+    if (this.lush) this.lawn(cx, cz);
     for (const q of this.chunks) { const s = q.geometry.boundingSphere, d = Math.hypot(s.center.x - cx, s.center.z - cz); q.geometry.setIndex(q.userData.ix[d < 520 ? 0 : 1]); }
     this.dome.position.copy(camera.position);
   }
 
   grass(cx, cz, D) {
-    const R = this.hi ? 74 : Math.min(62, 46 * D), S = D < .9 ? 2.1 : 1.3, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
+    const R = this.lush ? 74 : Math.min(62, 46 * D), S = D < .9 ? 2.1 : 1.3, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
     this.gc ??= new Map();
     if (this.gc.size > 24000 || this.gS !== S) { this.gc.clear(); this.gS = S; }
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -372,7 +383,7 @@ export class World {
       }
       if (!g) continue;
       const q = Math.hypot(g.x - cx, g.z - cz);
-      if (q < R) this.batch(g.f ? 'grass1' : 'grass0', q < (this.hi ? 16 : 0) ? 'h' : q < R * .4 ? 0 : 1).push(q > R * .78 ? low(g.m, 1 - .9 * (q / R - .78) / .22) : g.m);      // grows out of the ground instead of popping up
+      if (q < R) this.batch(g.f ? 'grass1' : 'grass0', q < (this.lush ? 16 : 0) ? 'h' : q < R * .4 ? 0 : 1).push(q > R * .78 ? low(g.m, 1 - .9 * (q / R - .78) / .22) : g.m);      // grows out of the ground instead of popping up
     }
   }
 
