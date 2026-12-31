@@ -1,10 +1,10 @@
 // Doors that open and close. A model lists its leaves (tools/housekit.py):
 //   [leaf, x, y, z, yaw, width, height, direction, mode, door number, r, g, b, open at the start]
-//   mode 0 swings, 1 rolls up, 2 folds together
+//   mode 0 swings, 1 rolls up, 2 folds together; windows: 3 a sash that swings, 4 a shutter that folds back against the wall
 // The leaves of one door number move together. Closed doors are walls (physics.js).
 import { A } from './assets.js';
 
-const cache = new Map(), NONE = [];
+const cache = new Map(), NONE = [], TURN = [1.75, 0, 0, 1.6, 2.85];
 /** The doors of a model: [{L: leaves, x, y, z: middle on the floor, w, h, b: box while closed}] */
 export function doorsOf(m) {
   const D = A.models[m].doors;
@@ -15,9 +15,10 @@ export function doorsOf(m) {
   const R = [...G.values()].map((L, n) => {
     const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
     for (const i of L) { const [, x, y, z, a, w, h] = D[i]; for (const k of [0, w]) { const u = x + Math.cos(a) * k, v = z - Math.sin(a) * k; b[0] = Math.min(b[0], u); b[3] = Math.max(b[3], u); b[2] = Math.min(b[2], v); b[5] = Math.max(b[5], v); } b[1] = Math.min(b[1], y); b[4] = Math.max(b[4], y + h); }
-    const d = { n, L, x: (b[0] + b[3]) / 2, y: b[1], z: (b[2] + b[5]) / 2, w: Math.max(b[3] - b[0], b[5] - b[2]), h: b[4] - b[1], roll: D[L[0]][8] > 0, start: D[L[0]][13] ? 1 : 0 };
+    const d = { n, L, x: (b[0] + b[3]) / 2, y: b[1], z: (b[2] + b[5]) / 2, w: Math.max(b[3] - b[0], b[5] - b[2]), h: b[4] - b[1], roll: D[L[0]][8] === 1 || D[L[0]][8] === 2, start: D[L[0]][13] ? 1 : 0, win: D[L[0]][8] > 2 };
     for (const k of [0, 2]) if (b[k + 3] - b[k] < .1) { b[k] -= .04; b[k + 3] += .04; }
-    b.door = n; d.b = b;
+    if (!d.win) b.door = n;                                     // nobody walks through a window
+    d.b = b;
     return d;
   });
   cache.set(m, R);
@@ -57,7 +58,7 @@ export class Doors {
   world(o, q) { const c = Math.cos(o.yaw), t = Math.sin(o.yaw); return { x: o.x + q.x * c + q.z * t, y: o.y + q.y, z: o.z - q.x * t + q.z * c }; }
 
   /** The door in front of somebody: {o, q, facing}. */
-  at(p, reach = 1.7) {
+  at(p, reach = 1.7, doorsOnly = false) {
     let best = null, bd = reach;
     for (const o of this.g.world.near(p.x, p.z)) {
       const m = A.models[o.m];
@@ -66,8 +67,8 @@ export class Doors {
       if (u < m.min[0] - 2 || u > m.max[0] + 2 || v < m.min[2] - 2 || v > m.max[2] + 2) continue;
       const D = this.g.phys.damaged.get(o), fx = Math.sin(p.yaw - o.yaw), fz = Math.cos(p.yaw - o.yaw);
       for (const q of doorsOf(o.m)) {
-        if (Math.abs(p.y - o.y - q.y) > 1.2 || !this.stands(q, D)) continue;
-        const b = q.b, ax = Math.max(b[0], Math.min(b[3], u)) - u, az = Math.max(b[2], Math.min(b[5], v)) - v, a = Math.hypot(ax, az), d = a - (a > .05 ? .5 * (ax * fx + az * fz) / a : 0);      // the one you look at comes first
+        if ((q.win ? doorsOnly || p.y - o.y - q.y > .3 || p.y - o.y - q.y < -1.5 : Math.abs(p.y - o.y - q.y) > 1.2) || !this.stands(q, D)) continue;
+        const b = q.b, ax = Math.max(b[0], Math.min(b[3], u)) - u, az = Math.max(b[2], Math.min(b[5], v)) - v, a = Math.hypot(ax, az), d = a - (a > .05 ? .5 * (ax * fx + az * fz) / a : 0) + (q.win ? .25 : 0);      // the one you look at comes first
         if (a < reach && d < bd) { bd = d; best = { o, q, facing: a < .05 || (ax * fx + az * fz) / a > .4 }; }
       }
     }
@@ -76,11 +77,11 @@ export class Doors {
 
   /** What the action button does at a door. */
   action(p, onlyClosed) {
-    const h = this.at(p);
+    const h = this.at(p, 1.7, onlyClosed);
     if (!h) return null;
     const { o, q } = h, open = this.isOpen(o, q.n);
     if (onlyClosed && (open || !h.facing)) return null;                  // beside a shut door the other things to do come first
-    return { label: open ? 'ปิดประตู' : 'เปิดประตู', door: h, run: () => { if (open && this.blocked(o, q)) { this.g.ui.toast('มีคนยืนขวางประตูอยู่'); return; } this.set(o, q.n, !open); } };
+    return { label: (open ? 'ปิด' : 'เปิด') + (q.win ? 'หน้าต่าง' : 'ประตู'), door: h, run: () => { if (open && !q.win && this.blocked(o, q)) { this.g.ui.toast('มีคนยืนขวางประตูอยู่'); return; } this.set(o, q.n, !open); } };
   }
 
   blocked(o, q) {
@@ -104,7 +105,7 @@ export class Doors {
     const R = [];
     for (const q of doorsOf(o.m)) for (const i of q.L) {
       const [, x, y, z, a, w, h, sg, mode] = A.models[o.m].doors[i], e = s ? s.k[q.n] : q.start, k = e * e * (3 - 2 * e);
-      const r = o.yaw + a + (mode ? 0 : sg * k * 1.75), sx = mode === 2 ? w * (1 - .84 * k) : w, up = mode === 1 ? .9 * k : 0, sy = h / 2 * (1 - up), C = Math.cos(r), T = Math.sin(r), dz = mode === 2 ? 1 + 2.2 * k : 1;
+      const r = o.yaw + a + sg * k * (TURN[mode] ?? 0), sx = mode === 2 ? w * (1 - .84 * k) : w, up = mode === 1 ? .9 * k : 0, sy = h / 2 * (1 - up), C = Math.cos(r), T = Math.sin(r), dz = mode === 2 ? 1 + 2.2 * k : 1;
       R[i] = [C * sx, 0, -T * sx, 0, 0, sy, 0, 0, T * dz, 0, C * dz, 0, o.x + x * c + z * t, o.y + y + h * up, o.z - x * t + z * c, 1];
     }
     R.m = o.m;

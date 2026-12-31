@@ -72,8 +72,13 @@ def wall(L, H, t, ops, mat, trim="Plaster", frame="PaintedMetal#6b6f73", win="Wi
     for k, x, z, w, h in ops:
         c = x + w / 2
         if k == "w":
-            out += [far(fit_uv(B(c, .02, z, w, .03, h, win))), B(c, -t / 2 - .04, z - .07, w + .16, .16, .07, trim), B(c, 0, z, .05, .08, h, frame),
-                    B(c, 0, z + h * .68, w, .07, .05, frame)]
+            g = far(fit_uv(B(c, .02, z, w, .03, h, win)))
+            out += [g, B(c, -t / 2 - .04, z - .07, w + .16, .16, .07, trim)]
+            if z < 1.4 and w <= 3.2:       # within reach: sashes that open, the plate only for the far levels
+                g.ghost = g.win = True
+                out += __import__("housekit").sash(c, z, w, h, t, {"Wood": "7a4a2c", "Gold": "a8782c"}.get(frame, frame.partition("#")[2][:6] or "6b6f73"))
+            else:
+                out += [B(c, 0, z, .05, .08, h, frame), B(c, 0, z + h * .68, w, .07, .05, frame)]
         elif k in "dsg":
             out += it.opening(k, x, z, w, h, t, frame, far)
     return out
@@ -117,8 +122,8 @@ def shophouse(units=4, fl=3, wood=False, signs=(1, 2, 3, 11)):
         for i in range(units):
             x = i * u
             fr += [("s" if (i + f) % 3 else "g", x + .35, .02, u - .7, 2.6)] if f == 0 else [("w", x + .55, .9, 1.2, 1.5), ("w", x + 2.25, .9, 1.2, 1.5)]
-        bk = [("w", i * u + 1.4, 1, 1.2, 1.2) for i in range(units)]
-        o += shell(W, d, h, .18, m, fr, bk, z=z)
+        bk = [("w", i * u + 1.4, 1, 1.2, 1.2) for i in range(units)] + ([] if f else [("d", i * u + .35, .02, .85, 2.1) for i in range(units)])
+        o += shell(W, d, h, .18, m, fr, bk, [("w", 1.3, .95, 1.1, 1.4), ("w", 3.6, .95, 1.1, 1.4)], [("w", 7.0, .95, 1.1, 1.4), ("w", 9.3, .95, 1.1, 1.4)], z=z)
         up = [Flight(-W / 2 + u * (i + 1) - (.2 if i == units - 1 else .09), 1.0, h) for i in range(units)]
         o += slab(-W / 2 + .2, W / 2 - .2, -d / 2 + .2, d / 2 - .2, z + h - .15, .15, "Concrete", [q.hole for q in up] if f < fl - 1 else [])
         o += [B(-W / 2 + i * u, 0, z, .14, d - .4, h - .16, "Plaster") for i in range(1, units)]
@@ -171,7 +176,7 @@ def house_modern():
     m = "Plaster!"
     o = [B(0, 0, 0, 11, 9, .4, "Concrete")]
     up = Flight(-.4, 3.82, 3.18, 90, wall=1, t=.18)               # climbs to the left along the back wall
-    o += shell(10, 8, 3, .16, m, [("d", 4.3, 0, 1.1, 2.2), ("w", 1, .8, 2.2, 1.4), ("w", 6.6, .5, 2.4, 1.8)], [("w", 2, .9, 1.4, 1.2), ("w", 6, .9, 1.4, 1.2)], [("w", 3, .9, 1.6, 1.3)], [("w", 3, .9, 1.6, 1.3)], .4)
+    o += shell(10, 8, 3, .16, m, [("d", 4.3, 0, 1.1, 2.2), ("w", 1, .8, 2.2, 1.4), ("w", 6.6, .5, 2.4, 1.8)], [("w", 2, .9, 1.4, 1.2), ("w", 6, .9, 1.4, 1.2)], [("w", 3, .9, 1.6, 1.3), ("w", 5.6, .9, 1.3, 1.3)], [("w", 3, .9, 1.6, 1.3), ("w", .7, .9, 1.3, 1.3)], .4)
     o += [*slab(-5.15, 5.15, -4.15, 4.15, 3.4, .18, "Concrete", [up.hole])]
     o += up.steps(.4) + up.guard(3.58)
     o += part(1.2, -3.84, 7.66, 2.98, [(1.0, 1.1), (5.2, 1.1)], "Plaster", 90, .4) + part(1.2, .6, 3.6, 2.98, [], "Plaster", 0, .4)
@@ -240,7 +245,7 @@ def house_wood():
 
 def store():
     o = [B(0, 0, 0, 14.6, 12, .18, "Paving")]
-    o += shell(14, 10, 4, .2, "Plaster", [("g", .5, 0, 5, 2.8), ("g", 6, 0, 2.2, 2.8), ("g", 8.7, 0, 4.8, 2.8)], z=.18)
+    o += shell(14, 10, 4, .2, "Plaster", [("g", .5, 0, 5, 2.8), ("g", 6, 0, 2.2, 2.8), ("g", 8.7, 0, 4.8, 2.8)], [("d", 1.0, 0, 1.0, 2.2), ("w", 2.6, 1.2, 1.0, 1.2)], [("w", .7, 1.0, 1.8, 1.5)], [("w", 7.1, 1.0, 1.8, 1.5)], z=.18)
     o += [B(0, 0, 4.18, 14.2, 10.2, .25, "Concrete"), B(0, -5.3, 3.1, 14.2, .8, 1.35, "PaintedMetal#f4f4f0")]
     for i, c in enumerate(("e8641b", "0b7a4b", "c4161c")):
         o.append(B(0, -5.72, 3.2 + i * .13, 14.2, .03, .1, f"PaintedMetal#{c}*"))
@@ -261,7 +266,7 @@ def office(fl=6):
         z = .3 + f * h
         fr = [("g", 1, .1, 6, 2.8), ("g", 8, .1, 6, 2.8), ("g", 15, .1, 6, 2.8)] if f == 0 else [("w", .9 + i * 3, .8, 2.2, 1.9) for i in range(7)]
         sd = [("w", 1.1 + i * 3.4, .8, 2.2, 1.9) for i in range(4)]
-        o += shell(W, D, h, .22, "Plaster!", fr, [("w", .9 + i * 3, .8, 2.2, 1.9) for i in range(7)], sd, sd, z)
+        o += shell(W, D, h, .22, "Plaster!", fr, [("d", 3 * i + 1.3, 0, 1.4, 2.4) if i == 5 and not f else ("w", .9 + i * 3, .8, 2.2, 1.9) for i in range(7)], sd, sd, z)
         up = Flight(-2.2, D / 2 - .24, h, -90, w=1.3, wall=-1, t=.2)          # along the back wall
         o += slab(-W / 2 + .25, W / 2 - .25, -D / 2 + .25, D / 2 - .25, z + h - .2, .2, "Concrete", [up.hole] if f < fl - 1 else [])
         o += (up.steps(z, "Concrete", "Steel") if f < fl - 1 else []) + (up.guard(z, "Steel") if f else [])
@@ -292,7 +297,7 @@ def school():
         fr = []
         for i in range(5):
             fr += [("d", 8 * i + .6, 0, 1, 2.2), ("w", 8 * i + 2.3, .9, 2.2, 1.4), ("w", 8 * i + 5.1, .9, 2.2, 1.4)]
-        o += shell(W, D, h, .2, "Plaster#f3e6b8!", fr, [("w", 1 + 4 * i, .9, 2.4, 1.4) for i in range(10)], z=z)
+        o += shell(W, D, h, .2, "Plaster#f3e6b8!", fr, [("w", 1 + 4 * i, .9, 2.4, 1.4) for i in range(10)] + ([] if f else [("d", 8 * i + 3.7, 0, 1.0, 2.2) for i in range(5)]), [("w", 1.4, .9, 1.8, 1.4), ("w", 5.2, .9, 1.8, 1.4)], [("w", 1.4, .9, 1.8, 1.4), ("w", 5.2, .9, 1.8, 1.4)], z=z)
         up = Flight(3.88, -1.9, h, 0, w=1.6, tread=.27, t=.2)
         o += slab(-W / 2, W / 2, -D / 2 - 2.1, D / 2 + .1 - .15, z + h - .2, .2, "Concrete", [up.hole] if f < 2 else [])
         o += (up.steps(z, "Concrete", "Steel") if f < 2 else []) + (up.guard(z, "Steel") if f else [])
@@ -336,7 +341,7 @@ def market():
 def warehouse():
     W, D = 30., 20.
     o = [B(0, 0, 0, W + 1, D + 1, .2, "Concrete")]
-    o += shell(W, D, 6.5, .15, "Corrugated!", [("s", 4, 0, 5, 4.6), ("s", 21, 0, 5, 4.6), ("d", 13, 0, 1.1, 2.2)], [("s", 12, 0, 6, 4.6)], [("w", 4, 4, 11, 1.2)], [("w", 4, 4, 11, 1.2)], .2)
+    o += shell(W, D, 6.5, .15, "Corrugated!", [("s", 4, 0, 5, 4.6), ("s", 21, 0, 5, 4.6), ("d", 13, 0, 1.1, 2.2), ("w", 10, 1.1, 2.0, 1.3), ("w", 15.4, 1.1, 2.0, 1.3), ("w", 18.2, 1.1, 2.0, 1.3)], [("s", 12, 0, 6, 4.6), ("w", 2, 1.1, 2.2, 1.3), ("d", 5.4, 0, 1.1, 2.2), ("w", 7.6, 1.1, 2.2, 1.3), ("w", 20, 1.1, 2.2, 1.3), ("w", 23, 1.1, 2.2, 1.3), ("w", 26, 1.1, 2.2, 1.3)], [("w", 4, 4, 11, 1.2)], [("w", 4, 4, 11, 1.2)], .2)
     for x in np.linspace(-W / 2 + .4, W / 2 - .4, 6):
         o += [B(x, s * (D / 2 - .4), .2, .3, .3, 6.4, "Steel") for s in (-1, 1)] + [geo.sweep([(x, 0, 9), (x, s * (D / 2 - .3), 6.6)], .14, 4, "Steel") for s in (-1, 1)]
     o += gable(W + .8, D / 2 + .5, 2.6, 9.4, "Corrugated!", wall_mat="Corrugated!", over=.4, ridge="Steel")
@@ -353,7 +358,7 @@ def gunshop():
     """Licensed gun shop of the town: sales room on the left, an 8 m shooting range behind a wall on the right. Same plot as a row of shop-houses."""
     W, D, H, z = 16., 12., 3.9, .16
     o = [B(0, 0, 0, W + .3, D + 1.6, z, "Paving")]
-    o += shell(W, D, H, .2, "Plaster#cfc8b8", [("g", .5, 0, 7, 2.9), ("w", 9.4, 1.3, 1.6, 1.2), ("w", 12.6, 1.3, 1.6, 1.2)], [("d", 1.0, 0, 1.0, 2.2)], z=z)
+    o += shell(W, D, H, .2, "Plaster#cfc8b8", [("g", .5, 0, 7, 2.9), ("w", 9.4, 1.3, 1.6, 1.2), ("w", 12.6, 1.3, 1.6, 1.2)], [("d", 1.0, 0, 1.0, 2.2)], l=[("w", 8.6, 1.3, 1.4, 1.2)], z=z)
     o += [B(0, 0, z + H, W, D, .22, "Concrete"), B(0, -D / 2 + .1, z + H + .22, W, .2, .75, "Plaster#cfc8b8"), B(0, D / 2 - .1, z + H + .22, W, .2, .4, "Plaster#cfc8b8")] + [B(s * (W / 2 - .1), 0, z + H + .22, .2, D - .4, .4, "Plaster#cfc8b8") for s in (-1, 1)]
     o += [B(0, -D / 2 - .5, z + 3.0, W, 1.1, .14, "PaintedMetal#2f3b34"), *[B(x, -D / 2 - .06, z, .34, .14, H, "BrickNew#b98a6a") for x in (-7.8, .0, 7.8)]] + sign(9, 6.4, 1.15, -3.9, -D / 2 - .2, z + 3.2) + [B(4, -D / 2 - .13, z + 3.3, 6.4, .06, .1, "PaintedMetal#e9b53a*")]
     # sales room: x -7.8..0
@@ -402,7 +407,7 @@ def den():
     W, D, H, z = 30., 20., 5.2, .2
     red = "PaintedMetal#c4161c*"
     o = [B(0, 0, 0, W + 1, D + 1, z, "Concrete")]
-    o += shell(W, D, H, .2, "BrickNew#d8c2b6", [("d", 13.7, 0, 2.6, 2.6), ("w", 3, 2.6, 3, 1), ("w", 24, 2.6, 3, 1)], [("d", 22, 0, 1.2, 2.2)], [("w", 6, 2.8, 3, .9)], [("w", 6, 2.8, 3, .9)], z)
+    o += shell(W, D, H, .2, "BrickNew#d8c2b6", [("d", 13.7, 0, 2.6, 2.6), ("w", 3, 2.6, 3, 1), ("w", 24, 2.6, 3, 1), ("w", 17.4, 1.2, 1.6, 1.3), ("w", 20.2, 1.2, 1.6, 1.3)], [("d", 22, 0, 1.2, 2.2), ("w", 5.6, 1.1, 2.0, 1.4), ("w", 18.6, 1.1, 2.0, 1.4)], [("w", 6, 2.8, 3, .9)], [("w", 6, 2.8, 3, .9)], z)
     o += gable(W + .8, D / 2 + .5, 2.2, z + H + 2.2, "Corrugated#6f6a66", wall_mat="Corrugated#6f6a66", over=.4, ridge="Steel")
     o += [B(0, -D / 2 - .7, z + 2.9, 4.4, 1.5, .14, "PaintedMetal#26211f"), B(0, -D / 2 - 1.46, z + 2.9, 4.4, .05, .14, red), *[B(s * 2.1, -D / 2 - 1.3, z, .1, .1, 2.9, "Steel") for s in (-1, 1)], *[B(x, -D / 2 - .06, z + H - .5, 6, .06, .08, red) for x in (-10, 10)]]
     a = [B(0, 0, z, W - .5, D - .5, .015, "Fabric#6e4a46").nocol()]
@@ -446,7 +451,7 @@ def gas():
 
 
 def store_small():
-    return shell(12, 5, 3.4, .18, "Plaster", [("g", .6, 0, 4.6, 2.5), ("g", 6.8, 0, 4.6, 2.5)]) + [B(0, 0, 3.4, 12.6, 5.6, .3, "Concrete")] + \
+    return shell(12, 5, 3.4, .18, "Plaster", [("g", .6, 0, 4.6, 2.5), ("g", 6.8, 0, 4.6, 2.5)], [("d", 2.9, 0, 1.0, 2.1), ("w", 1.0, 1.1, 1.0, 1.1)], [("w", .4, 1.0, 1.1, 1.2)], [("w", 3.2, 1.0, 1.1, 1.2)]) + [B(0, 0, 3.4, 12.6, 5.6, .3, "Concrete")] + \
         [g for i in range(6) for g in put(it.fridge(1, True), -5.2 + i * 1.05, 1.95, 0)] + put(it.shelf(2, 1.5, 1, .7, 4, both=True), -4.8, 0, 0, 90) + put(it.shelf(2, 1.5, 4, .7, 4, both=True), -1.2, 0, 0, 90) + \
         put(it.counter(2.4, "1257a5"), 4.4, .3, 0, 90) + put(it.shelf(2.4, 1.9, 2), 5.6, .3, 0, -90) + put(it.lamp(3.4, 1.8), -3, 0, 0) + put(it.lamp(3.4, 1.8), 3, 0, 0)
 
@@ -480,7 +485,7 @@ def house_modern_big():
         w = [("w", 1.2 + i * 2.6, .9, 1.7, 1.5) for i in range(7)]
         fr = [x for i, x in enumerate(w) if f or i != 3] + ([] if f else [("d", 8.3, 0, 1.9, 2.4)])
         s = [("w", 1.4 + i * 3, .9, 1.7, 1.5) for i in range(3)]
-        o += shell(18.6, 11, 3.4, .2, "Plaster#efe6d2", fr, w, s, s, .5 + f * 3.4)
+        o += shell(18.6, 11, 3.4, .2, "Plaster#efe6d2", fr, w if f else [("d", 14.3, 0, 1.1, 2.2) if i == 5 else x for i, x in enumerate(w)], s, s, .5 + f * 3.4)
         z, up = .5 + f * 3.4, Flight(3.88, 1.2, 3.4, 0, w=1.2, t=.2)
         o += slab(-9.1, 9.1, -5.3, 5.3, z + 3.2, .2, "Concrete", [] if f else [up.hole]) + (up.guard(z, "Steel") if f else up.steps(z, "Concrete", "Steel"))
         o += [g for x in (-4, 4) for g in part(x, -5.3, 10.6, 3.2, [(2.2, 1.2)], "Plaster", 90, z)] + [g for a in (-6.5, 0, 6.5) for g in put(it.lamp(3.2, 1.6), a, -1, z)]
@@ -686,6 +691,9 @@ def sala():
     o = [B(0, 0, 0, 6.6, 6.6, .5, "Paving"), B(0, 0, .5, 5.8, 5.8, .1, "Wood")] + [B(x, y, .6, .24, .24, 3, "PaintedWood#8c2f1f") for x in (-2.5, 0, 2.5) for y in (-2.5, 2.5)]
     o += [B(0, s * 2.3, .6, 4.8, .4, .45, "Wood") for s in (-1, 1)]
     o += gable(7.2, 3.7, 2.8, 6.2, "RoofTile#b0441f", .25, "PaintedWood#8c2f1f", .7, "Gold", "Gold")
+    for k, x, y, z, r in (("teaset", -.8, 2.3, 1.05, 0), ("flowervase", 1.7, 2.32, 1.05, 0), ("radio", .8, 2.35, 1.05, 0), ("bookstack", -1.6, -2.3, 1.05, 180), ("cushion", 1.2, 2.25, 1.05, 0), ("cushion", -1.9, 2.25, 1.05, 0),
+                          ("reedmat", 1.9, -.6, .6, 90), ("palmpot", -2.1, -1.9, .6, 0), ("palmpot", 2.1, 1.75, .6, 0), ("waterfilter", 1.7, -2.3, 1.05, 180), ("fruitbowl", .4, -2.3, 1.05, 0), ("sandals", 1.2, -1.75, .6, 180), ("fern", -2.1, 1.7, .6, 0)):
+        o += put([it.S(k)], x, y, z, r)
     return o
 
 
@@ -940,7 +948,7 @@ def barn():
     o += put(it.sacks(4, 3, 3), -2.2, 1.6, F + .16) + put(it.shelf(1.8, 1.6, 2, .5, 3, "Wood"), -3.9, -1.8, F + .16, 90) + put(it.lamp(H, 1), 0, 0, F + .16)
     room(-1, -1.6, F + .16)
     room(0, 0, .18)
-    o += shell(w, d, H, .12, m, [("d", 3.8, 0, 1.4, 2.0)], [], [("w", 2.6, 1.2, 1.4, .8)], [("w", 2.6, 1.2, 1.4, .8)], F + .16, frame="Wood", trim="Wood")
+    o += shell(w, d, H, .12, m, [("d", 3.8, 0, 1.4, 2.0), ("w", 1.2, .9, 1.4, 1.0), ("w", 6.4, .9, 1.4, 1.0)], [("w", 1.2, .9, 1.4, 1.0), ("w", 6.4, .9, 1.4, 1.0)], [("w", 2.6, 1.2, 1.4, .8)], [("w", 2.6, 1.2, 1.4, .8)], F + .16, frame="Wood", trim="Wood")
     o += gable(w + 1.4, d / 2 + .9, 2.5, F + H + 2.1, "Corrugated#c98a6a", wall_mat=m, over=.8, ridge="Steel")
     o += [B(-3.4 + i * .8, 2.4 - .8 * (j % 2) * .5, .18 + .32 * j, .72, .48, .32, "Fabric#e9dfc4", .1) for i in range(5) for j in range(3)]
     return o
@@ -950,7 +958,7 @@ def mill():
     """Rice mill: big shed, two silos with elevator, sign."""
     W, D = 26., 16.
     m = "Corrugated#cfd8dc!"
-    o = [B(0, 0, 0, W + 14, D + 6, .15, "Concrete")] + at(shell(W, D, 6.6, .15, m, [("o", 3, 0, 5, 4.6), ("s", 11, 0, 4.4, 4.4), ("d", 18, 0, 1.2, 2.2), ("w", 20.5, 1.0, 3.2, 1.4)], [("s", 10, 0, 5, 4.4)], [("w", 3, 3.6, 9, 1.2)], [("w", 3, 3.6, 9, 1.2)], .15), -5, 0)
+    o = [B(0, 0, 0, W + 14, D + 6, .15, "Concrete")] + at(shell(W, D, 6.6, .15, m, [("o", 3, 0, 5, 4.6), ("s", 11, 0, 4.4, 4.4), ("d", 18, 0, 1.2, 2.2), ("w", 20.5, 1.0, 3.2, 1.4)], [("s", 10, 0, 5, 4.4), ("w", 2, 1.1, 2.2, 1.3), ("w", 6, 1.1, 2.2, 1.3), ("d", 17, 0, 1.2, 2.2), ("w", 20, 1.1, 2.2, 1.3)], [("w", 3, 3.6, 9, 1.2)], [("w", 3, 3.6, 9, 1.2)], .15), -5, 0)
     o += [g.move(-5) for g in gable(W + .8, D / 2 + .6, 2.6, 9.4, m, wall_mat=m, over=.4, ridge="Steel")]
     for a, b in ((-9, 3), (-3.6, 3)):                             # husking and polishing machines
         o += put([B(0, 0, 0, 2.4, 1.6, 1.3, "PaintedMetal#2f7f5a", .02), geo.lathe([(0, 1.3), (.3, 1.3), (.9, 2.5), (0, 2.5)], 12, "Steel"), geo.cylinder(.35, .3, 14, 0, 1, "Steel").rot("Y", 90).move(1.2, 0, .8), geo.sweep([(-1, 0, 1.2), (-1.8, 0, 2), (-1.8, 0, 2.7)], .14, 7, "Steel").nocol(), B(0, -1.4, .5, .7, 1.2, .08, "Rubber")], a, b, .15)
@@ -972,6 +980,8 @@ def farmstand():
     o += [slope(5.6, 2.1, .5, "Straw#e8cf98", .03).move(0, .2, 3.1), slope(5.6, 1.6, .5, "Straw#e8cf98", .03).rot("Z", 180).move(0, .2, 3.1), B(0, -1.0, .12, 4.6, 1.0, .75, "PaintedWood#7fae7a"), B(0, -1.0, .87, 4.8, 1.2, .06, "Wood"), B(0, 1.1, .12, 4.6, .5, 1.4, "Wood")]
     for i, (c, r, k) in enumerate((("Clay#ffb52e", .1, 9), ("Plastic#2f6b2a", .19, 4), ("Plastic#e9c33a", .1, 9), ("Plastic#8a9a3a", .17, 4))):
         o += [B(-1.7 + i * 1.13, -1.0, .93, 1.0, .8, .12, "Wood#d9b98a")] + [geo.sphere(r, 9, 6, c).move(-2.05 + i * 1.13 + (j % 3) * .34 * (1 if k > 5 else 1.05), -1.25 + (j // 3) * (.25 if k > 5 else .42), 1.05 + r) for j in range(k)]
+    for k, x, y, r in (("basketstack", -1.7, .1, 0), ("ricesack", 2.0, .1, 0), ("woodstool", .7, .3, 0), ("woodstool", -.5, .4, 0), ("pinecrate", 1.3, .2, 90)):
+        o += put([it.S(k)], x, y, .12, r)
     return o + sign(15, 3.4, .7, 0, -1.45, 2.3, .06)
 
 

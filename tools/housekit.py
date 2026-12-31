@@ -42,7 +42,8 @@ def nc(gs):
 
 class Door(geo.Geo):
     """Leaf of a door. Hinge edge on the origin, leaf along +X. sg = turning direction that leads indoors.
-    mode 0 swings, 1 rolls up, 2 folds together sideways. start = 1: open when the game begins (shops)."""
+    mode 0 swings, 1 rolls up, 2 folds together sideways, 3 is a window sash that swings, 4 a shutter that folds back against the wall.
+    start = 1: open when the game begins (shops, shutters)."""
     def __init__(s, leaf, w, h, color, sg=1, mode=0, group=0, start=0):
         s.leaf, s.w, s.h, s.color, s.sg, s.mode, s.group, s.mat, s.M, s.start = leaf, w, h, color, sg, mode, group, "Door", Matrix(), start
 
@@ -83,7 +84,7 @@ def leaves():
     b = lambda x, z, a, h, t=.045, k=m: N.geo.box(a, t, h, 0, 1, k).move(x + a / 2, 0, z + h / 2)  # noqa: E731
     fr = lambda k=m, f=.1, t=.045: [b(0, 0, f, 2, t, k), b(w - f, 0, f, 2, t, k), b(f, 0, w - 2 * f, .16, t, k), b(f, 1.88, w - 2 * f, .12, t, k)]  # noqa: E731
     knob = lambda x=.93: [b(x - .02, .93, .04, .14, .13, "Steel")]  # noqa: E731
-    L = {"panel": [*fr(), b(.1, .86, .8, .12), *[b(.13, z, .74, h, .03) for z, h in ((.2, .62), (1.02, .82))], *[b(.2, z, .6, h, .05) for z, h in ((.27, .48), (1.09, .68))], *knob()],
+    L = {"panel": [*fr(), b(.1, .86, .8, .12), *[b(.095, z, .81, h, .03) for z, h in ((.15, .72), (.97, .92))], *[b(.2, z, .6, h, .05) for z, h in ((.27, .48), (1.09, .68))], *knob()],
          "plank": [*[b(.004 + i * .1666, 0, .158, 2, .035) for i in range(6)], *[b(.03, z, .94, .12, .075) for z in (.25, 1.6)], *knob()],
          "louver": [*fr(), b(.1, .9, .8, .1), *[b(.1, .2 + .075 * i, .8, .05, .02) for i in range(9)], *[b(.1, 1.04 + .075 * i, .8, .05, .02) for i in range(11)], *knob()],
          "glass": [*fr(f=.07), b(.07, .16, .86, 1.72, .012, "Glass#cfe6ea"), *knob()],
@@ -94,6 +95,7 @@ def leaves():
                   *[N.geo.sweep([(.01 + .19 * i, 0, z + .3), (.19 * i + (.18 if i < 5 else .1), 0, z)], .009, 4, "PaintedMetal!") for i in range(6) for z in (.25, 1.0, 1.6)]],
          "slat": [b(0, 0, .05, 2), b(.95, 0, .05, 2), *[b(.05, z, .9, .05) for z in (0, .97, 1.95)], *[b(.06 + .098 * i, .04, .075, 1.92, .03) for i in range(9)]],
          "fold": [*[g for i in range(2) for g in (b(.5 * i + .004, 0, .492, 2, .03), b(.5 * i + .07, .15, .36, .75, .045), b(.5 * i + .07, 1.05, .36, .8, .045))], *knob(.97)],
+         "sash": [*fr(f=.06, t=.04), N.fit_uv(b(.05, .1, .9, 1.8, .014, "Window*")), b(.06, 1.2, .88, .05, .03), b(.9, .9, .035, .16, .07, "Steel")],
          "roller": [b(0, .1 * i, 1, .094, .022 + .012 * (i % 2), "PaintedMetal!") for i in range(20)]}
     return {k: nc(v) for k, v in L.items()}
 
@@ -118,6 +120,22 @@ def leaf(kind, c, z, w, h, t, color, n):
         return [Door(kind, w, h - .02, color, 1, 1, GROUP[0], 1).move(c - w / 2, .04, z)]
     lw = (w - .16) / n
     return [Door(kind, lw, h - .06, color, 1, 0, GROUP[0]).move(c - w / 2 + .08, t / 2, z)] + ([Door(kind, lw, h - .06, color, -1, 0, GROUP[0]).rot("Z", 180).move(c + w / 2 - .08, t / 2, z)] if n > 1 else [])
+
+
+def sash(c, z, w, h, t, color):
+    """Glass window that opens outwards: one or two sashes in a wall whose inside is +Y."""
+    GROUP[0] += 1
+    y = -t / 2 + .03
+    if w < .8:
+        return [Door("sash", w - .06, h - .06, color, -1, 3, GROUP[0]).move(c - w / 2 + .03, y, z + .03)]
+    return [Door("sash", w / 2 - .035, h - .06, color, -1, 3, GROUP[0]).move(c - w / 2 + .03, y, z + .03), Door("sash", w / 2 - .035, h - .06, color, 1, 3, GROUP[0]).rot("Z", 180).move(c + w / 2 - .03, y, z + .03)]
+
+
+def shutters(c, z, w, h, t, color, kind):
+    """Two shutters, folded back when the game begins."""
+    GROUP[0] += 1
+    k, y = {"planks": "plank"}.get(kind, kind), -t / 2 - .06
+    return [Door(k, w / 2 - .01, h, color, -1, 4, GROUP[0], 1).move(c - w / 2, y, z + .02), Door(k, w / 2 - .01, h, color, 1, 4, GROUP[0], 1).rot("Z", 180).move(c + w / 2, y, z + .02)]
 
 
 # ---------------------------------------------------------------- walls
@@ -195,17 +213,27 @@ def wall(L, H, t, ops, mat, S):
         elif k in "wj":                                                            # glass, or fixed louvres
             g = N.fit_uv(B(c, .02, z, w, .03, h, "Window*")) if k == "w" else B(c, 0, z, w, .05, h, f"Shutter#{sh}")
             g.far = "pane"
-            n, m = e.get("n", max(1, round(w / .65))), e.get("m", 2 if h > .9 else 1)
-            out += [g] + nc([B(c - w / 2 + w * i / n, -.01, z, .055, .08, h, fr) for i in range(n + 1)] + [B(c, -.01, z + h * i / m - (.05 if i == m else 0), w, .08, .05, fr) for i in range(m + 1)])
+            if k == "w" and z < 1.4 and w <= 3.2 and not e.get("fix"):
+                g.ghost = g.win = True
+                out += [g, *sash(c, z, w, h, t, fr.split("#")[1][:6] if "#" in fr else "6b6f73")]
+            elif k == "j" and z < 1.4 and w <= 2.4 and not e.get("fix"):                  # louvred shutters, shut when the game begins
+                g.ghost = g.win = True
+                GROUP[0] += 1
+                out += [g, Door("louver", w / 2 - .006, h, sh, -1, 3, GROUP[0]).move(c - w / 2, -t / 2 + .03, z), Door("louver", w / 2 - .006, h, sh, 1, 3, GROUP[0]).rot("Z", 180).move(c + w / 2, -t / 2 + .03, z)]
+            else:
+                n, m = e.get("n", max(1, round(w / .65))), e.get("m", 2 if h > .9 else 1)
+                out += [g] + nc([B(c - w / 2 + w * i / n, -.01, z, .055, .08, h, fr) for i in range(n + 1)] + [B(c, -.01, z + h * i / m - (.05 if i == m else 0), w, .08, .05, fr) for i in range(m + 1)])
         elif k in "ua":                                                            # open window with shutters: two that swing, or one propped up
             g = B(c, .02, z, w, .04, h, "PaintedWood#1d1713")
-            g.ghost, g.far = True, "pane"
+            g.ghost, g.win, g.far = True, True, "pane"
             out += [g] + nc([B(c + s * w / 2, -.01, z, .07, t + .05, h, fr) for s in (-1, 1)] + [B(c, -.01, z + h - .03, w + .1, t + .05, .07, fr)])
             if k == "u":
+                out += shutters(c, z, w, h, t, sh, e.get("shut", S["shut"]))
                 n = e.get("open", (22, 14))
                 for s in (-1, 1):
                     for g in shutter(w / 2 - .01, h, sh, e.get("shut", S["shut"])):
                         out.append((g if s > 0 else g.rot("Z", 180, (0, 0, 0))).rot("Z", -n[s > 0] * s).move(c + s * (w / 2 + .03), y - .05, z + .02))
+                        out[-1].ghost = out[-1].win = True
             else:
                 out += [g.rot("X", -e.get("lift", 48)).move(c - w / 2, y - .03, z + h) for g in [g.move(0, 0, -h) for g in shutter(w, h, sh, e.get("shut", S["shut"]))]]
                 out += nc([N.geo.sweep([(c + s * w * .4, y, z + .08), (c + s * w * .4, y - h * .66, z + h * .42)], .014, 5, fr) for s in (-1, 1)])

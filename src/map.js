@@ -507,6 +507,43 @@ export const camps = [];
     camps.push({ x, z });
     group(x, z, d() * 6.28, [['campfire', 0, 1.2], ['tent', -.2, -2.4], ['campchair', -1.5, 1.6, 1.9], ['campchair', 1.4, 1.9, -2.2], ['backpack', 1.35, -1.9, .5], ['bedroll', 1.5, -1.15], ['firewood', -1.6, .2, .4], ['stump', 1.9, .6], ['cooler', -2.0, -1.1], ['kettle', .75, 1.0], ['campstove', 1.0, 2.75], ['lantern', -.95, -.95], ['canteen', -.85, 2.35], ['firstaid', 2.1, -2.4], ['flashlight', -.9, .55], ['binoculars', 1.15, 1.3], ['compass', .75, 1.75], ['ropebundle', -1.9, 2.6], ['fern', 2.8, -.6]], undefined, { tight: true });
   }
+
+  // A second round with its own dice: things on all four sides of every building, never in front of a door that leads outside.
+  {
+    const d = rng(6130), pick = (L) => L[Math.floor(d() * L.length)], exits = new Map(), T = (t) => t.split(' ');
+    const POTS = T('bougain_pot palmpot plantstand fern dragonjar'), KIT = {
+      thai: T('dragonjar dragonjar plantstand laundryrack firewood fishtrap basketstack bench woodstool palmpot shoulderpole ricesack campchair bicycle stump grill'),
+      modern: T('bougain_pot palmpot plantstand laundryrack scooter bicycle bin cooler bench campchair wheelbarrow stepladder fern grill'),
+      woodhouse: T('dragonjar plantstand laundryrack bigtyre basketstack bench drum crate woodstool palmpot firewood cooler bicycle grill redstool'),
+      shop: T('crate drum bin plantstand laundryrack cooler pinecrate bougain_pot scooter palmpot ricesack stepladder redstool cabledrum pallet'),
+      work: T('drum pallet crate cabledrum bigtyre ibc generator wheelbarrow bin toolcabinet stepladder extinguisher cone'),
+      civic: T('bougain_pot bench bin plantstand palmpot bicycle fern cone postbox bougain_pot'),
+      holy: T('bougain_pot dragonjar bench palmpot plantstand fern bin'),
+      farm: T('firewood ricesack fishtrap basketstack dragonjar wheelbarrow stump shoulderpole laundryrack plantstand grill crate bicycle'),
+    };
+    const kind = (o, m) => home[o.m] ? o.m : m.river ? null : isHouse(o.m) ? (m.house > 30 && m.house !== 45 ? 'modern' : m.house > 20 ? 'woodhouse' : 'thai') : /^shop|^store|^gunshop/.test(o.m) ? 'shop' : ['warehouse', 'den', 'mill', 'gas'].includes(o.m) ? 'work' : ['office', 'school', 'policestation', 'station', 'market'].includes(o.m) ? 'civic' : ['ubosot', 'bophit', 'sala', 'chedi', 'chedi_white', 'prang', 'prang_b', 'wihan'].includes(o.m) ? 'holy' : ['hut', 'barn', 'farmstand'].includes(o.m) ? 'farm' : null;
+    /** Doors near the outer walls: [x, z, half width]. */
+    const doorways = (k) => { if (!exits.has(k)) exits.set(k, (A.models[k].doors ?? []).filter((q) => q[8] < 3 && q[2] < 3).map((q) => [q[1] + Math.cos(q[4]) * q[5] / 2, q[3] - Math.sin(q[4]) * q[5] / 2, q[5] / 2])); return exits.get(k); };
+    const ruin = ['chedi', 'chedi_white', 'prang', 'prang_b', 'wihan'];
+    for (const o of [...items]) {
+      const m = A.models[o.m];
+      if (!big(o)) continue;
+      const K = kind(o, m);
+      if (!K) continue;
+      const c = Math.cos(o.yaw), t = Math.sin(o.yaw), E = doorways(o.m), old = ruin.includes(o.m);
+      for (const side of [0, 1, 2, 3]) {
+        const along = side % 2 ? m.max[2] - m.min[2] : m.max[0] - m.min[0], n = Math.min(old ? 2 : 7, Math.round(along / (old ? 12 : 3.1) * (.55 + .7 * d()))), L = d() < .3 ? POTS : KIT[K];
+        for (let i = 0; i < n; i++) {
+          const k = pick(L), q = reachOf(k), f = (i + .2 + .6 * d()) / n * along, e = q + .14 + d() * .25, w = (d() - .5) * .35;
+          const [a, b, y] = side === 0 ? [m.min[0] + f, m.max[2] + e, 0] : side === 1 ? [m.max[0] + e, m.min[2] + f, Math.PI / 2] : side === 2 ? [m.min[0] + f, m.min[2] - e, Math.PI] : [m.min[0] - e, m.min[2] + f, -Math.PI / 2];
+          if (E.some(([u, v, h]) => (side % 2 ? Math.abs(b - v) : Math.abs(a - u)) < h + q + .35)) continue;                           // the way out
+          if (!side && Math.abs(a) < 1.1 + q && !E.length) continue;
+          const X = o.x + a * c + b * t, Z = o.z - a * t + b * c;
+          add(k, X, Z, o.yaw + y + w, undefined, { road: 3.5 });
+        }
+      }
+    }
+  }
 }
 export const inIsland = inRing;
 export const isBuilding = (m) => ['building', 'temple', 'ruin'].includes(A.models[m].kind);

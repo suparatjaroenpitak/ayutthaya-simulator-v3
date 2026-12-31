@@ -1,4 +1,4 @@
-"""One hundred props of Ayutthaya's streets, markets, homes, workshops and camp sites, modelled from five reference sheets with the im3d kits.
+"""One hundred and thirty props of Ayutthaya's streets, markets, homes, workshops and camp sites, modelled from five reference sheets with the im3d kits.
 Every function builds one prop at the origin (metres, Z up, front = -Y, standing on z = 0 unless noted). The same function gives the
 light version and the ultra version: n(a, b) picks the segment count, HD adds what can only be seen from close by.
 CATALOG at the end lists the number on the sheet, the name of the model, its Thai title and its game data."""
@@ -1795,6 +1795,319 @@ def fern():
     return o
 
 
+# ---------------------------------------------------------------- 101-130: small things that fill homes, shops and offices
+# Things for the wall have their back at y = 0 and hang with z = 0 at their lower edge.
+
+def _frame(w, h, c, back, t=.022):
+    f = .035
+    o = [bx(0, -.008, .01, w - .02, .008, h - .02, back)]
+    o += [bx(s * (w / 2 - f / 2), -t / 2, 0, f, t, h, c, n(0, .004)) for s in (-1, 1)] + [bx(0, -t / 2, z, w - 2 * f, t, f, c, n(0, .004)) for z in (0, h - f)]
+    return o + ([bx(0, -.0125, f, w - 2 * f, .001, .006, BRASS)] if hd() else [])
+
+
+def picchedi():
+    """Painting: three chedis at sunset."""
+    o, y = _frame(.62, .46, "Wood#6a4428", PM + "f0b878"), -.013
+    o += [bx(0, y, .036, .54, .002, .09, PM + "7d8a4a"), poly(oval(.13, .3, .045, .045, 12), .002, PM + "f7e2a8", y=y)]
+    for x, k in ((-.15, .75), (0, 1.), (.16, .65)):
+        p = [(-.075, 0), (.075, 0), (.07, .05), (.055, .06), (.05, .11), (.025, .14), (.012, .17), (.003, .27), (-.003, .27), (-.012, .17), (-.025, .14), (-.05, .11), (-.055, .06), (-.07, .05)]
+        o.append(poly([(x + a * k, .1 + b * k) for a, b in p], .003, PM + "9a5a38", y=y - .002))
+    return o
+
+
+def picriver():
+    """Painting: a boat on the river."""
+    o, y = _frame(.7, .42, "Gold#b8935a", PM + "a9cfe0"), -.013
+    o += [bx(0, y, .036, .63, .002, .15, PM + "4f8f9a"), poly([(-.31, .186), (-.2, .23), (-.05, .2), (.1, .24), (.31, .186)], .002, PM + "5f8a4a", y=y - .001)]
+    o += [poly([(-.13, .12), (-.09, .09), (.09, .09), (.14, .13)], .003, "Wood#6a3a20", y=y - .003), poly([(-.05, .12), (.05, .12), (.035, .16), (-.035, .16)], .003, "Straw#c9a565", y=y - .003)]
+    return o + [bx(-.2 + .13 * i, y - .002, .055 + .02 * (i % 2), .08, .001, .004, PM + "cfe4e8") for i in range(4)]
+
+
+def picflower():
+    """Print of lotus flowers."""
+    o, y = _frame(.4, .54, PW + "2f3a34", PM + "efe8d4"), -.013
+    for x, z, k in ((-.05, .33, 1.), (.07, .24, .75)):
+        o += [rod([(x * .3, y, .07), (x, y, z)], .004, PM + "5a7f45", 4)]
+        for a in (-52, -26, 0, 26, 52):
+            q = math.radians(a)
+            o.append(poly([(x, z), (x + k * (.05 * sin(q) - .018 * cos(q)), z + k * (.05 * cos(q) + .018 * sin(q))), (x + k * .1 * sin(q), z + k * .1 * cos(q)), (x + k * (.05 * sin(q) + .018 * cos(q)), z + k * (.05 * cos(q) - .018 * sin(q)))], .003, PM + ("e58fa8" if a % 52 else "f2b5c4"), y=y - .002))
+    return o + [poly(oval(.02, .09, .12, .03, 12), .003, PM + "4f7a48", y=y - .003)]
+
+
+def calendar():
+    o = [bx(0, -.004, 0, .34, .006, .5, PM + "f6f2e6"), bx(0, -.008, .3, .3, .002, .17, PM + "5f9a86"), bx(0, -.009, .49, .35, .014, .018, PM + "a83a35"), ring(.012, .002, ST, .525, 10, 4, "Y")]
+    o += [poly([(-.13, .31), (-.05, .4), (.02, .33), (.08, .38), (.14, .31)], .002, PM + "3f6f52", y=-.01)]
+    for r in range(5):
+        for c in range(7):
+            m = PL + ("c4231f" if c == 0 else "2a2a2a")
+            o += text(str((r * 7 + c) % 30 + 1), .022, m, -.126 + .042 * c, .235 - .045 * r) if hd() else [bx(-.126 + .042 * c, -.0075, .225 - .045 * r, .018, .001, .018, m)]
+    return mv(o, 0, -.001, 0)
+
+
+def wallshelf():
+    """Plank on brackets with jars and a small plant."""
+    w = "Wood#8a5a34"
+    o = [bx(0, -.1, .16, .8, .19, .024, w, n(0, .004))] + [poly([(0, 0), (-.15, .16), (0, .16)], .02, w).rot("Z", 90).move(x, 0, 0) for x in (-.3, .3)]
+    for i, (x, c, h) in enumerate(((-.31, "c9762c", .13), (-.2, "7a9a4a", .1), (-.09, "b0432f", .15), (.03, "d9c08a", .11))):
+        o += [lat([(0, 0), (.042, 0), (.045, .01), (.045, h - .02), (.036, h), (0, h)], PL + c, 14).move(x, -.1, .184), cyl(.037, .016, x, -.1, .184 + h, PM + "d9b24a", 14)]
+    L = Leaves()
+    for i in range(n(8, 18)):
+        L.add((.25, -.1, .27), i * 137.5, 30 + 5 * (i % 7), .16, .05, 1.2, n(2, 6), .4, 0, .9)
+    return o + [lat([(0, 0), (.05, 0), (.065, .09), (.058, .09), (.045, .02), (0, .02)], "Clay#b0623a", 14).move(.25, -.1, .184), L.done("Blade#6fae4a")]
+
+
+def mirror():
+    m = "Wood#7a4a2c"
+    e = lambda a, b: oval(0, .3, a, b, 18)                                      # noqa: E731
+    return [poly(e(.2, .3), .024, m, n(0, .004), -.012), poly(e(.172, .272), .004, "Steel#e4ecef", 0, -.026)] + [ring(.012, .003, BRASS, .612, 10, 4, "Y").move(0, -.01, 0)]
+
+
+def ngophat():
+    """Palm-leaf hats of the farmers on a peg."""
+    o = [cyl(.012, .09, 0, -.09, .3, "Wood#6a4428", 8, ax="Y")]
+    for i, (c, y) in enumerate((("d9b878", -.03), ("c9a45e", -.075))):
+        p = [(.0, .1), (.085, .1), (.095, .055), (.14, .045), (.23, 0), (.236, .004), (.145, .058), (.1, .068), (.09, .112), (0, .112)]
+        o += [lat(p, "Straw#" + c, 22).rot("X", 90).move(.05 * i, y + .02, .235 - .02 * i), ring(.093, .005, FB + ("a83a35", "3a5f8a")[i], 0, 18, 4, "Y").move(.05 * i, y - .045, .235 - .02 * i)]
+    return o
+
+
+def wallfan():
+    c, d = PL + "e6ece4", PL + "4f7f8a"
+    o = [bx(0, -.03, 0, .12, .06, .2, c, .006), cyl(.03, .14, 0, -.2, .15, c, 10, ax="Y"), cyl(.055, .1, 0, -.27, .24, c, 14, ax="Y")]
+    o += [ring(r, .004, ST, 0, 20, 4, "Y").move(0, y, .24) for r, y in ((.2, -.3), (.2, -.36), (.12, -.385), (.05, -.39))]
+    o += [rod([(.05 * cos(a), -.39, .24 + .05 * sin(a)), (.13 * cos(a), -.383, .24 + .13 * sin(a)), (.2 * cos(a), -.36, .24 + .2 * sin(a)), (.2 * cos(a), -.3, .24 + .2 * sin(a))], .0025, ST, 3) for a in np.linspace(0, 2 * PI, n(12, 32), endpoint=False)]
+    for a in (0, 120, 240):
+        o.append(poly([(-.02, .02), (.03, .02), (.075, .15), (.02, .18), (-.045, .14)], .005, d).rot("Z", 14).rot("Y", a).move(0, -.33, .24))
+    return o + [cyl(.03, .03, 0, -.35, .24, d, 12, ax="Y"), rod([(.03, -.02, 0), (.03, -.03, -.16)], .002, PL + "f0f0f0", 4)]
+
+
+def clothesrail():
+    """Shirts and a bag on a row of hooks."""
+    o = [bx(0, -.012, .74, .9, .022, .07, "Wood#7a5232", n(0, .004))]
+    for i, (c, k) in enumerate((("8fb3cf", 0), ("e4dcc8", 0), ("b0523f", 1), ("5f7f5a", 0))):
+        x = -.33 + .22 * i
+        o.append(rod([(x, -.02, .77), (x, -.06, .75), (x, -.07, .78)], .006, BRASS, 5))
+        if k:
+            o += [poly([(x - .11, .3), (x + .11, .3), (x + .095, .55), (x - .095, .55)], .07, FB + c, n(0, .012), -.05), rod([(x - .07, -.05, .54), (x, -.05, .77), (x + .07, -.05, .54)], .007, FB + c, 5)]
+        else:
+            o.append(poly([(x - .1, .12), (x + .1, .12), (x + .105, .55), (x + .15, .42), (x + .19, .46), (x + .1, .7), (x + .03, .745), (x - .03, .745), (x - .1, .7), (x - .19, .46), (x - .15, .42), (x - .105, .55)], .035, FB + c, n(0, .01), -.045))
+            o += [bx(x, -.066, .2 + .1 * j, .008, .004, .008, PL + "f4f0e4") for j in range(5)]
+    return o
+
+
+def noticeboard():
+    o = _frame(.9, .62, "Wood#7a5232", "Straw#b98a56")
+    for i, (x, z, w, h, c, r) in enumerate(((-.3, .33, .18, .22, "f7f4ea", 3), (-.08, .36, .15, .19, "f2df8a", -4), (.14, .31, .2, .25, "f7f4ea", 2), (.33, .38, .13, .16, "a9cfe0", -3), (-.27, .07, .2, .2, "f0b8a8", -2), (.0, .08, .21, .2, "f7f4ea", 1), (.28, .06, .18, .24, "dfe9c8", 4))):
+        o.append(mv([bx(0, 0, 0, w, .002, h, PM + c), cyl(.008, .012, 0, -.012, h - .02, PL + ("c4231f", "2f6fb5")[i % 2], 8, ax="Y"), *[bx(-.01, -.0015, h - .05 - .025 * j, w * (.75 - .2 * (j % 2)), .001, .006, PL + "5a5a5a") for j in range(n(4, 5))]], x, -.014, z, ry=r))
+    return flat(o)
+
+
+def menuboard():
+    """Blackboard of a food shop with prices."""
+    o = _frame(.6, .8, "Wood#5f3b20", PW + "26332c")
+    for i in range(6):
+        o += [bx(-.08, -.0135, .6 - .1 * i, .28 - .06 * (i % 3), .001, .024, PM + ("f4f0dc", "f2d36a")[i % 2]), *text(str(40 + 5 * i), .04, PM + "f4f0dc", .2, .612 - .1 * i)]
+    return o + [bx(0, -.0135, .69, .36, .001, .045, PM + "f0a08a")]
+
+
+def platerack():
+    """Wall rack with plates, cups below."""
+    w, o = "Wood#8a5a34", []
+    o += [bx(s * .36, -.07, 0, .02, .14, .5, w) for s in (-1, 1)] + [bx(0, -.07, z, .7, .14, .018, w) for z in (.1, .32)] + [bx(0, -.135, z, .7, .01, .02, w) for z in (.17, .39)]
+    for j, z in enumerate((.118, .338)):
+        for i in range(4):
+            o.append(lat([(0, 0), (.05, 0), (.085, .014), (.083, .018), (.05, .006), (0, .006)], PM + ("f2eee0", "a9c8d8", "e8c9a0")[(i + j) % 3], 18).rot("X", 78).move(-.26 + .175 * i, -.055, z + .085))
+    for i in range(5):
+        x = -.26 + .13 * i
+        o += [rod([(x, -.07, .1), (x, -.07, .075), (x + .012, -.07, .07)], .003, ST, 4), lat([(0, 0), (.028, 0), (.036, .06), (.032, .06), (.025, .005), (0, .005)], PM + ("6f9fb0", "e4dcc8", "c9762c")[i % 3], 12).move(x, -.07, .01)]
+    return o
+
+
+def broomset():
+    """Broom, bucket and mop."""
+    g, o = "Wood#c9a565", []
+    o += [rod([(-.14, .04, .24), (-.12, .13, 1.3)], .012, g, 6), G.sphere(.05, 8, 5, FB + "a83a35").move(-.14, .04, .28)]
+    for i in range(n(14, 40)):
+        a = (i / n(13, 39) - .5) * 1.5
+        o.append(rod([(-.14 + .03 * a, .035, .27), (-.14 + .12 * a, .02 + .02 * (i % 3), .02)], .004, "Straw#c2a05a", 3))
+    b = PL + "2f7fb5"
+    o += [lat([(0, 0), (.1, 0), (.14, .25), (.15, .25), (.15, .262), (.134, .262), (.096, .01), (0, .01)], b, 20).move(.14, -.06, 0), rod([(.0, -.06, .25), (.05, -.06, .14), (.14, -.09, .1), (.23, -.06, .14), (.28, -.06, .25)], .004, ST, 5)]
+    o += [rod([(.16, -.03, .1), (.1, .13, 1.2)], .011, PM + "5f9a86", 6)] + [rod([(.16, -.03, .24), (.16 + .1 * cos(a), -.03 + .1 * sin(a), .24), (.16 + .13 * cos(a), -.03 + .13 * sin(a), .17)], .007, FB + "ded8c8", 4) for a in np.linspace(0, 2 * PI, n(8, 16), endpoint=False)]
+    return o
+
+
+def sandals():
+    """Three pairs left at the door."""
+    o = []
+    for i, (x, c, r) in enumerate(((-.27, "2f6fb5", 4), (0, "a83a35", -5), (.27, "3a3a3a", 9))):
+        for s in (-1, 1):
+            p = [(px * .043 * (1 if py > 0 else .8), py * .13) for px, py in ((cos(a), sin(a)) for a in np.linspace(0, 2 * PI, n(10, 20), endpoint=False))]
+            o.append(mv([G.prism([(a, b) for a, b in p], .02, 0, 1, PL + c).rot("X", 90).move(0, 0, .01), rod([(-.036, -.01, .02), (-.02, .03, .045), (0, .075, .02)], .006, PL + "e8e4d8", 5), rod([(.036, -.01, .02), (.02, .03, .045), (0, .075, .02)], .006, PL + "e8e4d8", 5)], x + s * .055, .015 * s, 0, r + 4 * s))
+    return flat(o)
+
+
+def plantstand():
+    """Three pots on a stepped wooden stand."""
+    w, o, L, L2 = "Wood#8a5a34", [], Leaves(), Leaves()
+    for i, z in enumerate((.18, .42, .66)):
+        y = -.17 + .17 * i
+        o += [bx(0, y + (j - 1) * .05, z, .8, .044, .02, w) for j in range(3)] + [bx(s * .36, y, 0, .035, .035, z, w) for s in (-1, 1)]
+        for k, x in enumerate((-.24, .02, .27) if i != 2 else (-.14, .18)):
+            c = ("b0623a", "e0d8c4", "4f7f8a")[(i + k) % 3]
+            o.append(lat([(0, 0), (.055, 0), (.075, .11), (.082, .11), (.082, .125), (.068, .125), (.05, .02), (0, .02)], ("Clay#" if c[0] == "b" else PM) + c, 14).move(x, y, z + .02))
+            for q in range(n(9, 20)):
+                (L if (i + k) % 2 else L2).add((x, y, z + .13), q * 137.5, 25 + 8 * (q % 8), .22 + .03 * (q % 3), .035 if (i + k) % 2 else .06, 1.1, n(3, 7), .4, 0, .9)
+    return o + [L.done("Blade#7fb04a"), L2.done("Blade#4f8f4a")]
+
+
+def laundryrack():
+    """Folding rack with washing."""
+    o = [rod([(x, s * .24, 0), (x, -s * .2, .9)], .009, ST, 6) for x in (-.55, .55) for s in (-1, 1)] + [rod([(-.55, y, z), (.55, y, z)], .007, ST, 6) for y, z in ((-.2, .9), (.2, .9), (0, .9), (.02, .45))]
+    for i, (x, y, w, h, c) in enumerate(((-.36, -.2, .3, .5, "a9c8dc"), (.02, -.2, .34, .62, "e8dcc4"), (.37, -.2, .26, .44, "d98a78"), (-.3, .2, .4, .6, "8fae8a"), (.22, .2, .5, .5, "d9c27a"))):
+        for s in (-1, 1):
+            o.append(G.sheet(lambda u, v: (x + w * (u - .5), y + s * (.012 + .02 * (1 - v)) + .008 * sin(u * 11 + i), .9 + .012 - h * (1 - v) * (1 if s < 0 else .6)), n(4, 12), n(2, 6), .006, FB + c))
+    return o
+
+
+def bookshelf():
+    w, o = "Wood#7a5232", []
+    o += [bx(s * .43, 0, 0, .025, .28, 1.5, w) for s in (-1, 1)] + [bx(0, 0, z, .85, .27, .022, w) for z in (.05, .42, .79, 1.14, 1.478)] + [bx(0, .134, .05, .85, .01, 1.43, w)]
+    cs = ("a83a35", "2f5f8a", "4f7a48", "c9a24a", "6a4a7a", "d9d0ba", "7a4a2c")
+    for j, z in enumerate((.072, .442, .812, 1.162)):
+        x, i = -.4, 0
+        while x < (.1 if j == 2 else .22 if j == 3 else .34):
+            t, h = .025 + .012 * ((i * 7 + j) % 4), .2 + .02 * ((i * 5 + j * 3) % 4)
+            o.append(bx(x + t / 2, -.01, z, t - .003, .17, h, PM + cs[(i * 3 + j) % 7]))
+            x, i = x + t, i + 1
+    o += [lat([(0, 0), (.05, 0), (.075, .08), (.03, .15), (.04, .18), (.03, .18), (0, .02)], PM + "5f8f9a", 14).move(.26, -.02, .812), bx(.31, -.01, 1.162, .13, .17, .05, PM + "e4dcc8"), bx(.31, -.01, 1.212, .11, .15, .04, PM + "a83a35")]
+    return o
+
+
+def nightstand():
+    """Bedside table with a lamp and an alarm clock."""
+    w = "Wood#8a5a34"
+    o = [bx(0, 0, .12, .46, .38, .4, w, n(0, .005)), bx(0, 0, .52, .5, .42, .025, w, n(0, .006))] + [bx(a * .19, b * .15, 0, .04, .04, .12, w) for a in (-1, 1) for b in (-1, 1)]
+    o += [g for z in (.15, .33) for g in (bx(0, -.193, z, .4, .012, .16, "Wood#9c6a40", n(0, .003)), G.sphere(.013, 8, 5, BRASS).move(0, -.206, z + .08))]
+    o += [lat([(0, 0), (.06, 0), (.06, .015), (.02, .03), (.035, .1), (.012, .16), (.012, .22), (0, .22)], PM + "5f8f9a", 14).move(-.1, .04, .545), lat([(.1, 0), (.065, .15), (.062, .15), (.096, 0)], FB + "f2dcae*", 18, True).move(-.1, .04, .7)]
+    return o + [cyl(.045, .035, .12, -.08, .6, PM + "c4231f", 16, ax="Y"), cyl(.038, .003, .12, -.083, .6, PM + "f4f0e0", 16, ax="Y"), *[G.sphere(.016, 8, 5, BRASS).move(.12 + s * .03, -.06, .648) for s in (-1, 1)], *[cyl(.005, .02, .12 + s * .025, -.06, .545, ST, 5) for s in (-1, 1)]]
+
+
+def standfan():
+    c, d = PL + "e8e4d4", PL + "3f7f9a"
+    o = [lat([(0, 0), (.19, 0), (.19, .02), (.06, .045), (.025, .06), (0, .06)], c, 22), cyl(.013, .85, z=.05, m=ST, s=8), bx(0, -.03, .5, .07, .05, .16, c, .006), cyl(.06, .14, 0, -.02, 1.05, c, 14, ax="Y")]
+    o += [ring(r, .005, ST, 0, 24, 4, "Y").move(0, y, 1.05) for r, y in ((.225, -.06), (.225, -.11), (.14, -.14), (.05, -.15))]
+    o += [rod([(.05 * cos(a), -.15, 1.05 + .05 * sin(a)), (.15 * cos(a), -.137, 1.05 + .15 * sin(a)), (.225 * cos(a), -.11, 1.05 + .225 * sin(a)), (.225 * cos(a), -.06, 1.05 + .225 * sin(a)), (.06 * cos(a), -.03, 1.05 + .06 * sin(a))], .0025, ST, 3) for a in np.linspace(0, 2 * PI, n(14, 40), endpoint=False)]
+    for a in (0, 120, 240):
+        o.append(poly([(-.02, .02), (.03, .02), (.085, .17), (.02, .2), (-.05, .16)], .005, d).rot("Z", 14).rot("Y", a).move(0, -.085, 1.05))
+    return o + [cyl(.032, .03, 0, -.115, 1.05, d, 12, ax="Y")] + [bx(-.02 + .02 * i, -.058, .6, .012, .012, .016, PL + "c4231f" if i == 0 else d) for i in range(3)]
+
+
+def palmpot():
+    """Indoor palm in a glazed pot."""
+    o, L = [lat([(0, 0), (.13, 0), (.2, .2), (.19, .34), (.21, .36), (.21, .38), (.17, .38), (.16, .3), (0, .3)], PM + "3f6f7a", 22), cyl(.16, .01, z=.31, m="Soil", s=14)], Leaves()
+    for i in range(n(7, 9)):
+        a, h = i * 2.4, .85 + .12 * (i % 4)
+        p = [(.03 * cos(a), .03 * sin(a), .3), (.09 * cos(a), .09 * sin(a), h * .8), (.22 * cos(a), .22 * sin(a), h + .12), (.36 * cos(a), .36 * sin(a), h + .06)]
+        o.append(rod(p, .007, "Bark#7a9a4a", 4))
+        for k in range(n(7, 16)):
+            t = k / n(6, 15)
+            q = [p[1][j] + (p[3][j] - p[1][j]) * t + (.09 * sin(PI * t) if j == 2 else 0) for j in range(3)]
+            for s in (-1, 1):
+                L.add(tuple(q), math.degrees(a) + s * 62, 18, .24 - .1 * t, .03, .8, n(2, 5), .4, 0, .9)
+    return o + [L.done("Blade#5f9a45")]
+
+
+def basketstack():
+    """Woven baskets, one full of eggs."""
+    o, p = [], [(0, 0), (.15, 0), (.2, .16), (.21, .16), (.21, .185), (.19, .185), (.14, .015), (0, .015)]
+    for x, y, k, c in ((-.2, 0, 1., "c9a05a"), (.2, .02, .9, "b8894a")):
+        o += [lat(p, "Straw#" + c, 18).scale(k, k, k).move(x, y, 0), *[ring((.16 + .05 * j / 4) * k, .005, "Straw#a87a3e", (.03 + .036 * j) * k, 18).move(x, y, 0) for j in range(n(3, 5))]]
+    o += [lat(p, "Straw#d2ae6a", 18).move(-.2, 0, .1)]
+    for i in range(n(9, 16)):
+        a, r = i * 2.4, .035 * math.sqrt(i)
+        o.append(G.sphere(.026, 8, 6, PM + ("e8cba4", "f2e4cc")[i % 2], 1.3).move(-.2 + r * cos(a), r * sin(a), .24 + .012 * (i % 2)))
+    return o + [G.sphere(.055, 10, 7, "Clay#" + ("d9862c", "b0432f")[i % 2]).move(.2 + .08 * cos(i * 1.6), .02 + .08 * sin(i * 1.6), .16) for i in range(4)]
+
+
+def woodstool():
+    w = "Wood#9c6a40"
+    return [lat([(0, .41), (.16, .41), (.17, .42), (.17, .44), (.155, .45), (0, .45)], w, 22)] + [rod([(.16 * cos(a), .16 * sin(a), 0), (.1 * cos(a), .1 * sin(a), .42)], .017, w, 7, taper=None) for a in np.arange(4) * PI / 2 + PI / 4] + [rod([(.135 * cos(a), .135 * sin(a), .17), (.135 * cos(a + PI / 2), .135 * sin(a + PI / 2), .17)], .01, w, 6) for a in np.arange(4) * PI / 2 + PI / 4]
+
+
+def bookstack():
+    o, z = [], 0
+    for i, (w, d, h, c, r) in enumerate(((.26, .19, .035, "2f5f8a", 4), (.24, .18, .028, "a83a35", -7), (.21, .15, .04, "4f7a48", 10), (.18, .13, .022, "d9b24a", -3))):
+        o += mv([bx(0, 0, 0, w, d, .004, PM + c), bx(0, 0, h - .004, w, d, .004, PM + c), bx(-w / 2 + .003, 0, 0, .006, d, h, PM + c), bx(.004, 0, .004, w - .012, d - .012, h - .008, PM + "f0ead8")], 0, 0, z, r)
+        z += h
+    return o
+
+
+def flowervase():
+    o, L = [lat([(0, 0), (.04, 0), (.065, .07), (.05, .13), (.025, .17), (.035, .2), (.029, .2), (.02, .17), (0, .02)], PM + "3f7f9a", 20)], Leaves()
+    for i in range(n(7, 11)):
+        a, r, h = i * 2.4, .035 + .012 * (i % 4), .34 + .035 * (i % 3)
+        p = (r * 1.8 * cos(a), r * 1.8 * sin(a), h)
+        o += [rod([(0, 0, .17), (r * .7 * cos(a), r * .7 * sin(a), .27), p], .0025, PM + "5a8a45", 3), G.sphere(.012, 7, 5, PM + "e8b52c").move(*p)]
+        o += [g for k in range(5) for g in [G.sphere(.017, 6, 4, PM + ("e8728f", "f4f0e4", "e89a3a")[i % 3], .5).move(p[0] + .02 * cos(k * 1.257), p[1] + .02 * sin(k * 1.257), p[2])]]
+        L.add((0, 0, .18), math.degrees(a) + 40, 55, .15, .03, .8, n(2, 5), .4, 0, .9)
+    return o + [L.done("Blade#5f9a45")]
+
+
+def mealset():
+    """Rice, curry, fried egg and a glass on a tray."""
+    o = [lat([(0, 0), (.2, 0), (.215, .018), (.209, .018), (.196, .006), (0, .006)], PM + "c9402f", 28)]
+    bowl = lambda x, y, r, c, f: [lat([(0, 0), (r * .5, 0), (r, .045), (r * .94, .045), (r * .5, .008), (0, .008)], PM + c, 18).move(x, y, .007), cyl(r * .85, .004, x, y, .042, PL + f, 16)]  # noqa: E731
+    o += [lat([(0, 0), (.06, 0), (.09, .012), (.088, .016), (.055, .006), (0, .006)], PM + "f2eee0", 22).move(-.06, -.06, .007), G.sphere(.055, 12, 7, PM + "fbf8ee", .55).move(-.07, -.055, .02), poly(oval(0, 0, .035, .03, 12), .004, PM + "fdfbf2").rot("X", 90).move(-.055, -.06, .053), G.sphere(.013, 8, 5, PM + "f0a020", .6).move(-.055, -.06, .056)]
+    o += bowl(.09, -.03, .058, "a9c8d8", "c9642a") + bowl(.0, .1, .052, "f2eee0", "7f9a3a")
+    return o + [cyl(.026, .085, -.12, .08, .007, "Glass#d9a05a", 12, .031), rod([(.1, -.13, .012), (-.02, -.15, .012)], .004, ST, 5), G.sphere(.016, 8, 5, ST, .4).move(.11, -.128, .014)]
+
+
+def teaset():
+    w, b = PM + "f2eee0", PM + "2f5f9a"
+    o = [lat([(0, 0), (.17, 0), (.18, .014), (.172, .014), (0, .005)], "Wood#7a4a2c", 24), lat([(0, 0), (.04, 0), (.065, .045), (.05, .09), (.026, .1), (0, .1)], w, 20).move(0, .03, .008), lat([(0, 0), (.027, 0), (.02, .014), (.006, .018), (.009, .03), (0, .034)], w, 14).move(0, .03, .106), ring(.056, .003, b, .07, 20).move(0, .03, 0)]
+    o += [rod([(.055, .03, .045), (.09, .03, .06), (.105, .03, .1)], .009, w, 8), rod([(-.052, .03, .085), (-.095, .03, .08), (-.09, .03, .04), (-.058, .03, .035)], .005, w, 6)]
+    for a in (-2.5, -1.57, -.6):
+        x, y = .115 * cos(a), .115 * sin(a)
+        o += [lat([(0, 0), (.015, 0), (.027, .035), (.024, .035), (.013, .005), (0, .005)], w, 14).move(x, y, .012), cyl(.021, .002, x, y, .036, PL + "b0742c", 12), ring(.0265, .0015, b, .04, 14).move(x, y, 0)]
+    return o
+
+
+def bottles():
+    """Fish sauce, chilli and soy in a wire caddy."""
+    o = [bx(0, 0, .008, .26, .12, .006, ST), *[rod([(s * .13, -.06, .012), (s * .13, -.06, .09), (s * .13, .06, .09), (s * .13, .06, .012)], .003, ST, 4) for s in (-1, 1)], *[rod([(-.13, y, .09), (.13, y, .09)], .003, ST, 4) for y in (-.06, .06)], rod([(0, -.0, .012), (0, 0, .27), (.03, 0, .29), (0, 0, .31), (-.03, 0, .29), (0, 0, .27)], .004, ST, 5)]
+    o += [bx(a * .12, b * .05, 0, .012, .012, .008, RB) for a in (-1, 1) for b in (-1, 1)]
+    for x, y, c, k in ((-.085, -.02, "6a2f14", "c4231f"), (.085, -.02, "b0432f", "4f8f4a"), (-.045, .025, "2a1a14", "e8b52c"), (.045, .025, "d9b24a", "2f6fb5")):
+        o += [lat([(0, 0), (.026, 0), (.027, .01), (.027, .12), (.011, .155), (.011, .19), (0, .19)], "Glass#" + c, 14).move(x, y, .014), cyl(.013, .016, x, y, .203, PL + k, 10), cyl(.022, .1, x, y, .02, PL + c, 12), cyl(.0275, .055, x, y, .055, PM + "f2e8c8", 14)]
+    return o
+
+
+def typewriter():
+    c, d = PM + "3f6f62", PL + "e8e4d4"
+    o = [G.prism([(-.16, 0), (.15, 0), (.15, .1), (.02, .1), (-.16, .035)], .33, n(0, .006), 1, c).rot("Z", 90), cyl(.02, .4, -.2, .1, .125, RB, 14, ax="X"), *[cyl(.024, .02, s * .21 - .01, .1, .125, PL + "1c1c1c", 12, ax="X") for s in (-1, 1)], bx(0, .12, .1, .22, .003, .2, PM + "f7f4ea")]
+    for r in range(4):
+        for i in range(10):
+            o.append(cyl(.0095, .008, -.125 + .0275 * i + .006 * r, -.135 + .033 * r, .043 + .012 * r, d, n(6, 12)))
+    return o + [bx(0, -.16, .03, .17, .014, .012, d)] + ([bx(-.02 * (i % 2), .118, .16 + .018 * i, .16, .001, .003, PL + "3a3a3a") for i in range(7)])
+
+
+def fruitbowl():
+    o = [lat([(0, 0), (.06, 0), (.06, .015), (.1, .03), (.17, .085), (.164, .087), (.09, .036), (0, .025)], "Wood#8a5a34", 22)]
+    for i, (x, y, z, r, c) in enumerate(((-.07, .02, .085, .042, "d9402f"), (.03, .07, .085, .042, "e89a2c"), (.07, -.02, .085, .044, "8fae3a"), (-.02, -.06, .085, .042, "e89a2c"), (0, .005, .135, .045, "c4302f"))):
+        o += [G.sphere(r, n(10, 20), n(7, 12), PL + c, .93).move(x, y, z), cyl(.003, .016, x, y, z + r * .86, "Bark#5a3a20", 5)]
+    b = [(.11 * cos(a), -.1 + .0 * a, .1 + .1 * sin(a)) for a in np.linspace(-.5, 1.9, n(6, 14))]
+    return o + [rod([(p[0], p[1] + .02 * k, p[2]) for p in b], .017, PL + "e8c42c", 7) for k in (0, 1.6)]
+
+
+def deskfiles():
+    """Letter trays with papers, a cup of pens."""
+    o = []
+    for z in (0, .075):
+        o += [bx(0, 0, z, .25, .33, .004, PM + "3a4045"), *[bx(s * .123, 0, z, .004, .33, .045, PM + "3a4045") for s in (-1, 1)], bx(0, .163, z, .25, .004, .045, PM + "3a4045"), bx(.004, -.004, z + .004, .21, .297, .022, PM + "f4f0e2").rot("Z", 1.5)]
+    o += [bx(s * .12, y, .045, .005, .005, .034, ST) for s in (-1, 1) for y in (-.14, .15)] + [bx(0, -.02, .101, .2, .28, .003, PM + "e8c98a").rot("Z", -5)]
+    o += [lat([(0, 0), (.036, 0), (.036, .095), (.032, .095), (.032, .005), (0, .005)], PL + "2f5f8a", 14).move(.2, .08, 0)]
+    return o + [rod([(.2 + .01 * cos(a), .08 + .01 * sin(a), .01), (.2 + .03 * cos(a), .08 + .03 * sin(a), .16)], .0035, PL + c, 5) for a, c in ((0, "c4231f"), (1.5, "2a2a2a"), (3, "e8b52c"), (4.5, "2f6fb5"))]
+
+
 # ---------------------------------------------------------------- the list: number on the sheet, model, title, builder, radius for people and cars (0 = none), mass, stands in rooms as an obstacle
 
 CATALOG = [
@@ -1823,6 +2136,37 @@ CATALOG = [
     (89, "kettle", "กาเคลือบ", kettle, 0, 1, 0), (90, "campstove", "เตาแคมป์", campstove, 0, 1, 0), (91, "canteen", "กระติกน้ำทหาร", canteen, 0, 1, 0), (92, "firstaid", "กระเป๋าปฐมพยาบาล", firstaid, 0, 2, 0),
     (93, "ropebundle", "เชือกมัด", ropebundle, 0, 2, 0), (94, "firewood", "มัดฟืน", firewood, 0, 9, 0), (95, "stump", "ตอไม้", stump, .4, 300, 0), (96, "campfire", "กองไฟ", campfire, .5, 90, 0),
     (97, "longtail", "เรือไม้ผูกผ้าสามสี", longtail, 0, 260, 0), (98, "lifebuoy", "ห่วงชูชีพ", lifebuoy, 0, 3, 0), (99, "mooring", "เสาผูกเรือ", mooringpost, .16, 200, 0), (100, "fern", "เฟินข้าหลวง", fern, 0, 3, 0),
+    # 101-130 are not on the sheets: more to fill the rooms with
+    (101, "picchedi", "ภาพเจดีย์ยามเย็น", picchedi, 0, 2, 0),
+    (102, "picriver", "ภาพเรือในแม่น้ำ", picriver, 0, 2, 0),
+    (103, "picflower", "ภาพดอกบัว", picflower, 0, 1, 0),
+    (104, "calendar", "ปฏิทินแขวน", calendar, 0, 1, 0),
+    (105, "wallshelf", "ชั้นติดผนัง", wallshelf, 0, 5, 0),
+    (106, "mirror", "กระจกเงา", mirror, 0, 3, 0),
+    (107, "ngophat", "งอบแขวนผนัง", ngophat, 0, 1, 0),
+    (108, "wallfan", "พัดลมติดผนัง", wallfan, 0, 4, 0),
+    (109, "clothesrail", "ราวแขวนเสื้อ", clothesrail, 0, 4, 0),
+    (110, "noticeboard", "กระดานข่าว", noticeboard, 0, 4, 0),
+    (111, "menuboard", "กระดานเมนู", menuboard, 0, 3, 0),
+    (112, "platerack", "ชั้นคว่ำจาน", platerack, 0, 6, 0),
+    (113, "broomset", "ไม้กวาดกับถังน้ำ", broomset, 0, 3, 0),
+    (114, "sandals", "รองเท้าแตะ", sandals, 0, 1, 0),
+    (115, "plantstand", "ชั้นวางกระถาง", plantstand, 0.45, 14, 1),
+    (116, "laundryrack", "ราวตากผ้า", laundryrack, 0.5, 6, 0),
+    (117, "bookshelf", "ชั้นหนังสือ", bookshelf, 0.45, 40, 1),
+    (118, "nightstand", "ตู้หัวเตียง", nightstand, 0.3, 14, 1),
+    (119, "standfan", "พัดลมตั้งพื้น", standfan, 0.22, 5, 0),
+    (120, "palmpot", "ปาล์มในกระถาง", palmpot, 0.25, 16, 1),
+    (121, "basketstack", "ตะกร้าไข่กับผลไม้", basketstack, 0, 4, 0),
+    (122, "woodstool", "เก้าอี้ไม้กลม", woodstool, 0, 4, 0),
+    (123, "bookstack", "กองหนังสือ", bookstack, 0, 2, 0),
+    (124, "flowervase", "แจกันดอกไม้", flowervase, 0, 1, 0),
+    (125, "mealset", "สำรับข้าว", mealset, 0, 1, 0),
+    (126, "teaset", "ชุดน้ำชา", teaset, 0, 2, 0),
+    (127, "bottles", "พวงเครื่องปรุง", bottles, 0, 2, 0),
+    (128, "typewriter", "เครื่องพิมพ์ดีด", typewriter, 0, 9, 0),
+    (129, "fruitbowl", "ชามผลไม้", fruitbowl, 0, 2, 0),
+    (130, "deskfiles", "ถาดเอกสาร", deskfiles, 0, 2, 0),
 ]
 # These keep their names and places in the set `props`, because the map, the lights and the power lines already know them.
 OLD = {"bench", "lamp", "bin", "barrier", "trafficlight", "powerpole", "spirithouse", "cart0", "crate"}

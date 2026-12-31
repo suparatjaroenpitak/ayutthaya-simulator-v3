@@ -10,35 +10,37 @@ import things
 
 C = .15                                          # size of a floor cell
 THEMES = {   # f = on the floor along the walls, t = on tables and counters, w = on the wall, n = props per ten square metres of floor
-    "home": dict(n=4.2, f="rattanchair glasscabinet sewing dragonjar cushion bougain_pot woodtable reedmat", t="radio tablefan telephone tiffin waterfilter kettle ricecooker teajar", w="wallclock shutters"),
-    "bed": dict(n=3.2, f="rattanchair cushion sewing reedmat backpack woodtable bedroll", t="tablefan radio telephone compass", w="wallclock shutters"),
-    "kitchen": dict(n=4.2, f="ricesack dragonjar glasscabinet cooler redstool stepladder", t="ricecooker steamer mortar tiffin kettle waterfilter stockpot leafpacket", w="wallclock"),
-    "thai": dict(n=5, f="cushion dragonjar reedmat glasscabinet rattanchair fishtrap rabbit fern", t="tiffin kettle mortar radio waterfilter steamer", w="wallclock shutters"),
-    "hut": dict(n=4.5, f="fishtrap rabbit reedmat ricesack bedroll firewood lantern", t="tiffin kettle lantern mortar radio canteen", w="wallclock"),
-    "terrace": dict(n=3.5, f="bougain_pot campchair fern woodtable cooler", t="", w=""),
-    "food": dict(n=4, f="cooler redstool ricesack pinecrate extinguisher displaycase bananas", t="teajar steamer leafpacket mortar iceshaver bananas mangoes scale", w="wallclock"),
-    "goods": dict(n=4, f="ricesack cooler pinecrate crate extinguisher displaycase stepladder", t="cashregister scale radio tablefan telephone mangoes", w="wallclock"),
-    "clothes": dict(n=3.2, f="sewing rattanchair extinguisher displaycase", t="cashregister telephone tablefan", w="wallclock"),
-    "gold": dict(n=3, f="rattanchair extinguisher bougain_pot", t="scale cashregister telephone", w="wallclock"),
-    "drug": dict(n=3, f="extinguisher rattanchair glasscabinet stepladder", t="cashregister firstaid scale telephone", w="wallclock"),
-    "repair": dict(n=5.0, f="toolcabinet compressor bigtyre trolleyjack drum generator stepladder extinguisher", t="vise drill hardhat flashlight radio drillpress", w="wallclock"),
-    "office": dict(n=2.8, f="extinguisher bougain_pot bin fern glasscabinet woodtable rattanchair bench crate", t="telephone tablefan radio firstaid", w="wallclock"),
-    "school": dict(n=2.6, f="extinguisher glasscabinet fern bin backpack woodtable bench firstaid", t="compass radio tablefan telephone", w="wallclock"),
-    "depot": dict(n=4.2, f="forklift palletjack crate drum ibc cabledrum bigtyre workbench toolcabinet compressor generator pallet wheelbarrow stepladder trolleyjack extinguisher ricesack", t="telephone hardhat drill vise ropebundle flashlight drillpress radio", w="wallclock"),
-    "guns": dict(n=3.4, f="backpack crate bedroll extinguisher toolcabinet stepladder campchair", t="binoculars flashlight compass canteen cashregister campstove", w="wallclock"),
-    "den": dict(n=2.6, f="drum crate rattanchair cooler extinguisher bin cabledrum scooter bench", t="telephone radio tablefan flashlight cashregister", w="wallclock"),
-    "gas": dict(n=4, f="drum extinguisher trolleyjack bigtyre toolcabinet cooler compressor", t="cashregister radio telephone", w="wallclock"),
-    "station": dict(n=3, f="backpack extinguisher bougain_pot postbox bench shoulderpole cooler bin bicycle", t="telephone cashregister firstaid scale", w="wallclock"),
-    "police": dict(n=3.2, f="cone barrier extinguisher glasscabinet fern bin bench", t="telephone flashlight firstaid radio tablefan", w="wallclock"),
-    "temple": dict(n=1.4, f="cushion reedmat dragonjar fern extinguisher", t="", w="wallclock"),
-    "barn": dict(n=3.6, f="ricesack fishtrap wheelbarrow shoulderpole firewood stepladder crate pallet", t="scale ropebundle lantern", w=""),
-    "mill": dict(n=2.6, f="pallet palletjack drum ricesack toolcabinet compressor wheelbarrow stepladder extinguisher forklift generator", t="telephone scale tablefan hardhat", w="wallclock"),
-    "market": dict(n=0, f="", t="scale mangoes bananas pinecrate leafpacket mortar teajar steamer iceshaver tiffin wok", w=""),
+    "home": dict(n=8, f="rattanchair glasscabinet sewing dragonjar cushion bougain_pot woodtable reedmat bookshelf standfan palmpot plantstand woodstool retrotv broomset basketstack nightstand", t="radio tablefan telephone tiffin waterfilter kettle ricecooker teajar flowervase bookstack teaset fruitbowl mealset", w="wallclock shutters picchedi picriver picflower calendar wallshelf mirror clothesrail ngophat wallfan"),
+    "bed": dict(n=7, f="rattanchair cushion sewing reedmat backpack woodtable bedroll nightstand standfan bookshelf woodstool palmpot laundryrack sandals", t="tablefan radio telephone compass flowervase bookstack teaset", w="wallclock shutters mirror clothesrail picflower picriver calendar wallshelf picchedi"),
+    "kitchen": dict(n=8, f="ricesack dragonjar glasscabinet cooler redstool stepladder woodstool broomset basketstack retrofridge woodtable", t="ricecooker steamer mortar tiffin kettle waterfilter stockpot leafpacket bottles mealset fruitbowl teaset", w="wallclock platerack wallshelf calendar platerack picflower"),
+    "thai": dict(n=8, f="cushion dragonjar reedmat glasscabinet rattanchair fishtrap rabbit fern basketstack woodstool palmpot standfan broomset woodtable", t="tiffin kettle mortar radio waterfilter steamer teaset flowervase fruitbowl mealset", w="wallclock shutters ngophat picchedi picriver calendar wallshelf mirror platerack"),
+    "hut": dict(n=9, f="fishtrap rabbit reedmat ricesack bedroll firewood lantern basketstack woodstool broomset dragonjar", t="tiffin kettle lantern mortar radio canteen mealset", w="wallclock ngophat calendar wallshelf clothesrail platerack"),
+    "terrace": dict(n=6, f="bougain_pot campchair fern woodtable cooler plantstand sandals laundryrack dragonjar rattanchair broomset woodstool palmpot reedmat basketstack bicycle", t="teaset tiffin fruitbowl flowervase", w="ngophat wallshelf"),
+    "front": dict(n=3.5, f="bench bougain_pot palmpot plantstand fern bin dragonjar bougain_pot bench", t="flowervase", w="noticeboard"),
+    "food": dict(n=8, f="cooler redstool ricesack pinecrate extinguisher displaycase bananas woodstool woodtable standfan basketstack broomset retrofridge", t="teajar steamer leafpacket mortar iceshaver bananas mangoes scale bottles mealset fruitbowl teaset", w="wallclock menuboard calendar wallfan platerack picriver menuboard"),
+    "goods": dict(n=8, f="ricesack cooler pinecrate crate extinguisher displaycase stepladder basketstack standfan broomset woodstool drum", t="cashregister scale radio tablefan telephone mangoes bottles fruitbowl", w="wallclock calendar noticeboard wallshelf wallfan ngophat"),
+    "clothes": dict(n=7, f="sewing rattanchair extinguisher displaycase standfan woodstool palmpot woodtable", t="cashregister telephone tablefan flowervase", w="wallclock mirror clothesrail picflower clothesrail calendar"),
+    "gold": dict(n=6, f="rattanchair extinguisher bougain_pot palmpot displaycase standfan woodstool", t="scale cashregister telephone flowervase", w="wallclock mirror picchedi calendar picriver"),
+    "drug": dict(n=6.5, f="extinguisher rattanchair glasscabinet stepladder standfan palmpot woodstool displaycase", t="cashregister firstaid scale telephone bottles deskfiles", w="wallclock calendar wallshelf noticeboard picflower"),
+    "repair": dict(n=8, f="toolcabinet compressor bigtyre trolleyjack drum generator stepladder extinguisher workbench woodstool standfan broomset", t="vise drill hardhat flashlight radio drillpress ropebundle", w="wallclock calendar noticeboard wallfan"),
+    "office": dict(n=5, f="extinguisher bougain_pot bin fern glasscabinet woodtable rattanchair bench crate bookshelf palmpot standfan bookshelf", t="telephone tablefan radio firstaid typewriter deskfiles bookstack flowervase teaset", w="wallclock noticeboard calendar picchedi picriver wallfan"),
+    "school": dict(n=4.6, f="extinguisher glasscabinet fern bin backpack woodtable bench firstaid bookshelf palmpot standfan broomset bookshelf", t="bookstack bookstack compass bookstack deskfiles bookstack flowervase", w="wallclock noticeboard calendar picchedi picriver wallfan picflower"),
+    "depot": dict(n=5.5, f="forklift palletjack crate drum ibc cabledrum bigtyre workbench toolcabinet compressor generator pallet wheelbarrow stepladder trolleyjack extinguisher ricesack broomset", t="telephone hardhat drill vise ropebundle flashlight drillpress radio deskfiles", w="wallclock noticeboard calendar wallfan"),
+    "guns": dict(n=5.5, f="backpack crate bedroll extinguisher toolcabinet stepladder campchair standfan woodstool", t="binoculars flashlight compass canteen cashregister campstove deskfiles", w="wallclock noticeboard calendar picriver"),
+    "den": dict(n=4.6, f="drum crate rattanchair cooler extinguisher bin cabledrum scooter bench standfan woodstool palmpot broomset", t="telephone radio tablefan flashlight cashregister bottles teaset", w="wallclock picriver mirror wallfan calendar"),
+    "gas": dict(n=7, f="drum extinguisher trolleyjack bigtyre toolcabinet cooler compressor standfan broomset", t="cashregister radio telephone bottles", w="wallclock calendar noticeboard"),
+    "station": dict(n=5.5, f="backpack extinguisher bougain_pot postbox bench shoulderpole cooler bin bicycle palmpot basketstack standfan", t="telephone cashregister firstaid scale typewriter deskfiles", w="wallclock noticeboard picchedi calendar picriver wallfan"),
+    "police": dict(n=5.5, f="cone barrier extinguisher glasscabinet fern bin bench bookshelf standfan palmpot", t="telephone flashlight firstaid radio tablefan typewriter deskfiles teaset", w="wallclock noticeboard calendar wallfan picriver"),
+    "temple": dict(n=2.4, f="cushion reedmat dragonjar fern extinguisher palmpot standfan broomset", t="flowervase", w="wallclock"),
+    "barn": dict(n=6.5, f="ricesack fishtrap wheelbarrow shoulderpole firewood stepladder crate pallet basketstack broomset", t="scale ropebundle lantern", w="ngophat"),
+    "mill": dict(n=4.5, f="pallet palletjack drum ricesack toolcabinet compressor wheelbarrow stepladder extinguisher forklift generator broomset basketstack", t="telephone scale tablefan hardhat deskfiles", w="wallclock noticeboard calendar"),
+    "market": dict(n=0, f="", t="scale mangoes bananas pinecrate leafpacket mortar teajar steamer iceshaver tiffin wok bottles fruitbowl basketstack mealset", w=""),
 }
+HANG = dict(wallclock=2.05, shutters=.85, picchedi=1.45, picriver=1.45, picflower=1.35, calendar=1.4, wallshelf=1.35, mirror=1.2, ngophat=1.5, wallfan=1.85, clothesrail=1.0, noticeboard=1.2, menuboard=1.15, platerack=1.25)      # height over the floor
 HOUSE = {"shop3": "home", "shop4": "home", "shopwood": "home", "modern": "home", "thai": "thai", "woodhouse": "home", "store": "goods", "office": "office", "school": "school", "warehouse": "depot", "gas": "gas",
          "station": "station", "policestation": "police", "gunshop": "guns", "den": "den", "ubosot": "temple", "bophit": "temple", "hut": "hut", "barn": "barn", "mill": "mill", "market": "market"}
-TOPS = {"woodtable": (.74, 2), "workbench": (.86, 2), "displaycase": (.9, 1), "crate": (.9, 1), "glasscabinet": (1.74, 0)}      # props that carry others: height, how many
-LOOSE = {"rattanchair", "redstool", "campchair", "backpack", "cooler", "fishtrap", "crate", "ricesack", "drum"}   # nobody puts these down exactly square
+TOPS = {"woodtable": (.74, 2), "workbench": (.86, 2), "displaycase": (.9, 1), "crate": (.9, 1), "nightstand": (.545, 0), "bookshelf": (1.5, 1), "drum": (.88, 1)}      # props that carry others: height, how many
+LOOSE = {"rattanchair", "redstool", "campchair", "backpack", "cooler", "fishtrap", "crate", "ricesack", "drum", "woodstool", "sandals", "basketstack", "standfan", "palmpot"}   # nobody puts these down exactly square
 
 
 class Slot(geo.Geo):
@@ -117,7 +119,8 @@ def dress(name, geos, rooms):
     bnd = np.array([[*g.bounds()[0], *g.bounds()[1]] for g in real])
     col = np.array([[*np.array(c).min(0), *np.array(c).max(0)] for g in real for c in g.col])
     out_ = np.array([not getattr(g, "inside", False) for g in real for c in g.col])
-    ghost = np.array([[*g.bounds()[0], *g.bounds()[1]] for g in geos if getattr(g, "ghost", False)]).reshape(-1, 6)
+    ghost = np.array([[*g.bounds()[0], *g.bounds()[1]] for g in geos if getattr(g, "ghost", False) and not getattr(g, "win", False)]).reshape(-1, 6)
+    panes = [g.bounds() for g in geos if getattr(g, "win", False) and getattr(g, "far", None) == "pane"]
     bags = {}
 
     def draw(th, kind):
@@ -159,7 +162,7 @@ def dress(name, geos, rooms):
         for g, b in zip(real, bnd):
             if g.col and not isinstance(g, Slot):
                 continue
-            if b[2] < z + (1.75 if getattr(g, "inside", False) else 1.5) and b[5] > z + .06 and min(b[3] - b[0], b[4] - b[1]) < 4:
+            if b[2] < z + (1.75 if getattr(g, "inside", False) else 1.5) and b[5] > z + .06 and min(b[3] - b[0], b[4] - b[1]) < 4 and not (b[5] - b[2] > .4 and min(b[3] - b[0], b[4] - b[1]) > 1.2 and not getattr(g, "inside", False)):      # low eaves are no obstacle
                 paint(stop, b, .02)
         ground = np.zeros((nx, ny), bool)                          # nothing floats: there has to be a floor below
         for b in col[np.abs(col[:, 5] - z) < .12]:
@@ -197,17 +200,45 @@ def dress(name, geos, rooms):
         for g, b in zip(real, bnd):
             if g.mat.startswith("Window") and not getattr(g, "inside", False) and b[2] < z + 1.7 and b[5] > z + .1:
                 paint(wall_, b, .03)
+        for a, b in panes:
+            if a[2] < z + 1.7 and b[2] > z + .1:
+                paint(wall_, np.array([*a, *b]), .03)
         wall_ |= door
         for n, r in enumerate(R):
             own[seed(r)] = n
-        for _ in range(400):
-            q = own.copy()
-            for a, b in (((slice(1, None),), (slice(None, -1),)), ((slice(None, -1),), (slice(1, None),)), ((slice(None), slice(1, None)), (slice(None), slice(None, -1))), ((slice(None), slice(None, -1)), (slice(None), slice(1, None)))):
-                m = (q[a] < 0) & (own[b] >= 0) & ~wall_[a]
-                q[a] = np.where(m, own[b], q[a])
-            if (q == own).all():
-                break
-            own = q
+
+        def grow(own, steps=400):
+            for _ in range(steps):
+                q = own.copy()
+                for a, b in (((slice(1, None),), (slice(None, -1),)), ((slice(None, -1),), (slice(1, None),)), ((slice(None), slice(1, None)), (slice(None), slice(None, -1))), ((slice(None), slice(None, -1)), (slice(None), slice(1, None)))):
+                    m = (q[a] < 0) & (own[b] >= 0) & ~wall_[a]
+                    q[a] = np.where(m, own[b], q[a])
+                if (q == own).all():
+                    break
+                own = q
+            return own
+
+        own = grow(own)
+        # the terrace, balcony or pavement outside a door is a room of its own; the top of its steps stays free
+        for b in col[(col[:, 5] > z - .42) & (col[:, 5] < z - .08) & (np.minimum(col[:, 3] - col[:, 0], col[:, 4] - col[:, 1]) < .62)]:
+            paint(keep, b, .45)
+        first = len(R)
+        if name != "market":
+            for b in ghost[(ghost[:, 2] < z + 1) & (ghost[:, 5] > z + 1)]:
+                c, thin = (b[:2] + b[3:5]) / 2, int(b[3] - b[0] > b[4] - b[1])
+                for sg in (-1, 1):
+                    p = c.copy()
+                    p[thin] += sg * .85
+                    i, j = seed(p)
+                    if 0 < i < nx - 1 and 0 < j < ny - 1 and own[i, j] < 0 and ground[i, j] and not walk0[i, j]:
+                        R.append((p[0], p[1], z, "front" if name in ("ubosot", "bophit", "office", "school", "station", "policestation") else "terrace"))
+                        own[i, j] = len(R) - 1
+                        own = grow(own, 60)
+                        if not reach[i, j]:
+                            m = np.zeros((nx, ny), bool)
+                            m[i, j] = True
+                            roots.append((i, j))
+                            reach |= spread(m, walk0)
         theme = lambda n: R[n][3] or HOUSE.get(name, "home")  # noqa: E731
 
         def fits(n, w, d, x, y, r, solid_):
@@ -238,9 +269,9 @@ def dress(name, geos, rooms):
             th = THEMES[theme(n)]
             cells = np.argwhere((own == n) & ~stop & ~keep)
             area = len(cells) * C * C
-            want = min(22, int(round(th["n"] * area / 10 + .3)))
+            want = min(16 if n >= first else 34, int(round(th["n"] * area / 10 + .3)))
             miss = 0
-            while want > 0 and miss < 40 and len(cells):
+            while want > 0 and miss < 46 and len(cells):
                 p = draw(theme(n), "f")
                 if not p:
                     break
@@ -275,14 +306,17 @@ def dress(name, geos, rooms):
                         break
                 want -= ok
                 miss += not ok
-            # one clock or shutter to a room, on a free piece of wall
-            p = draw(theme(n), "w")
-            if p:
+            # clocks, pictures, shelves, on free pieces of wall
+            hung, near = set(), [*bnd[(bnd[:, 2] < z + 2.6) & (bnd[:, 5] > z + .8)], *(np.array([*q.bounds()[0], *q.bounds()[1]]) for q in out)]
+            for _ in range(min(9, 1 + int(area / 5)) if len(cells) and th["w"] else 0):
+                p = draw(theme(n), "w")
+                if p in hung:
+                    continue
                 a, b = (np.array(v) for v in things.extent(p))
-                h, w = (z + 2.05, .5) if p == "wallclock" else (z + .85, 1.2)
-                z0, z1 = h + a[2] - .06, h + b[2] + .06
-                near = bnd[(bnd[:, 2] < z1) & (bnd[:, 5] > z0)]
-                for i, j in cells[rng.permutation(len(cells))[:200]]:
+                h, w, deep = z + HANG[p], b[0] - a[0] + .04, b[1] - a[1] + .02
+                z0, z1 = h + a[2] - .04, h + b[2] + .04
+                N = np.array([v for v in near if v[2] < z1 and v[5] > z0]).reshape(-1, 6)
+                for i, j in cells[rng.permutation(len(cells))[:120]]:
                     r = int(rng.integers(4)) * 90
                     v, u = np.array((-math.sin(math.radians(r)), math.cos(math.radians(r)))), np.array((math.cos(math.radians(r)), math.sin(math.radians(r))))
                     P = np.array((X[i], Y[j]))
@@ -290,10 +324,17 @@ def dress(name, geos, rooms):
                     if not hit:
                         continue
                     q = P + v * (hit[0] - .02)
-                    lo, hi = np.minimum(q - u * w / 2 - v * .16, q + u * w / 2 - v * .02), np.maximum(q - u * w / 2 - v * .16, q + u * w / 2 - v * .02)
-                    if ((near[:, :2] < hi) & (near[:, 3:5] > lo)).all(1).any() or not bag_wall(w, z0, z1, tall, *(q + v * .03), r):
+                    e = np.array((q - u * w / 2 - v * deep, q + u * w / 2 - v * deep, q - u * w / 2 - v * .02, q + u * w / 2 - v * .02))
+                    lo, hi = e.min(0), e.max(0)
+                    f = np.array((*(q - u * w / 2 - v * .45), *(q + u * w / 2 - v * .45)))       # and nothing tall stands in front of it
+                    l2, h2 = np.minimum(lo, np.minimum(f[:2], f[2:])), np.maximum(hi, np.maximum(f[:2], f[2:]))
+                    if ((N[:, :2] < h2) & (N[:, 3:5] > l2)).all(1).any() or not bag_wall(w, z0, z1, tall, *(q + v * .03), r):
                         continue
-                    out.append(S(p, *(q + v * .012), h, r))
+                    if any(np.all(np.array(d_[1][:2]) > lo) and np.all(np.array(d_[0][:2]) < hi) and d_[1][2] > z0 and d_[0][2] < z1 for d_ in panes):
+                        continue
+                    out.append(S(p, *(q + v * .012), h, r, solid=False))
+                    near.append(np.array((*lo, z0, *hi, z1)))
+                    hung.add(p)
                     break
 
         # table tops, counters, desks, stalls
@@ -306,7 +347,7 @@ def dress(name, geos, rooms):
             if k < 0:
                 k = min(range(len(R)), key=lambda q: math.dist(R[q][:2], ((b[0] + b[3]) / 2, (b[1] + b[4]) / 2)))
             over = [*bnd[(bnd[:, 2] < t + .5) & (bnd[:, 5] > t + .012)]]
-            for _ in range(max(1, min(4, int(w * d / .42 + rng.uniform(0, .6))))):
+            for _ in range(max(1, min(7, int(w * d / .2 + rng.uniform(0, .6))))):
                 p = draw(theme(k), "t")
                 if not p:
                     break

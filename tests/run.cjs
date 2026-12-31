@@ -84,7 +84,7 @@ const T = {
       for (const k in A) if (A[k].rooms && !A[k].doors && M.items.some((o) => o.m === k)) out.none.push(k);
       for (const o of H) if (!A[o.m].river) { const c = Math.cos(o.yaw), t = Math.sin(o.yaw), m = A[o.m]; for (const u of [m.min[0], m.max[0]]) for (const v of [m.min[2], m.max[2]]) if (M.sample(M.roadD, o.x + u * c + v * t, o.z - u * t + v * c) < .4) out.bad.push(['road', o.m]); }
       const try1 = (o) => {                                                 // up to the first door that leads outside, with the button, through it and back
-        const D = g.doors.constructor.of(o.m), q = D.filter((d) => !d.start && d.y < 3.2).sort((a, b) => b.z - a.z)[0]; if (!q) return null;
+        const D = g.doors.constructor.of(o.m), q = D.filter((d) => !d.win && !d.start && d.y < 3.2).sort((a, b) => b.z - a.z)[0]; if (!q) return null;
         const c = Math.cos(o.yaw), t = Math.sin(o.yaw), at = (u, v) => [o.x + u * c + v * t, o.z - u * t + v * c], p = g.player, along = q.b[3] - q.b[0] > q.b[5] - q.b[2];
         const put = (k) => { const [x, z] = along ? at(q.x, q.z + k) : at(q.x + k, q.z); p.x = x; p.z = z; p.y = o.y + q.y; p.vy = 0; }, side = () => { const dx = p.x - o.x, dz = p.z - o.z; return along ? dx * t + dz * c - q.z : dx * c - dz * t - q.x; };
         const step = (k) => { for (let i = 0; i < 30; i++) { const e = along ? [t * k, c * k] : [c * k, -t * k]; p.x += e[0] * .05; p.z += e[1] * .05; g.phys.walls(p, .36, p.y + .52, p.y + 1.7); } };
@@ -99,7 +99,31 @@ const T = {
     const no = r.tries.filter((q) => !(q.shut > .3 && q.shot < 1.2 && q.a === 'เปิดประตู' && q.open < -.4 && q.b === 'ปิดประตู' && q.again));
     ok(r.models === 50 && r.n > 1000 && !r.bad.length && !r.none.length && r.tries.length > 55 && !no.length, 'houses and doors', { ...r, tries: r.tries.length, no });
   },
-  /** All hundred props are in the world, none blocks a road, a door or stands in a wall, and the rooms are dressed. */
+  /** Every building with rooms has windows; one opens and closes with the button, stops a shot while shut and lets it through while open. */
+  async windows({ ev }) {
+    const r = await ev(async () => {
+      await game.A.late; const g = game, M = g.M, A = g.A.models, out = { none: [], bad: [], n: 0, all: 0 }, seen = new Set(), of = g.doors.constructor.of; g.crowd.maxCars = g.crowd.maxPeds = 0; g.crowd.peds.length = 0;
+      for (const o of M.items) {
+        const m = A[o.m]; if (!m.rooms || seen.has(o.m) || o.dark) continue; seen.add(o.m);
+        const D = of(o.m).filter((q) => q.win); out.all += D.length; if (!D.length) { out.none.push(o.m); continue; }
+        const c = Math.cos(o.yaw), t = Math.sin(o.yaw), p = g.player, at = (u, v) => [o.x + u * c + v * t, o.z - u * t + v * c];
+        // from the inside: the side of the window on which the nearest room lies
+        let good = 0, why = null;
+        for (const q of D.slice(0, 14)) {
+          const along = q.b[3] - q.b[0] > q.b[5] - q.b[2], R = m.rooms.filter((k) => Math.abs(k[1] - q.y) < 1.5).sort((a, b) => Math.hypot(a[0] - q.x, a[2] - q.z) - Math.hypot(b[0] - q.x, b[2] - q.z))[0]; if (!R) continue;
+          const s = Math.sign(along ? R[2] - q.z : R[0] - q.x) || 1, k = .28, [x, z] = along ? at(q.x + q.w * .2, q.z + s * .6) : at(q.x + s * .6, q.z + q.w * .2), e = along ? [-t * s, -c * s] : [-c * s, t * s];
+          const shot = () => g.phys.ray(x, o.y + q.y + q.h * k, z, e[0], 0, e[1], 1.1).t;
+          g.doors.set(o, q.n, false, true); const shut = shot(); g.doors.set(o, q.n, true, true); const open = shot(); g.doors.set(o, q.n, false, true);
+          Object.assign(p, { x, z, y: o.y + R[1], vy: 0, yaw: Math.atan2(e[0], e[1]), car: null }); const h = g.doors.at(p), a = h?.q === q ? g.doors.action(p) : null; a?.run(); const now = g.doors.isOpen(o, q.n);
+          if (shut < .9 && open > shut + .2 && a?.label === 'เปิดหน้าต่าง' && now) good++; else why = [shut, open, a?.label, now];
+        }
+        out.n++; if (!good) out.bad.push([o.m, why]);
+      }
+      return out;
+    });
+    ok(r.n > 55 && !r.none.length && !r.bad.length, 'windows', r);
+  },
+  /** All 130 props are in the world, none blocks a road, a door or stands in a wall, and the rooms are dressed. */
   async props({ ev }) {
     const r = await ev(() => {
       const M = game.M, A = game.A.models, all = Object.keys(A).filter((k) => A[k].no), used = new Set(), bad = [], out = [], bare = [], B = M.items.filter((o) => M.isBuilding(o.m)), first = {};
@@ -112,10 +136,11 @@ const T = {
         for (const q of cell.get(key(o.x, o.z)) ?? []) for (const a of A[q.m].rooms ?? []) { const c = Math.cos(q.yaw), s = Math.sin(q.yaw), x = q.x + a[0] * c + a[2] * s, z = q.z - a[0] * s + a[2] * c; if (Math.hypot(x - o.x, z - o.z) < .5) bad.push([o.m, q.m]); }
         for (const q of cell.get(key(o.x, o.z)) ?? []) { const c = Math.cos(q.yaw), s = Math.sin(q.yaw), dx = o.x - q.x, dz = o.z - q.z, u = dx * c - dz * s, v = dx * s + dz * c; if ((A[q.m].col ?? []).some((b) => b[1] < .9 && b[4] > .9 && u > b[0] && u < b[3] && v > b[2] && v < b[5])) out.push([o.m, q.m]); }
       }
-      for (const k in first) if (!A[k].slots.length) bare.push(k);
+      for (const k in first) { const l = A[k].rooms?.length ?? 0, w = (A[k].slots ?? []).length; if (w < Math.max(l ? 6 : 1, l * 3)) bare.push([k, w, l]); }
+      for (const k in A) if (A[k].rooms && !A[k].slots?.length) bare.push(k);
       return { all: all.length, miss: all.filter((k) => !used.has(k)), n, bad: bad.slice(0, 6), out: out.slice(0, 6), outN: out.length, bare };
     });
-    ok(r.all === 100 && !r.miss.length && r.n > 5000 && !r.bad.length && !r.outN && !r.bare.length, 'props', r);
+    ok(r.all === 130 && !r.miss.length && r.n > 12000 && !r.bad.length && !r.outN && !r.bare.length, 'props', r);
     // saved games name things by their number: the first 15955 must stay where they are (spirit houses were moved out of walls once)
     const town = await ev(() => { let h = 0; for (const o of game.M.items.slice(0, 15955)) { const w = o.was ?? o; if (w.m !== 'spirithouse' && !o.dark) for (const v of [w.m.length, Math.round(w.x * 10), Math.round(w.z * 10)]) h = (Math.imul(h, 31) + v) | 0; } return h; });
     ok(town === TOWN, 'the town has moved: old saved games would break', town);
