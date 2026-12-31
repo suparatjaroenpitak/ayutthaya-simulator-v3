@@ -1,6 +1,6 @@
 // Draws the static city: ground, roads, water, sky and all placed items (instanced, three detail levels, culled by 125 m cells).
 import * as THREE from 'three';
-import { A, Batch, U, cityMaterial } from './assets.js';
+import { A, Batch, NOISE, U, cityMaterial } from './assets.js';
 import * as M from './map.js';
 import { clamp, hash2, lerp, noise2, smooth } from './util.js';
 
@@ -8,6 +8,8 @@ const HI = { tree: 1.7, building: 1.3, temple: 2, ruin: 1.6, plant: .8 };       
 const CS = 125, CN = 40;                                       // cells
 export const cellOf = (x, z) => clamp(Math.floor((z + 2500) / CS), 0, CN - 1) * CN + clamp(Math.floor((x + 2500) / CS), 0, CN - 1);
 const FAR = { crop: [22, 60, 170], tool: [18, 45, 80], building: [95, 300, 2600], temple: [190, 600, 4500], ruin: [150, 480, 4500], tree: [55, 170, 1150], plant: [40, 80, 130], pole: [70, 170, 420], prop: [50, 100, 190], prop0: [120, 400, 900] };
+
+const T16 = new Array(16), low = (m, k) => { for (let i = 0; i < 16; i++) T16[i] = m[i]; T16[4] *= k; T16[5] *= k; T16[6] *= k; return T16; };
 
 /** Collects quads in the vertex format of the city material. */
 class Quads {
@@ -69,7 +71,7 @@ export class World {
           c += vec3(1., .93, .8) * smoothstep(.99955, .9998, sd) * 9. * (1. - night);
           if (v.y > .02) { vec2 q = v.xz / (v.y + .12) * 1.25 + uTime * .004; float k = smoothstep(.50, .82, fbm(q)) * smoothstep(.02, .22, v.y);
             vec3 cc = mix(hor * 1.08 + glow * .35, vec3(1.) * (.12 + 1.05 * (1. - night)), .55) * (.80 + .35 * fbm(q * 2.4 + 3.)); c = mix(c, cc, k * .85); }
-          if (night > .3) { vec2 g = floor(v.xz / (v.y + .3) * 130.); c += step(.9965, h(g)) * h(g + 3.) * smoothstep(.05, .3, v.y) * (night - .3); float md = dot(v, normalize(vec3(-sun.x, max(.35, -sun.y), -sun.z))); c += vec3(.95, .96, 1.) * smoothstep(.9994, .9996, md) * night; }
+          if (night > .3) { vec2 g0 = v.xz / (v.y + .3) * 210., g = floor(g0); c += step(.9955, h(g)) * h(g + 3.) * 1.3 * smoothstep(.34, .08, length(fract(g0) - .5)) * smoothstep(.05, .3, v.y) * (night - .3); float md = dot(v, normalize(vec3(-sun.x, max(.35, -sun.y), -sun.z))); c += vec3(.95, .96, 1.) * smoothstep(.9994, .9996, md) * night; }
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -92,18 +94,23 @@ export class World {
     this.envScene = new THREE.Scene();
     this.envHour = -99;
     // water
-    const w = new THREE.MeshStandardMaterial({ color: 0x4a4a33, roughness: .1, metalness: 0 });
+    const sb = new Uint8Array(M.GN * M.GN); for (let i = 0; i < sb.length; i++) sb[i] = clamp(-M.water[i] / 20, 0, 1) * 255;
+    const shore = new THREE.DataTexture(sb, M.GN, M.GN, THREE.RedFormat); shore.minFilter = shore.magFilter = THREE.LinearFilter; shore.unpackAlignment = 1; shore.needsUpdate = true;
+    const w = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .07, metalness: 0 });
     w.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = U.uTime;
+      sh.uniforms.uTime = U.uTime; sh.uniforms.tShore = { value: shore }; sh.uniforms.uNight = U.uNight; sh.uniforms.uNoise = U.uNoise;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; uniform float uTime;
+        varying vec3 vW; uniform float uTime, uNight; uniform sampler2D tShore;${NOISE}
         float hh(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-        float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + 1.), f.x), f.y); }
+        float wn(vec2 p){ return vn(p); }
         float wave(vec2 p){ return wn(p * .22 + uTime * vec2(.10, .22)) * 1.4 + wn(p * .7 - uTime * vec2(.31, .18)) * .55 + wn(p * 2.1 + uTime * .7) * .16; }`)
         .replace('#include <normal_fragment_maps>', `float dd = smoothstep(420., 8., length(vViewPosition)); vec2 e = vec2(.18, 0.); float w0 = wave(vW.xz);
           vec3 nn = normalize(vec3((w0 - wave(vW.xz + e.xy)) * .55 * dd, 1., (w0 - wave(vW.xz + e.yx)) * .55 * dd)); normal = normalize((viewMatrix * vec4(nn, 0.)).xyz);`)
-        .replace('#include <map_fragment>', 'diffuseColor.rgb *= .8 + .35 * wn(vW.xz * .02);');
+        .replace('#include <map_fragment>', `float dp = texture2D(tShore, ((vW.xz + 2560.) / ${M.GRID}. + .5) / ${M.GN}.).r;            // 0 at the bank, 1 from 20 m out
+          diffuseColor.rgb = mix(vec3(.20, .165, .085), vec3(.030, .050, .038), smoothstep(.02, .75, dp)) * (.8 + .4 * wn(vW.xz * .02));
+          float lap = wn(vW.xz * 1.3 + uTime * vec2(.25, .1)) + .6 * wn(vW.xz * 4.1 - uTime * .3); float foam = smoothstep(.10, .0, dp + .035 * sin(uTime * .8 + vW.x * .2)) * smoothstep(.75, 1.15, lap);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .54, .48), foam * .55);`);
     };
     this.water = new THREE.Mesh(new THREE.PlaneGeometry(5600, 5600).rotateX(-Math.PI / 2), w);
     this.water.receiveShadow = true;
@@ -123,16 +130,17 @@ export class World {
     const dir = this.skyU.sun.value.set(Math.cos(a) * .92, sunY, .36).normalize();
     U.uNight.value = 1 - day;
     const mix = (o, n, d, k) => o.setRGB(lerp(lerp(n[0], d[0], day), k[0], dusk), lerp(lerp(n[1], d[1], day), k[1], dusk), lerp(lerp(n[2], d[2], day), k[2], dusk));
-    mix(this.skyU.top.value, [.006, .011, .032], [.085, .235, .60], [.10, .13, .33]);
-    mix(this.skyU.hor.value, [.022, .030, .058], [.50, .62, .74], [.80, .40, .20]);
+    mix(this.skyU.top.value, [.006, .011, .032], [.085, .235, .60], [.075, .150, .34]);
+    mix(this.skyU.hor.value, [.022, .030, .058], [.50, .62, .74], [.84, .47, .23]);
     mix(this.skyU.glow.value, [0, 0, 0], [.55, .50, .40], [1.1, .48, .15]);
     const rn = this.rain;
     if (rn > 0) for (const [k, v] of [['top', [.17, .20, .24]], ['hor', [.33, .36, .40]], ['glow', [0, 0, 0]]]) { const c = this.skyU[k].value, f = .12 + .88 * day; c.lerp(new THREE.Color(v[0] * f, v[1] * f, v[2] * f), rn * .92); }
-    this.scene.fog.density = .00042 + .0022 * rn;
+    const mist = smooth(5, 6.2, h) * (1 - smooth(6.8, 9, h));
+    this.scene.fog.density = .00062 + .0014 * mist + .0024 * rn + .0004 * (1 - day);
     this.scene.fog.color.copy(this.skyU.hor.value);
     const L = this.sun, night = sunY < -.06;
-    L.color.setRGB(1, lerp(.60, .95, smooth(.05, .5, sunY)), lerp(.32, .86, smooth(.05, .5, sunY)));
-    L.intensity = night ? .75 : 3.6 * smooth(-.06, .22, sunY);
+    L.color.setRGB(1, lerp(.58, .91, smooth(.05, .62, sunY)), lerp(.30, .76, smooth(.05, .62, sunY)));
+    L.intensity = night ? .75 : 4.7 * smooth(-.06, .22, sunY);
     if (night) L.color.setRGB(.55, .68, 1);
     L.intensity *= 1 - .86 * rn;
     const d = night ? dir.clone().multiplyScalar(-1) : dir.clone();
@@ -141,9 +149,9 @@ export class World {
     const tx = this.shR * 2 / 2048, fx = Math.round(focus.x / tx) * tx, fz = Math.round(focus.z / tx) * tx;
     L.target.position.set(fx, focus.y, fz);
     L.position.set(fx, focus.y, fz).addScaledVector(d, 200);
-    this.hemi.color.setRGB(lerp(.34, .75, day), lerp(.42, .86, day), lerp(.66, 1, day));
-    this.hemi.groundColor.setRGB(lerp(.24, .46, day), lerp(.22, .42, day), lerp(.24, .33, day));
-    this.hemi.intensity = lerp(1.15, .85, day) * (1 + .7 * U.uIn.value);
+    this.hemi.color.setRGB(lerp(.34, .70, day), lerp(.42, .83, day), lerp(.66, 1, day));
+    const up = 1 + 1.3 * U.uIn.value; this.hemi.groundColor.setRGB(lerp(.24, .46, day) * up, lerp(.22, .41, day) * up, lerp(.24, .33, day) * up);
+    this.hemi.intensity = lerp(1.15, .74, day) * (1 + 1.1 * U.uIn.value);
     if (Math.abs(h - this.envHour) + Math.abs(rn - (this.envRain ?? 0)) * 2 > .4) {
       this.envHour = h; this.envRain = rn;
       const p = this.dome.parent;
@@ -156,7 +164,7 @@ export class World {
     }
     this.scene.environmentIntensity = lerp(.5, .55, day);
     const E = this.light ??= { sun: new THREE.Vector3(), color: new THREE.Color() };       // for the screen-space passes
-    E.sun.copy(d); E.direct = clamp(L.intensity / 2, 0, 1); E.color.copy(L.color).multiplyScalar(L.intensity / 3.6); E.shafts = night ? 0 : .10 + .22 * dusk;
+    E.sun.copy(d); E.direct = clamp(L.intensity / 2.4, 0, 1); E.color.copy(L.color).multiplyScalar(L.intensity / 3.6); E.shafts = night ? 0 : .10 + .22 * dusk;
   }
 
   // ---------------------------------------------------------------- ground
@@ -164,12 +172,12 @@ export class World {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
     const K = ['GGrass', 'GDirt', 'GPaddy', 'Paving'].map((k) => A.L[k]);
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uC: U.uC, uN: U.uN });
+      Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uTime: U.uTime, uNight: U.uNight, uNoise: U.uNoise });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMix; varying vec4 vMix; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vW = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform highp sampler2DArray uC; uniform highp sampler2DArray uN; varying vec4 vMix; varying vec3 vW;
+        uniform highp sampler2DArray uC; uniform highp sampler2DArray uN; varying vec4 vMix; varying vec3 vW; uniform float uTime, uNight;${NOISE}
         float hh(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-        float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + 1.), f.x), f.y); }`)
+        float wn(vec2 p){ return vn(p); }`)
         .replace('#include <map_fragment>', `
         vec2 q = vW.xz; float cam = length(vViewPosition);
         vec4 mx = vMix * (.6 + .8 * vec4(wn(q * .9), wn(q * .9 + 9.), .5, wn(q * .5 + 4.))); mx = pow(max(mx, 0.), vec4(1.6)); mx /= max(.001, dot(mx, vec4(1.)));
@@ -179,7 +187,11 @@ export class World {
         float bund = smoothstep(.482, .492, max(cf.x, cf.y)); pd = mix(pd, g * .9, bund);
         vec3 c = g * mx.x + texture(uC, vec3(q / 5., ${K[1]}.)).rgb * mx.y + pd * mx.z + texture(uC, vec3(q / 2.4, ${K[3]}.)).rgb * mx.w;
         c *= .82 + .36 * wn(q * .05); if (vW.y < 1.) c = mix(c, vec3(.20, .17, .11), smoothstep(1.1, -.4, vW.y) * .8);
-        diffuseColor.rgb = c;`);
+        float dry = wn(q * .031 + 3.), tuft = wn(q * .42); c = mix(c, c * vec3(1.42, 1.18, .74), mx.x * smoothstep(.42, .8, dry) * .75); c *= mix(1., .74 + .5 * tuft, (mx.x + mx.y * .5) * (1. - smoothstep(60., 220., cam)));
+        diffuseColor.rgb = c;`)
+        .replace('#include <normal_fragment_maps>', `float nk = 1. - smoothstep(18., 60., length(vViewPosition));
+          if (nk > 0.) { float ly = mx.w > .5 ? ${K[3]}. : mx.y > .5 ? ${K[1]}. : ${K[0]}.; vec2 gn = texture(uN, vec3(vW.xz / (mx.w > .5 ? 2.4 : 5.), ly)).xy * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(gn.x, 0., gn.y, 0.)).xyz * 1.15 * nk); }`)
+        .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= mix(clouds(vW.xz, uTime), 1., uNight);');
     };
     const S = 32, nc = (M.GN - 1) / S, H = M.heightField;
     this.chunks = [];
@@ -301,7 +313,7 @@ export class World {
 
   batch(m, l) {
     const k = m + l;
-    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass'; this.batches[k] = g ? new Batch(this.scene, g, pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane, cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
+    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass'; this.batches[k] = g ? new Batch(this.scene, g, pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
     return this.batches[k];
   }
 
@@ -342,24 +354,25 @@ export class World {
   }
 
   grass(cx, cz, D) {
-    const R = this.hi ? 74 : Math.min(62, 46 * D), S = 2.1, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
+    const R = this.hi ? 74 : Math.min(62, 46 * D), S = D < .9 ? 2.1 : 1.3, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
     this.gc ??= new Map();
-    if (this.gc.size > 9000) this.gc.clear();
+    if (this.gc.size > 24000 || this.gS !== S) { this.gc.clear(); this.gS = S; }
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = j * 8192 + i;
       let g = this.gc.get(k);
       if (g === undefined) {
         g = null;
         const x = (i + hash2(i, j)) * S, z = (j + hash2(i + 99, j)) * S, w = M.sample(M.water, x, z);
+        if (w > -1.6 && w < 3.4 && S < 2 && noise2(x / 11, z / 11) > .42 && M.sample(M.roadD, x, z) > 5 && this.openGround(x, z)) { const s = 1.1 + .9 * hash2(j, i), a = hash2(i + 5, j) * 6.28, c = Math.cos(a) * s * .7, t = Math.sin(a) * s * .7; g = { f: 1, m: [c, 0, -t, 0, 0, s, 0, 0, t, 0, c, 0, x, M.landY(x, z) - .05, z, 1], x, z }; } else      // reeds along the bank
         if (w > 3 && M.sample(M.roadD, x, z) > 4.2 && !M.farmBed(x, z) && !(Math.abs(x - M.yard.x) < 22.8 && Math.abs(z - M.yard.z) < 12.8)) {
           const mx = M.groundMix(x, z), f = mx[2] > .5;
-          if (hash2(i, j + 77) < (f ? 1 : mx[0] * (.35 + .9 * noise2(x / 9, z / 9))) && this.openGround(x, z)) { const s = f ? .95 + .4 * hash2(j, i) : .45 + .7 * hash2(j, i), a = hash2(i + 5, j) * 6.28, c = Math.cos(a) * s, t = Math.sin(a) * s; g = { f, m: [c, 0, -t, 0, 0, s, 0, 0, t, 0, c, 0, x, M.landY(x, z) - .05, z, 1], x, z }; }
+          if (hash2(i, j + 77) < (f ? 1 : mx[0] * (S > 2 ? .35 + .9 * noise2(x / 9, z / 9) : .16 + 1.3 * smooth(.26, .64, noise2(x / 7, z / 7)))) && this.openGround(x, z)) { const s = f ? .95 + .4 * hash2(j, i) : S > 2 ? .45 + .7 * hash2(j, i) : .30 + .55 * hash2(j, i) ** 2 + .35 * noise2(x / 7, z / 7), a = hash2(i + 5, j) * 6.28, c = Math.cos(a) * s, t = Math.sin(a) * s; g = { f, m: [c, 0, -t, 0, 0, s, 0, 0, t, 0, c, 0, x, M.landY(x, z) - .05, z, 1], x, z }; }
         }
         this.gc.set(k, g);
       }
       if (!g) continue;
       const q = Math.hypot(g.x - cx, g.z - cz);
-      if (q < R) this.batch(g.f ? 'grass1' : 'grass0', q < (this.hi ? 16 : 0) ? 'h' : q < R * .4 ? 0 : 1).push(g.m);
+      if (q < R) this.batch(g.f ? 'grass1' : 'grass0', q < (this.hi ? 16 : 0) ? 'h' : q < R * .4 ? 0 : 1).push(q > R * .78 ? low(g.m, 1 - .9 * (q / R - .78) / .22) : g.m);      // grows out of the ground instead of popping up
     }
   }
 

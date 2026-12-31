@@ -859,17 +859,25 @@ def trees(P):
     bush = [cards((0, 0, .5), (.8, .8, .5), n, s, "Leaf", "#c8e09a") for n, s in ((16, .55), (8, .8), (3, 1.2))]
     P.add("bush", [bush[0]], "plant", lods=[[bush[1]], [bush[2]]])
     P.add("lawn", [B(0, 0, 0, .01, .01, .01, "Blade")], "plant")
-    for i, (n, s, m) in enumerate(((5, .55, "Grass"), (6, .85, "Grass#e8e07a"))):
-        def tuft(n):
-            q = []
-            for j in range(n):
-                a, x, y = R.uniform(0, 3.14), *R.normal(0, s * .5, 2)
-                c, t = math.cos(a) * s, math.sin(a) * s
-                q.append(([(x - c, y - t, 0), (x + c, y + t, 0), (x + c, y + t, s * 1.1), (x - c, y - t, s * 1.1)], [(0, 0), (1, 0), (1, 1), (0, 1)]))
-            g = raw(q, m)
-            g.puff = (0, 0, -3)
-            return g
-        P.add(f"grass{i}", [tuft(n)], "plant", lods=[[tuft(3)], [tuft(1)]])
+    def blades(n, s, w, seg, tint):                                  # single bent blades in three or four small bunches: no cards, no straight edges
+        V, F, U = [], [], []
+        C = R.normal(0, s * .52, (max(2, round(n / 7)), 2))
+        for k in range(n):
+            (cx, cy), a = C[k % len(C)], R.uniform(0, 6.28)
+            x, y = R.normal((cx, cy), s * .17)
+            c, q, l, bend, o = math.cos(a), math.sin(a), s * R.uniform(.5, 1.25), R.uniform(.2, .85), len(V)  # noqa: E741
+            for t in [i / seg for i in range(seg)]:
+                r, z, h = l * bend * t ** 1.7, l * t * (1 - .35 * bend * t), w * (1 - t * .75)
+                V += [(x + c * r + q * h, y + q * r - c * h, z), (x + c * r - q * h, y + q * r + c * h, z)]
+            V.append((x + c * l * bend, y + q * l * bend, l * (1 - .35 * bend)))
+            for i in range(seg - 1):
+                F.append((o + 2 * i, o + 2 * i + 2, o + 2 * i + 3, o + 2 * i + 1))
+                U.append([(0, i / seg), (0, (i + 1) / seg), (1, (i + 1) / seg), (1, i / seg)])
+            F.append((o + 2 * seg - 2, o + 2 * seg, o + 2 * seg - 1))
+            U.append([(0, 1 - 1 / seg), (.5, 1), (1, 1 - 1 / seg)])
+        return ultra.mesh(V, F, U, "Blade" + tint, uvraw=True, puff=(0, 0, -3), fine=True)
+    for i, (s, tint) in enumerate(((.55, "#8fae5e"), (.85, "#c9c46a"))):
+        P.add(f"grass{i}", [blades(56, s, .013 + .006 * i, 3, tint)], "plant", lods=[[blades(30, s, .034, 2, tint)], [blades(9, s, .07, 1, tint)]])
 
 
 # ---------------------------------------------------------------- vehicles (front = -Y)

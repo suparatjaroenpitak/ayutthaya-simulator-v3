@@ -329,6 +329,23 @@ for (const e of bridges) for (let s = 6; s < e.L - 4; s += 12) {
   o.wide = (e.w + 1.6) / 11.4;
   if (y > 3.5 && Math.round(s / 12) % 2 === 0) put('bridgepier', x, z, Math.atan2(dx, dz), undefined, LAND + y);
 }
+// Belts of trees along the edges of the rice fields and thickets on the river banks: they give the plain its middle distance.
+// Last in the list, so that the numbers of all older things stay the same in saved games.
+for (let k = 0; k < 170; k++) {
+  const own = k < 26, a = k * .72, q0 = 215 + 13 * k, turn = r() < .5, len = 70 + r() * 150, x0 = own ? farm.x + Math.cos(a) * q0 - (turn ? len / 2 : 0) : (r() - .5) * 4600, z0 = own ? farm.z + Math.sin(a) * q0 - (turn ? 0 : len / 2) : (r() - .5) * 4600;      // the first ones stand round our own fields
+  for (let s = 0; s < len; s += 6 + r() * 8) {
+    const x = x0 + (turn ? s : r() * 7), z = z0 + (turn ? r() * 7 : s), q = r();
+    if (FIELD(x, z) < .5 || Math.hypot(x - farm.x, z - farm.z) < 190 || !free(x, z, 3, 3)) continue;
+    mark(x, z, 2, 2, 0, 6);
+    tree(q < .34 ? 'mango' : q < .5 ? 'banana' : q < .62 ? 'sugarpalm' : q < .7 ? 'coconut' : q < .74 ? 'raintree' : 'bush', x, z);
+  }
+}
+for (let k = 0; k < 9000; k++) {
+  const x = (r() - .5) * 4900, z = (r() - .5) * 4900, w = sample(water, x, z), q = r();
+  if (w < 4 || w > 13 || noise2(x / 40 + 3, z / 40) < .5 || sample(roadD, x, z) < 7 || piers.some((p) => Math.hypot(p.x - x, p.z - z) < 14) || !free(x, z, 1.5, 1.5)) continue;
+  mark(x, z, 1.5, 1.5, 0, 6);
+  tree(q < .6 ? 'bush' : q < .85 ? 'banana' : 'coconut', x, z);
+}
 // the places of the gang story take over plots that exist already, so that older saves still fit
 const take = (from, x, z, to) => { const o = items.filter((q) => q.m === from && !q.dark && !q.lm).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; o.dark = true; if (to) o.m = to; return o; };
 export const dark = { gunshop: take('shop3', 560, 190, 'gunshop'), den: take('warehouse', 1750, 250, 'den'), depot: take('warehouse', 1700, -500), pier: take('warehouse', 1500, 1300), loan: take('shopwood', 560, 60) };

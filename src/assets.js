@@ -1,7 +1,8 @@
 // Loads the packs made by tools/*.py and builds the one material that everything in the city shares.
 import * as THREE from 'three';
 
-export const U = { uNight: { value: 0 }, uIn: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uMetal: { value: [] }, uRel: { value: [] }, uTile: { value: [] }, uPom: { value: 0 }, uWet: { value: 0 }, uDith: { value: -1 } };
+export const U = { uNight: { value: 0 }, uIn: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uMetal: { value: [] }, uRel: { value: [] }, uTile: { value: [] }, uPom: { value: 0 }, uWet: { value: 0 }, uDith: { value: -1 }, uAge: { value: 1 }, uNoise: { value: null } };
+{ const d = new Uint8Array(65536); let s = 7; for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; d[i] = s >> 16; } const t = U.uNoise.value = new THREE.DataTexture(d, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
 export const A = { layers: [], L: {}, models: {}, clips: {}, geo: {}, ultra: false };
 const base = import.meta.env?.BASE_URL ?? './';
 // A second output for the screen-space passes: view normal (octahedral), roughness, reflectance. Transparent things leave it alone.
@@ -15,6 +16,23 @@ gInfo = vec4(0.);
 gInfo = vec4(octa(normal), material.roughness, max(.04, metalnessFactor));
 #endif
 `;
+// Air instead of a grey veil: thin haze that lies low, layers the distance, and glows towards the sun.
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogV = mvPosition.xyz;\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nuniform vec3 fogColor; varying vec3 vFogV; uniform float fogDensity;\n#endif';
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+{ float fd = length(vFogV), fy = dot(vFogV, viewMatrix[1].xyz) / 70.; vec3 fc = fogColor;
+  float fo = fogDensity * max(0., fd - 30.) * exp(-max(0., cameraPosition.y - 2.) / 70.) * (abs(fy) < .01 ? 1. : (1. - exp(-fy)) / fy);
+#if defined(STANDARD) && NUM_DIR_LIGHTS > 0
+  fc += directionalLights[0].color * .07 * pow(max(0., dot(vFogV / max(fd, .001), directionalLights[0].direction)), 7.);
+#endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, 1. - exp(-fo)); }
+#endif`;
+/** Value noise and slow cloud shadows, shared by the ground and everything that stands on it. */
+export const NOISE = `
+uniform sampler2D uNoise;
+float vn(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uNoise, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }      // one read instead of four hashes
+float clouds(vec2 p, float t){ return mix(.58, 1.06, smoothstep(.30, .56, vn(p * .0062 + t * vec2(.012, .007)))); }`;
 const url = (p) => base + 'assets/' + p;
 
 async function get(p, kind, onBytes) {
@@ -203,7 +221,7 @@ vWorld = (modelMatrix * wpA).xyz;`;
 const FHEAD = /* glsl */`
 uniform highp sampler2DArray uC; uniform highp sampler2DArray uN; uniform float uMetal[NL]; uniform float uRel[NL]; uniform float uTile[NL]; uniform float uNight, uIn, uPom, uWet, uDith;
 // Leaves far away: the averaged alpha would turn them into solid plates, so the edge is scattered (and smoothed again by the temporal pass)
-float cut(vec2 uv){ float k = clamp(log2(max(1., length(fwidth(uv)) * (512. + 512. * uPom))) * .4, 0., 1.); return mix(.42, uDith < 0. ? .60 : .34 + .62 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + uDith, vec2(.06711056, .00583715)))), k); }
+float cut(vec2 uv){ float k = clamp(log2(max(1., length(fwidth(uv)) * (512. + 512. * uPom))) * .4, 0., 1.); return mix(.42, uDith < 0. ? .54 : .14 + .52 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + uDith, vec2(.06711056, .00583715)))), k); }
 varying vec2 vUvA; varying vec3 vTint; varying float vAO; varying vec3 vWorld; flat varying float vLayer; flat varying float vFlag; flat varying float vSeed;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }`;
 
@@ -218,7 +236,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
   if (glass) { m.transparent = true; m.depthWrite = false; }
   if (depth) m.alphaTest = .4;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uIn: U.uIn, uRel: U.uRel, uTile: U.uTile, uPom: U.uPom, uDith: U.uDith, uWet: U.uWet, uTime: U.uTime, uBones: U.uBones, uLeaf: { value: skin ? 0 : 1 } });
+    Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uIn: U.uIn, uRel: U.uRel, uTile: U.uTile, uPom: U.uPom, uDith: U.uDith, uWet: U.uWet, uTime: U.uTime, uAge: U.uAge, uNoise: U.uNoise, uBones: U.uBones, uLeaf: { value: skin ? 0 : 1 } });
     s.defines = { ...(s.defines ?? {}), NL: A.layers.length };
     const D = `#define NL ${A.layers.length}\n`;
     let v = s.vertexShader.replace('#include <common>', '#include <common>\n' + VHEAD(skin)).replace('#include <begin_vertex>', leafRange(VPOS(skin)));
@@ -226,7 +244,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
       v = depth ? v.replace('#include <begin_vertex>', SKIN + '\n#include <begin_vertex>') : v.replace('#include <beginnormal_vertex>', SKIN + '\n#include <beginnormal_vertex>\nobjectNormal = mat3(skM) * objectNormal;');
     }
     s.vertexShader = v;
-    let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD + (skin ? '\nvarying vec3 vBody; flat varying float vWound;' : ''));
+    let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD + NOISE + '\nuniform float uAge, uTime;' + (skin ? '\nvarying vec3 vBody; flat varying float vWound;' : ''));
     const isLeaf = '(' + ['Leaf', 'Palm', 'Grass', 'Flower', 'Blade'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
     if (depth) {
       f = f.replace('#include <map_fragment>', `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < cut(vUvA)) discard;`);
@@ -256,11 +274,33 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
           float bk = 1.06 - .5 * vWound; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15, .005, .004), .92 * smoothstep(bk, bk + .07, bn));
         }` : ''}
         vec3 tn = textureGrad(uN, vec3(uvA, vLayer), gx, gy).xyz;
-        vec2 pq = vWorld.xz * .42, pi = floor(pq), pf = smoothstep(0., 1., fract(pq)); float puddle = smoothstep(.50, .66, mix(mix(h21(pi), h21(pi + vec2(1., 0.)), pf.x), mix(h21(pi + vec2(0., 1.)), h21(pi + 1.), pf.x), pf.y) + .12 * (.5 - tn.z));
+        float puddle = smoothstep(.50, .82, .62 * vn(vWorld.xz * .23 + 9.) + .30 * vn(vWorld.xz * .9) + .16 * vn(vWorld.xz * 3.1) + .30 * (.5 - tn.z));
         float wetK = uWet > .01 && !leaf ? uWet * smoothstep(.55, .95, inverseTransformDirection(normalize(vNormal), viewMatrix).y) * vAO : 0.;
-        diffuseColor.rgb *= 1. - .42 * wetK;`)
+        diffuseColor.rgb *= 1. - .42 * wetK;
+        ${skin ? '' : `vec3 wNor = inverseTransformDirection(normalize(vNormal), viewMatrix); if (!gl_FrontFacing) wNor = -wNor;
+        bool pane = abs(vLayer - ${A.L.Window}.) < .5 && dot(tc.rgb, vec3(.33)) < .22;             // glass shows the sky, it is not a black hole
+        if (pane) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .47, .52), .8 * (1. - uIn));
+        if (uAge > 0. && vViewPosition.z < 160.) {
+          bool wallM = ${['Concrete', 'Plaster', 'OldStucco', 'BrickNew', 'RuinBrick'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ')};
+          float far = 1. - smoothstep(90., 160., vViewPosition.z), out1 = far * (1. - uIn);
+          if (abs(vLayer - ${A.L.RuinBrick}.) < .5) { float gb = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(vec3(gb), diffuseColor.rgb, .70) * vec3(1.10, 1.03, .94); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10, .105, .06), .45 * out1 * smoothstep(.5, .85, vn(vWorld.xz * .5 + vWorld.y * .9))); }   // sun-bleached, with moss
+          if (wallM && uIn > .01 && abs(wNor.y) < .5) { float gi = dot(diffuseColor.rgb, vec3(.33)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / max(gi, .02) * mix(gi, .42, .7), .75 * uIn); }     // indoor walls are painted, not weathered
+          if (wallM) {                                                                  // age: patches, damp foot, rain streaks, dust on top
+            float al = dot(vWorld.xz, normalize(vec2(-wNor.z, wNor.x) + 1e-4)), gy = vWorld.y - 2.2, side = 1. - smoothstep(.35, .7, abs(wNor.y));
+            float n1 = vn(vec2(al, vWorld.y) * .31), n2 = vn(vec2(al * 1.7, vWorld.y * .16 + 7.)) * (.45 + .75 * vn(vec2(al * .37 + 11., vWorld.y * .09))), n3 = vn(vec2(al, vWorld.y) * 1.9 + 3.);
+            diffuseColor.rgb *= mix(1., .80 + .36 * n1, side * far);
+            float damp = side * out1 * smoothstep(.35 + 1.5 * n1, 0., gy) * (.55 + .45 * n3), run = side * out1 * smoothstep(.42, .80, n2 * .85 + n3 * .22);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.50, .49, .41), damp * .85);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.60, .57, .53), run * .48);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .24, .18), smoothstep(.75, .95, wNor.y) * out1 * n1 * .4);
+            if (uIn > 0. && wNor.y < -.8) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.60, .59, .56) * (.85 + .15 * n1), .7 * uIn);        // a painted ceiling
+          } else if (abs(vLayer - ${A.L.Asphalt}.) < .5) {                                // worn, dusty and patched road
+            float n1 = vn(vWorld.xz * .13), n2 = vn(vWorld.xz * .9 + 5.); diffuseColor.rgb *= mix(1.3, 1.22 + .75 * n1 * n1 + .22 * (n2 - .5), far); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.21, .185, .15), .28 * smoothstep(.5, .9, n1) * far);
+          } else if (abs(vLayer - ${A.L.Paving}.) < .5) diffuseColor.rgb *= mix(1., .74 + .42 * vn(vWorld.xz * .55), out1);
+        }
+        if (abs(vLayer - ${A.L.Blade}.) < .5) diffuseColor.rgb *= mix(vec3(1.22, 1.02, .66), vec3(.72, .84, .66), vn(vWorld.xz * .06)) * (.82 + .3 * vn(vWorld.xz * .7));`}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(gloss ? .13 : tn.z, mix(.38, .05, puddle), wetK * .95), .05, 1.);')
-        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = uMetal[int(vLayer + .5)];')
+        .replace('#include <metalnessmap_fragment>', `float metalnessFactor = uMetal[int(vLayer + .5)]; ${skin ? '' : 'if (pane && uIn < .5) { metalnessFactor = .45; roughnessFactor = .09; }'}`)
         .replace('#include <normal_fragment_begin>', /* glsl */`
           vec3 normal = normalize(vNormal);
           if (!gl_FrontFacing && !leaf) normal = -normal;
@@ -281,13 +321,21 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
             vec3 warm = abs(vLayer - ${A.L.Window}.) < .5 ? vec3(1., .72, .38) * (.25 + tc.rgb) : diffuseColor.rgb;
             if (on > .5 && uIn > uNight) warm = mix(vec3(.8, .92, 1.) * (.3 + tc.rgb), diffuseColor.rgb, step(.9, on));   // seen from inside by day: daylight in the panes
             totalEmissiveRadiance += warm * max(on * uNight, uIn * (abs(vLayer - ${A.L.Window}.) < .5 ? .5 * (1. - uNight) : .8)) * 1.9;
-          }`)
+          }
+          ${skin ? '' : `if (pane && uIn < .5) {                                      // the sky in the glass, a little different in every pane
+            vec3 pv = normalize(vViewPosition), pr = inverseTransformDirection(reflect(-pv, normal), viewMatrix); float pf = pow(1. - clamp(dot(pv, normal), 0., 1.), 4.), pn = h21(floor(vWorld.xz * .7) + floor(vWorld.y / 1.6) * 3.7);
+            totalEmissiveRadiance += fogColor * (.13 + .10 * pn + .55 * pf) * smoothstep(-.35, .25, pr.y + .25 * vn(pr.xz * 5. + vWorld.y * .4));
+          }`}`)
         .replace('#include <lights_physical_fragment>', /* glsl */`#include <lights_physical_fragment>
           { float dull = leaf ? 1. : smoothstep(.35, .75, roughnessFactor) * (1. - metalnessFactor); material.specularF90 = mix(1., .12, dull); }   // rough things do not glare against the sun`)
         .replace('#include <aomap_fragment>', /* glsl */`
           float aoV = clamp(vAO, 0., 1.);
           reflectedLight.indirectDiffuse *= aoV; reflectedLight.indirectSpecular *= aoV * aoV;
           reflectedLight.directDiffuse *= mix(.62, 1., aoV);
+          #if NUM_DIR_LIGHTS > 0
+          reflectedLight.directDiffuse *= mix(clouds(vWorld.xz, uTime), 1., uNight);
+          if (leaf) reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * .075 * pow(max(0., dot(normalize(-vViewPosition), directionalLights[0].direction)), 3.) * aoV;   // the sun shines through leaves
+          #endif
           if (leaf) reflectedLight.indirectDiffuse += diffuseColor.rgb * .12 * (1. - uNight);`);
       // car windows: dark tint, but reflections stay at full strength
       if (glass) f = f.replace('#include <opaque_fragment>', /* glsl */`

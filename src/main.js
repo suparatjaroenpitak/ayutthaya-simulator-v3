@@ -131,7 +131,7 @@ class Game {
     const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, high: 3072, ultra: 4096 }[q];
     if (q === 'ultra' && !A.ultra) this.ultra();
     this.world.hi = q === 'ultra' && A.ultra ? 34 : 0;
-    U.uPom.value = this.world.hi ? 1 : 0;
+    U.uPom.value = this.world.hi ? 1 : 0; U.uAge.value = q === 'low' ? 0 : 1;
     this.world.detail = { low: .62, mid: 1, high: 1.45, ultra: 1.8 }[q];
     this.world.setShadow({ low: 42, mid: 70, high: 95, ultra: 95 }[q]);
     if (sh.mapSize.x !== n) { sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; }
@@ -360,7 +360,7 @@ class Game {
       this.lampT = 12;
       const p = this.player, L = night > .3 ? [...this.world.postsNear(p.x, p.z, 45)].filter((o) => o.m === 'lamp').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)) : [];
       if (U.uIn.value > 0) this.lampT = 0;
-      this.street.forEach((q, i) => { const o = L[i]; q.intensity = o ? 170 * night : 0; if (o) q.position.set(o.x + Math.sin(o.yaw) * 1.5, M.LAND + 6, o.z + Math.cos(o.yaw) * 1.5); });
+      this.street.forEach((q, i) => { const o = L[i]; q.intensity = o ? 85 * night : 0; if (o) q.position.set(o.x + Math.sin(o.yaw) * 1.5, M.LAND + 6, o.z + Math.cos(o.yaw) * 1.5); });
       if (U.uIn.value > 0 && this.street[0]) { const q = this.street[0]; q.intensity = 16 * U.uIn.value; q.position.set(p.x + Math.sin(this.cam.yaw) * .8, p.y + 2.35, p.z + Math.cos(this.cam.yaw) * .8); }
     }
     const l = this.lampL, c = this.player.car, n = U.uNight.value;
@@ -414,7 +414,7 @@ async function main() {
   const cyl = (c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: c, alphaMap: fade, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false, fog: false })); g.scene.add(m); return m; };
   g.ringM = cyl(0xf2b705); g.gangM = cyl(0xe0392b); g.homeM = cyl(0x35a35a); g.homeM.scale.set(1.2, .5, 1.2);
   g.lampL = new THREE.SpotLight(0xfff0cf, 260, 60, .55, .6, 1.4); g.scene.add(g.lampL, g.lampL.target);
-  g.street = Array.from({ length: g.set.q === 'low' ? 0 : 4 }, () => { const l = new THREE.PointLight(0xffc27a, 0, 26, 1.7); g.scene.add(l); return l; });
+  g.street = Array.from({ length: g.set.q === 'low' ? 0 : 4 }, () => { const l = new THREE.PointLight(0xffe0bd, 0, 28, 1.6); g.scene.add(l); return l; });
   g.ui.drawMap();
   g.cam.yaw = 2.4; g.cam.pitch = .12;
   addEventListener('resize', () => g.size());
