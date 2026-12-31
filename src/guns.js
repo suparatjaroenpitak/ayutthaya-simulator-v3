@@ -18,7 +18,7 @@ function post(o, d, x, y0, y1, z, r) {
   const e = t - Math.sqrt(r * r - q * q) / l, y = o.y + d.y * e;
   return e > 0 && y > y0 && y < y1 ? e : 1e9;
 }
-const man = (o, d, p) => (['Fall', 'Lie'].includes(p.clip) ? post(o, d, p.x, p.y, p.y + .5, p.z, .55) : post(o, d, p.x, p.y, p.y + 1.78, p.z, .34));
+const man = (o, d, p) => (['Fall', 'Lie'].includes(p.clip) ? post(o, d, p.x, p.y, p.y + .5, p.z, .55) : post(o, d, p.x, p.y, p.y + (p.low ? 1.16 : 1.78), p.z, .34));
 
 /** First thing on the way: {t, kind: wall | ped | cop | thug | car | target | player, q}. side = who shoots. */
 export function trace(g, o, d, far, side = 'player') {
@@ -90,15 +90,15 @@ export function fire(g, p, id) {
   if (s.mag <= 0) { reload(g, p, id); p.gunT = .3; return false; }
   if (!free) s.mag--;
   p.gunT = G.rate; p.aimT = 1.1; p.yaw = C.yaw;
-  p.play(p.speed > .4 ? G.clip + 'Walk' : G.clip);
+  p.play(p.gunClip(G));
   const c = C.c.position, e = C.c.matrixWorld.elements, d = { x: -e[8], y: -e[9], z: -e[10] }, skip = C.d + .3, o = { x: c.x + d.x * skip, y: c.y + d.y * skip, z: c.z + d.z * skip };
-  const far = trace(g, o, d, 220), eye = { x: p.x, y: p.y + 1.45, z: p.z }, a = { x: o.x + d.x * far.t - eye.x, y: o.y + d.y * far.t - eye.y, z: o.z + d.z * far.t - eye.z }, l = Math.hypot(a.x, a.y, a.z);
+  const far = trace(g, o, d, 220), eye = { x: p.x, y: p.y + (p.low ? 1.02 : 1.45), z: p.z }, a = { x: o.x + d.x * far.t - eye.x, y: o.y + d.y * far.t - eye.y, z: o.z + d.z * far.t - eye.z }, l = Math.hypot(a.x, a.y, a.z);
   let v = l > 1 ? { x: a.x / l, y: a.y / l, z: a.z / l } : d;
   if (g.input.touch) { const h = assist(g, eye, v); if (h) { v = h; C.yaw = wrap(C.yaw + wrap(Math.atan2(h.x, h.z) - C.yaw) * .35); } }
   p.gunP = Math.asin(clamp(v.y, -1, 1));
   const ends = [];
   for (let i = 0; i < G.n; i++) {
-    const w = tilt(v, G.spread * (p.speed > 2 ? 1.8 : 1) * (g.I?.aim && !g.input.touch ? .55 : 1)), h = trace(g, eye, w, G.far), q = { x: eye.x + w.x * h.t, y: eye.y + w.y * h.t, z: eye.z + w.z * h.t };
+    const w = tilt(v, G.spread * (p.low ? .6 : p.speed > 2 ? 1.8 : 1) * (g.I?.aim && !g.input.touch ? .55 : 1)), h = trace(g, eye, w, G.far), q = { x: eye.x + w.x * h.t, y: eye.y + w.y * h.t, z: eye.z + w.z * h.t };
     ends.push(q);
     if (h.kind) land(g, h, q, w, G);
   }
@@ -121,7 +121,7 @@ export function reload(g, p, id) {
 /** Somebody of the gang shoots at the player. acc 0..1 */
 export function shootAt(g, t, id, acc) {
   const G = GUNS[id], p = g.player, m = t.gunMat(), q = p.car ?? p, o = { x: t.x, y: t.y + 1.42, z: t.z }, hit = Math.random() < acc, k = hit ? .1 : .9;
-  const x = q.x + R() * k * 2 - o.x, y = q.y + (p.car ? .9 : 1.15) + R() * k - o.y, z = q.z + R() * k * 2 - o.z, l = Math.hypot(x, y, z), d = { x: x / l, y: y / l, z: z / l }, h = trace(g, o, d, G.far, 'thug');
+  const x = q.x + R() * k * 2 - o.x, y = q.y + (p.car ? .9 : p.low ? .7 : 1.15) + R() * k - o.y, z = q.z + R() * k * 2 - o.z, l = Math.hypot(x, y, z), d = { x: x / l, y: y / l, z: z / l }, h = trace(g, o, d, G.far, 'thug');
   const e = { x: o.x + d.x * h.t, y: o.y + d.y * h.t, z: o.z + d.z * h.t };
   if (h.kind === 'player') p.shot(G.n > 1 ? clamp(26 - h.t, 6, 18) : id === 'rifle' ? 4 : 6); else if (h.kind === 'car') { h.q.damage(g, 2.2, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 3); } else if (h.kind === 'wall') g.fx.dust(e.x, e.y, e.z, .25, 1);
   flash(g, id, m, [e]);

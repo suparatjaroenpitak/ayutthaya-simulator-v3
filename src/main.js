@@ -62,7 +62,7 @@ class Input {
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (look?.id === e.pointerId) look = null; });
     document.querySelectorAll('[data-k]').forEach((b) => {
       const k = b.dataset.k;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); g.sound.start(); this.tb[k] = true; if (k === 'fire') this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; const m = { reload: 'KeyR', car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyG', auto: 'KeyQ', say: 'KeyT' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); g.sound.start(); this.tb[k] = true; if (k === 'fire') this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; const m = { reload: 'KeyR', car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyG', auto: 'KeyQ', low: 'KeyC', say: 'KeyT' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; if (this.run) g.player.duck(false); b.classList.toggle('on', this.run); } });
       for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { this.tb[k] = false; if (k === 'fire') this.drag = null; });
       if (k === 'fire') b.addEventListener('pointermove', (e) => { const d = this.drag; if (d?.id === e.pointerId) { g.cam.turn((e.clientX - d.x) * 1.8, (e.clientY - d.y) * 1.8); d.x = e.clientX; d.y = e.clientY; } });   // the thumb on the trigger also aims
     });
@@ -72,6 +72,9 @@ class Input {
   mode(car) { if (!this.touch) return; this.wheel = car; this.tb = {}; this.freeStick(); }
 
   stop() { this.k = {}; this.tb = {}; this.fire = this.aim = false; this.setAuto(false); }
+
+  /** The player crouches or stands: the buttons follow. */
+  lowered(on) { if (on) { this.run = false; document.querySelector('[data-k=sprint]')?.classList.remove('on'); } const b = document.querySelector('[data-k=low]'); if (b) { b.classList.toggle('on', on); b.textContent = on ? 'ลุก' : 'ย่อ'; } }
 
   /** Running by itself: the player keeps going where the camera looks until told otherwise. */
   setAuto(on) { if (!!this.auto === on) return; this.auto = on; this.breath = true; document.querySelector('[data-k=auto]')?.classList.toggle('on', on); }
@@ -102,7 +105,7 @@ class Cam {
     this.idle += dt;
     const tch = g.input.touch;
     if (car && this.idle > (tch ? .6 : 1.1) && Math.abs(car.v) > 2) { this.yaw = wrap(this.yaw + wrap(car.yaw + (car.v < -1 ? Math.PI : 0) - this.yaw) * (1 - Math.exp(-(tch ? 4.2 : 2.6) * dt))); this.pitch = damp(this.pitch, .2, 2, dt); }
-    const far = car ? (FLEET[car.kind]?.cam ?? 7) * (this.c.aspect < .8 ? 1.45 : 1) : p.aiming ? 2.6 : p.tool === 3 ? 3.1 : 4.3, up = car ? (FLEET[car.kind]?.eye ?? 1.6) : p.swimming ? 1.2 : 1.55;
+    const far = car ? (FLEET[car.kind]?.cam ?? 7) * (this.c.aspect < .8 ? 1.45 : 1) : p.aiming ? 2.6 : p.tool === 3 ? 3.1 : 4.3, up = car ? (FLEET[car.kind]?.eye ?? 1.6) : p.swimming ? 1.2 : p.low ? 1.02 : 1.55;
     const sx = car || p.tool < 2 ? 0 : this.c.aspect < .8 ? .32 : .55, ty = damp(this.ty ?? p.y + up, (car ? car.y : p.y) + up, 14, dt), tx = (car ?? p).x - Math.cos(this.yaw) * sx, tz = (car ?? p).z + Math.sin(this.yaw) * sx;
     this.ty = Math.abs(ty - p.y) > 6 ? p.y + up : ty;
     const cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;
@@ -258,6 +261,8 @@ class Game {
     if (c === 'KeyF' && p.down <= 0) { if (p.car) p.leave(); else { const v = this.nearCar(); if (v) p.enter(v); } }
     if (c === 'KeyE') { const a = this.jobs.action(); if (a && !a.hold) a.run(); if (a?.hold || this.ui.talking || this.ui.isOpen) this.input.setAuto(false); }
     if (c === 'KeyQ' && !p.car && p.down <= 0) this.input.setAuto(!this.input.auto);
+    if (c === 'KeyC') p.duck(!p.low);
+    if ((c === 'ShiftLeft' || c === 'ShiftRight') && p.low) p.duck(false);
     if (c === 'KeyG' && !p.car) this.farm.seedPanel();
     if (c === 'KeyX') this.jobs.stop('เลิกงานแล้ว');
     const n = +c.slice(5);

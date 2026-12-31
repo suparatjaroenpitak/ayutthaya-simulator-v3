@@ -15,7 +15,7 @@ export class Player extends Person {
   constructor(g, x, z) {
     super('man', x, z, 0);
     Object.assign(this, { g, car: null, vy: 0, speed: 0, stamina: 100, food: 80, energy: 90, money: 500, tool: 0, ammo: { bomb: 6, launcher: 4 }, busy: 0, down: 0, air: false, isPlayer: true, keep: true });
-    Object.assign(this, { guns: Object.fromEntries(Object.keys(GUNS).map((k) => [k, { own: false, mag: 0 }])), licence: false, armor: 0, gunT: 0, reloadT: 0, aimT: 0, gunP: 0 });
+    Object.assign(this, { guns: Object.fromEntries(Object.keys(GUNS).map((k) => [k, { own: false, mag: 0 }])), licence: false, armor: 0, gunT: 0, reloadT: 0, aimT: 0, gunP: 0, low: false });
     for (const k in GUNS) this.ammo[k] = 0;
     this.shirt = lin(0xc4161c); this.pants = lin(0x2f3f5c); this.skin = lin(0xc68c62); this.hair = lin(0x14100e);
   }
@@ -31,6 +31,20 @@ export class Player extends Person {
 
   gunMat() { const a = this.aiming; return hold(this, A.joints.hand_r, this.yaw, a ? (this.reloadT > 0 ? -.7 : this.aimT > 0 ? this.gunP : -this.g.cam.pitch + .05) : -.95); }
 
+  /** What the body does with a gun in the hands. */
+  gunClip(G) { const v = this.speed > .4; return G.clip + (this.low ? (v ? 'Creep' : 'Crouch') : v ? 'Walk' : ''); }
+
+  /** Crouch or stand up. There is no standing up under something low. true = done */
+  duck(on) {
+    if (on === this.low) return true;
+    if (on) { if (this.car || this.down > 0 || this.air || this.swimming || this.hp <= 0) return false; } else if (!this.car && this.down <= 0 && this.hp > 0) {
+      const q = { x: this.x, z: this.z }; this.g.phys.walls(q, .3, this.y + 1.2, this.y + 1.7);
+      if (Math.hypot(q.x - this.x, q.z - this.z) > .04) { this.g.ui.toast('ตรงนี้เตี้ย ลุกไม่ได้'); return false; }
+    }
+    this.low = on; this.g.input.lowered(on);
+    return true;
+  }
+
   get swimming() { return !this.car && M.sample(M.water, this.x, this.z) < 0 && this.y < -.2; }
 
   update(dt, I) {
@@ -43,6 +57,7 @@ export class Player extends Person {
     this.food = Math.max(0, this.food - dt * .035);
     this.energy = Math.max(0, this.energy - dt * .022);
     if (this.hp <= 0) { /* knocked out: main.js takes over */ } else if (this.food <= 0 || this.energy <= 0) this.hp = Math.max(5, this.hp - dt * .4); else if (this.food > 35 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * .7);
+    if (this.low && (this.car || this.down > 0 || this.hp <= 0 || this.swimming)) this.duck(false);
     if (this.car) { this.inCar(dt, I); return; }
     if (this.down > 0) {
       this.down -= dt;
@@ -53,14 +68,14 @@ export class Player extends Person {
       return;
     }
     const yaw = g.cam.yaw, mx = I.x, mz = I.z, l = Math.hypot(mx, mz), wx = Math.sin(yaw) * mz - Math.cos(yaw) * mx, wz = Math.cos(yaw) * mz + Math.sin(yaw) * mx;
-    const swim = this.swimming, sprint = I.sprint && this.stamina > 2 && l > .3;
-    const want = l < .08 ? 0 : swim ? 2.1 : I.walk ? 1.4 : (sprint ? 6.4 : 3.8) * Math.min(1, l * 1.1) * (this.busy > 0 ? .25 : 1) * (this.energy < 12 ? .7 : 1) * (this.aiming ? .62 : 1);
+    const swim = this.swimming, sprint = I.sprint && !this.low && this.stamina > 2 && l > .3;
+    const want = l < .08 ? 0 : swim ? 2.1 : this.low ? 1.7 * Math.min(1, l * 1.1) * (this.busy > 0 ? .4 : 1) : I.walk ? 1.4 : (sprint ? 6.4 : 3.8) * Math.min(1, l * 1.1) * (this.busy > 0 ? .25 : 1) * (this.energy < 12 ? .7 : 1) * (this.aiming ? .62 : 1);
     this.speed = damp(this.speed, want, 10, dt);
     this.stamina = clamp(this.stamina + (sprint ? -11 : 9) * dt, 0, 100);
     if (l > .08) { this.dx = wx / l; this.dz = wz / l; this.yaw = turn(this.yaw, Math.atan2(wx, wz), 11 * dt); }
     this.x += (this.dx ?? 0) * this.speed * dt; this.z += (this.dz ?? 0) * this.speed * dt;
     if ((TOOLS[this.tool].id === 'launcher' && I.aim) || this.aiming) this.yaw = turn(this.yaw, yaw, 14 * dt);
-    g.phys.walls(this, .36, this.y + .52, this.y + 1.7);
+    g.phys.walls(this, .36, this.y + .52, this.y + (this.low ? 1.2 : 1.7));
     for (const o of g.world.postsNear(this.x, this.z, .28)) { const m = A.models[o.m]; if (m.radius > .8 && m.kind === 'tree') continue; const dx = this.x - o.x, dz = this.z - o.z, d = Math.hypot(dx, dz) || 1, q = Math.min(m.radius, .75) * (o.s ?? 1) + .28; if (d < q) { this.x = o.x + dx / d * q; this.z = o.z + dz / d * q; } }
     for (const c of g.vehicles) {
       if (Math.abs(c.x - this.x) > 7 || Math.abs(c.z - this.z) > 7) continue;
@@ -72,7 +87,8 @@ export class Player extends Person {
     }
     this.x = clamp(this.x, -2480, 2480); this.z = clamp(this.z, -2480, 2480);
     const h = M.sample(M.water, this.x, this.z) < -1.5 && this.y < .5 ? -.72 : g.phys.floor(this.x, this.z, this.y, this.air ? .25 : .58);
-    if (I.jump && !this.air && !swim && this.busy <= 0) { this.vy = 5.4; this.air = true; this.play('Jump', 1.1); this.t = .55; }
+    if (!I.jump) this.held0 = false; else if (this.low && !this.held0) { this.held0 = true; this.duck(false); }          // the jump key first of all gets up
+    if (I.jump && !this.held0 && !this.air && !swim && this.busy <= 0) { this.vy = 5.4; this.air = true; this.play('Jump', 1.1); this.t = .55; }
     if (this.air || this.y > h + .35) {
       this.air = true;
       this.vy -= 13.5 * dt;
@@ -81,8 +97,9 @@ export class Player extends Person {
     } else { this.y = damp(this.y, h, 16, dt); this.vy = 0; }
     if (this.busy > 0 && ['Swing', 'Throw', 'Wai', 'Hoe', 'Plant', 'Water', 'Reap'].includes(this.clip)) return;
     if (swim) this.play('Swim', .5 + this.speed * .4);
-    else if (this.air) { if (this.clip !== 'Jump') { this.play('Jump'); this.t = .8; } } else if (this.aiming) this.play(this.gun.clip + (this.speed > .4 ? 'Walk' : ''), this.speed > .4 ? Math.max(.7, this.speed / 1.6) : 1);
-    else if (TOOLS[this.tool].id === 'launcher' && I.aim && this.speed < .4) this.play('Aim');
+    else if (this.air) { if (this.clip !== 'Jump') { this.play('Jump'); this.t = .8; } } else if (this.aiming) this.play(this.gunClip(this.gun), this.speed > .4 ? Math.max(.7, this.speed / (this.low ? 1.1 : 1.6)) : 1);
+    else if (TOOLS[this.tool].id === 'launcher' && I.aim && this.speed < .4 && !this.low) this.play('Aim');
+    else if (this.low) this.play(this.speed > .25 ? 'Creep' : 'Crouch', this.speed > .25 ? this.speed / 1.1 : 1);
     else if (this.speed > 2) { this.play('Run', this.speed / 3.1); this.stepT = (this.stepT ?? 0) + dt * this.speed; if (this.stepT > 1.5) { this.stepT = 0; g.sound.step(); } } else if (this.speed > .25) this.play('Walk', this.speed / 1.35);
     else this.play('Idle');
   }

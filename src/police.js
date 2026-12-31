@@ -19,9 +19,9 @@ export class Police {
 
   /** Does one of them have a free view of the player? */
   look() {
-    const g = this.g, p = g.player, far = g.hour < 5.5 || g.hour > 19 ? 42 : 60;
+    const g = this.g, p = g.player, far = (g.hour < 5.5 || g.hour > 19 ? 42 : 60) * (p.low ? .6 : 1), top = p.low ? .75 : 1.4;
     return [...this.cars.filter((c) => c.driver), ...this.men.filter((m) => !(m.downT > 0))].some((c) => {
-      const dx = p.x - c.x, dy = p.y - c.y - .1, dz = p.z - c.z, l = Math.hypot(dx, dy, dz) || 1;
+      const dx = p.x - c.x, dy = p.y + top - c.y - 1.5, dz = p.z - c.z, l = Math.hypot(dx, dy, dz) || 1;
       return l < 3 || (l < far && g.phys.ray(c.x, c.y + 1.5, c.z, dx / l, dy / l, dz / l, l).t >= l - .5);
     });
   }

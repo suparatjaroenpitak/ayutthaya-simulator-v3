@@ -210,9 +210,9 @@ export class Gang {
     for (const c of g.vehicles) if (Math.hypot(c.vx ?? 0, c.vz ?? 0) > 4 && dist(c, t) < 1.7) { this.hit(t, 200, { x: c.vx / 9, z: c.vz / 9 }, c === p.car); return; }
     if ((t.lookT = (t.lookT ?? i * .06) - dt) < 0) {                                // one look every quarter of a second
       t.lookT = .25;
-      const y = t.y + 1.5, ey = q.y + 1.2 - y, l = Math.hypot(dx, ey, dz);
+      const y = t.y + 1.5, ey = q.y + (p.low ? .8 : 1.2) - y, l = Math.hypot(dx, ey, dz);
       t.sees = d < 60 && !g.losing && g.phys.ray(t.x, y, t.z, dx / l, ey / l, dz / l, l).t >= l - .5;
-      if (t.sees && d < (t.gun ? 21 : 15)) this.alarm(t);
+      if (t.sees && d < (t.gun ? 21 : 15) * (p.low ? .5 : 1)) this.alarm(t);          // somebody who creeps is noticed late
       if (t.mood === 'hunt' && (d > 75 || g.losing)) t.mood = 'idle';
     }
     t.stun -= dt; t.cool -= dt; t.aim = false;
@@ -223,7 +223,7 @@ export class Gang {
       if (h > .7) { mx = hx / h; mz = hz / h; v = 1.4; t.yaw = turn(t.yaw, Math.atan2(mx, mz), 7 * dt); t.play('Walk'); } else t.play('Idle');
     } else if (t.gun && t.sees && d < (t.gun === 'shotgun' ? 13 : 34)) {
       const G = GUNS[t.gun]; t.aim = true;
-      t.yaw = turn(t.yaw, Math.atan2(dx, dz), 9 * dt); t.pitch = Math.atan2(q.y + 1.1 - t.y - 1.4, d);
+      t.yaw = turn(t.yaw, Math.atan2(dx, dz), 9 * dt); t.pitch = Math.atan2(q.y + (p.low ? .7 : 1.1) - t.y - 1.4, d);
       if ((t.sideT -= dt) < 0) { t.sideT = 1 + Math.random() * 2; t.side = [1, -1, 0][Math.floor(Math.random() * 3)]; }
       const back = d < 5 ? -1 : 0; mx = dz / d * t.side + dx / d * back; mz = -dx / d * t.side + dz / d * back; v = t.side || back ? 1.25 : 0;
       t.play(v ? G.clip + 'Walk' : G.clip);

@@ -269,11 +269,35 @@ def custom():
     ]
 
 
+def low(lean, armsfree=True):
+    """Crouched: still (one foot in front, the heel of the other one up) and creeping. Feet stay on the ground by the leg IK of the skill."""
+    out, n = [], 60
+    A, B = sk.J["foot_r"] * [1.1, 1, 1], sk.J["ball_r"] * [1.1, 1, 1]
+    up, back = 34, np.array([0, .21, 0])
+    feet = {"l": (sk.J["foot_l"] * [1.15, 1, 1] + [0, -.17, 0], 0, 0), "r": (B + rig.rot(X, up) @ (A - B) + back, up, -up)}
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        b = math.sin(a)
+        p = anim.trunk(anim.arms(sk, 70, (34 + b, 30 + b), (64, 60)), 4, lean - .8 * b)
+        p["pelvis"] = rig.rot(X, lean * .35)
+        mv = np.array([0, .05, -.40 + .002 * b])
+        anim.level_head(sk, p, mv, 2 * math.sin(a), 0)
+        out.append((anim.legs(sk, p, mv, feet), mv))
+    still = {"frames": out + [out[0]], "loop": True, "speed": 0, "planted": True}
+    drop = anim.reach_drop
+    anim.reach_drop = lambda *a: drop(*a) + .30                     # the same gait with the hips lower: the knees stay bent
+    creep = anim.gait(sk, 1.1, 1.0667, .62, 6, 24, .07, .008, lean + 4, 16, (58, 6), 5, 70, .95)
+    anim.reach_drop = drop
+    return still, creep
+
+
 def armed(clips):
     """Standing and walking with a pistol in both hands or a long gun at the shoulder: legs from Idle and Walk, arms by two-bone IK to the grips."""
     out = {}
     for n, turn, grip in (("Gun", 0, {"r": (-.03, -.47, 1.36), "l": (.03, -.45, 1.33)}), ("Rifle", -14, {"r": (-.12, -.27, 1.28), "l": (-.075, -.52, 1.33)})):
-        for m, base in ((n, "Idle"), (n + "Walk", "Walk")):
+        for m, base in ((n, "Idle"), (n + "Walk", "Walk"), (n + "Crouch", "_still"), (n + "Creep", "_creep")):
+            if base not in clips:
+                continue
             fr = []
             for p, mv in clips[base]["frames"]:
                 p = {b: (rig.rot(*q) if isinstance(q, tuple) else q) for b, q in p.items()}
@@ -298,6 +322,10 @@ def main():
         n, k = anim.from_json(sk, p)
         clips[n] = k
     clips.update(armed(clips))
+    # crouching came later: at the end, so that the numbers of the other clips stay as they are
+    clips["Crouch"], clips["Creep"] = low(30)
+    a, b = low(9)
+    clips.update({k: v for k, v in armed({**clips, "_still": a, "_creep": b}).items() if k not in clips})
     # bone matrices per frame, y-up: v' = M v, 3 rows of 4
     C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
     rows, info = [], {}
