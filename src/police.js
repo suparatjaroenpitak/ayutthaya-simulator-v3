@@ -113,6 +113,6 @@ export class Police {
     } else g.crowd.drive(c, dt);
   }
 
-  clear() { for (const c of this.cars) { const i = this.g.vehicles.indexOf(c); if (i >= 0 && c !== this.g.player.car) this.g.vehicles.splice(i, 1); } this.cars = []; this.men = []; this.last = null; this.seen = false; this.arrest = 0; this.tip = 0; }
+  clear() { for (const c of this.cars) { const i = this.g.vehicles.indexOf(c); if (i >= 0 && c !== this.g.player.car) this.g.vehicles.splice(i, 1); } this.cars = []; this.men = []; this.last = null; this.seen = false; this.arrest = 0; this.tip = 0; this.quiet = 0; }
 }
 void Vehicle;

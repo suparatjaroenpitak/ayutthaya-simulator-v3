@@ -8,7 +8,7 @@ import { clamp, hash2, lerp, noise2, smooth } from './util.js';
 const HI = { tree: 1.25, building: 1.3, temple: 2, ruin: 1.6, plant: .8 };           // ultra level: farther for the big things
 const CS = 125, CN = 40;                                       // cells
 export const cellOf = (x, z) => clamp(Math.floor((z + 2500) / CS), 0, CN - 1) * CN + clamp(Math.floor((x + 2500) / CS), 0, CN - 1);
-const FAR = { crop: [22, 60, 170], tool: [18, 45, 80], building: [95, 300, 2600], temple: [190, 600, 4500], ruin: [150, 480, 4500], tree: [55, 170, 1150], plant: [40, 80, 130], pole: [70, 170, 420], prop: [50, 100, 190], prop0: [120, 400, 900] };
+const FAR = { crop: [22, 60, 170], tool: [18, 45, 80], building: [95, 300, 2600], temple: [190, 600, 4500], ruin: [150, 480, 4500], tree: [55, 170, 1150], plant: [40, 80, 130], pole: [70, 170, 420], prop: [50, 100, 190], small: [16, 30, 55], prop0: [120, 400, 900] };
 
 const T16 = new Array(16), low = (m, k) => { for (let i = 0; i < 16; i++) T16[i] = m[i]; T16[4] *= k; T16[5] *= k; T16[6] *= k; return T16; };
 
@@ -44,6 +44,7 @@ export class World {
     this.rain = 0;
     this.mat = cityMaterial();
     this.glassMat = cityMaterial({ glass: true });
+    this.clearMat = cityMaterial({ glass: true, clear: true });
     this.fine = new Fine(this);
     this.lush = false;                                          // the ultra lawn
     this.xr = 0;                                                // > 0: metres in which the finest level is drawn (fine.js)
@@ -318,7 +319,7 @@ export class World {
   batch(m, l) {
     if (l === 'x' && !A.models[m].geo.x) l = 'h';
     const k = m + l;
-    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass'; this.batches[k] = g ? new Batch(this.scene, g, pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
+    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass' || l === 'pane'; this.batches[k] = g ? new Batch(this.scene, g, l === 'pane' ? this.clearMat : pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
     return this.batches[k];
   }
 
@@ -354,6 +355,8 @@ export class World {
           if (q > F[2] * D) continue;
           this.batch(m, l)?.push(o.mx, o.c);
           if ((l === 0 || l === 'h' || l === 'x') && !A.models[o.m].geo.h && A.models[o.m].geo.in && q - A.models[o.m].reach < 9 + 13 * D) this.batch(m, 'in').push(o.mx, o.c);
+          if (A.models[o.m].geo.pane && q - A.models[o.m].reach < 8 + 14 * D) this.batch(m, 'pane').push(o.mx, o.c);
+          if (A.models[o.m].slots && q - A.models[o.m].reach < 24 * D) this.slots(o, camera.position, D);
           this.seen++;
         }
       }
@@ -362,6 +365,21 @@ export class World {
     if (this.lush) this.lawn(cx, cz);
     for (const q of this.chunks) { const s = q.geometry.boundingSphere, d = Math.hypot(s.center.x - cx, s.center.z - cz); q.geometry.setIndex(q.userData.ix[d < 520 ? 0 : 1]); }
     this.dome.position.copy(camera.position);
+  }
+
+  /** The props that stand in a building. live = chunks that are left of it: what lost its floor or wall is gone. */
+  slots(o, c, D, live) {
+    const L = o.sl ??= A.models[o.m].slots.map(([m, x, y, z, yaw, s]) => {
+      const a = Math.cos(o.yaw), b = Math.sin(o.yaw), q = A.models[m], w = { m, x: o.x + x * a + z * b, y: o.y + y, z: o.z - x * b + z * a, yaw: o.yaw + yaw, s, p: [x, y, z], r: Math.hypot(...q.size) / 2 };
+      w.mx = this.matrixOf(w); return w;
+    });
+    for (const w of L) {
+      const q = Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z);
+      if (q > (9 + 17 * w.r) * D || (live && !live.some((k) => [0, 1, 2].every((i) => w.p[i] > k.b[i] - .3 && w.p[i] < k.b[i + 3] + .3)))) continue;
+      const g = A.models[w.m].geo;
+      this.batch(w.m, g.h && q < (2.5 + 4 * w.r) * Math.min(1, D) ? 'h' : q < (5 + 7 * w.r) * D ? 0 : q < (7 + 12 * w.r) * D ? 1 : 2)?.push(w.mx);
+      if (g.pane) this.batch(w.m, 'pane').push(w.mx);
+    }
   }
 
   grass(cx, cz, D) {

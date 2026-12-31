@@ -10,6 +10,7 @@ const ok = (c, m, v = '') => { if (!c) throw new Error(`${m} ${JSON.stringify(v)
 // waits in game time: without a graphics card frames are slow and real seconds say little
 const played = async (p, s) => { const t = await p.evaluate(() => game.time); await p.waitForFunction((x) => game.time > x, t + s, { timeout: 40000 }); };
 
+const TOWN = -1831353277;                                                  // checksum of the old part of the map
 const T = {
   async walk({ p, ev }) {
     await ev(() => { game.manual = false; });
@@ -71,6 +72,29 @@ const T = {
       return out;
     });
     ok(!r.bad.length && r.kinds >= 17, 'rooms that cannot be reached', r);
+  },
+  /** All hundred props are in the world, none blocks a road, a door or stands in a wall, and the rooms are dressed. */
+  async props({ ev }) {
+    const r = await ev(() => {
+      const M = game.M, A = game.A.models, all = Object.keys(A).filter((k) => A[k].no), used = new Set(), bad = [], out = [], bare = [], B = M.items.filter((o) => M.isBuilding(o.m)), first = {};
+      for (const o of M.items) { if (A[o.m].no) used.add(o.m); for (const s of A[o.m].slots ?? []) used.add(s[0]); if (A[o.m].slots) first[o.m] ??= o; }
+      const cell = new Map(), C = 60, key = (x, z) => `${Math.round(x / C)},${Math.round(z / C)}`; for (const o of B) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const k = key(o.x + i * C, o.z + j * C); cell.set(k, [...(cell.get(k) ?? []), o]); }
+      let n = 0;
+      for (const o of M.items) {
+        if (!A[o.m].no || !A[o.m].radius || ['manhole', 'trafficlight', 'lamp', 'powerpole'].includes(o.m)) continue;
+        n++;
+        for (const q of cell.get(key(o.x, o.z)) ?? []) for (const a of A[q.m].rooms ?? []) { const c = Math.cos(q.yaw), s = Math.sin(q.yaw), x = q.x + a[0] * c + a[2] * s, z = q.z - a[0] * s + a[2] * c; if (Math.hypot(x - o.x, z - o.z) < .5) bad.push([o.m, q.m]); }
+        for (const q of cell.get(key(o.x, o.z)) ?? []) { const c = Math.cos(q.yaw), s = Math.sin(q.yaw), dx = o.x - q.x, dz = o.z - q.z, u = dx * c - dz * s, v = dx * s + dz * c; if ((A[q.m].col ?? []).some((b) => b[1] < .9 && b[4] > .9 && u > b[0] && u < b[3] && v > b[2] && v < b[5])) out.push([o.m, q.m]); }
+      }
+      for (const k in first) if (!A[k].slots.length) bare.push(k);
+      return { all: all.length, miss: all.filter((k) => !used.has(k)), n, bad: bad.slice(0, 6), out: out.slice(0, 6), outN: out.length, bare };
+    });
+    ok(r.all === 100 && !r.miss.length && r.n > 5000 && !r.bad.length && !r.outN && !r.bare.length, 'props', r);
+    // saved games name things by their number: the first 15955 must stay where they are (spirit houses were moved out of walls once)
+    const town = await ev(() => { let h = 0; for (const o of game.M.items.slice(0, 15955)) if (o.m !== 'spirithouse' && !o.dark) for (const v of [o.m.length, Math.round(o.x * 10), Math.round(o.z * 10)]) h = (Math.imul(h, 31) + v) | 0; return h; });
+    ok(town === TOWN, 'the town has moved: old saved games would break', town);
+    const d = await ev(() => { game.world.begin(game.cam.c); game.render(.02); return game.R.info.programs.every((p) => !p.diagnostics || p.diagnostics.runnable); });
+    ok(d, 'shader');
   },
   async destroy({ ev }) {
     const r = await ev(() => { game.police.spawn = () => {}; const seen = {}, bad = []; for (const o of game.M.items) { if (!game.M.isBuilding(o.m) || seen[o.m]) continue; seen[o.m] = 1; const s = game.M; void s; game.player.hp = 100; game.player.down = 0; const L = game.destroy.state(o), n0 = L.left; if (game.destroy.unsupported(L).length) bad.push([o.m, 'falls by itself']); for (let i = 0; i < 40 && L.left > n0 * .3; i++) { const a = i * 2.4, k = L.L.filter((c) => L.alive[c.i])[0]; if (!k) break; const c = Math.cos(o.yaw), q = Math.sin(o.yaw); void a; game.destroy.hit(o.x + k.c[0] * c + k.c[2] * q, o.y + k.c[1], o.z - k.c[0] * q + k.c[2] * c, 4.6, 2.6); } if (L.left > n0 * .3) bad.push([o.m, L.left, n0]); } run(3); return { kinds: Object.keys(seen).length, bad, bodies: game.destroy.bodies.length }; });

@@ -6,7 +6,7 @@ const [out = 'shots', q = 'high', only = ''] = process.argv.slice(2), W = +(proc
 const SHOTS = {                                                   // [x, y, z] of the eye, the point it looks at, hour, rain
   street: [[704, 3.9, -205], [698, 5.2, -60], 9.5], morning: [[704, 3.9, -205], [698, 6.5, -60], 7.1], temple: [[0, 0, 0], [0, 0, 0], 16.6], field: [[0, 0, 0], [0, 0, 0], 8.2], river: [[0, 0, 0], [0, 0, 0], 17.3],
   shop: [[0, 0, 0], [0, 0, 0], 11], night: [[704, 3.9, -205], [698, 5.2, -60], 20.5], rain: [[704, 3.9, -205], [698, 5.2, -60], 14, 1],
-  brick: [[0, 0, 0], [0, 0, 0], 15.6], tree: [[0, 0, 0], [0, 0, 0], 9.5], front: [[0, 0, 0], [0, 0, 0], 9.5], cart: [[0, 0, 0], [0, 0, 0], 9.5], people: [[704, 3.75, -204.2], [704, 3.4, -202.6], 9.5], car: [[704, 3.6, -205], [704, 2.8, -199.6], 9.5],      // close, for the finest models
+  brick: [[0, 0, 0], [0, 0, 0], 15.6], tree: [[0, 0, 0], [0, 0, 0], 9.5], front: [[0, 0, 0], [0, 0, 0], 9.5], cart: [[0, 0, 0], [0, 0, 0], 9.5], people: [[704, 3.75, -204.2], [704, 3.4, -202.6], 9.5], camp: [[0, 0, 0], [0, 0, 0], 16.8], pier: [[0, 0, 0], [0, 0, 0], 9.5], yard: [[0, 0, 0], [0, 0, 0], 9.5], depot: [[0, 0, 0], [0, 0, 0], 10], stop: [[0, 0, 0], [0, 0, 0], 9.5], car: [[704, 3.6, -205], [704, 2.8, -199.6], 9.5],      // close, for the finest models
 };
 (async () => {
   fs.mkdirSync(out, { recursive: true });
@@ -21,6 +21,9 @@ const SHOTS = {                                                   // [x, y, z] o
       if (k === 'field') { e = [f.x + 34, G(f.x + 34, f.z + 40) + 1.7, f.z + 40]; t = [f.x - 40, 3.5, f.z - 60]; }
       const by = (m, d, h, y) => { const q = M.items.find((i) => i.m === m), s = Math.sin(q.yaw), c = Math.cos(q.yaw); e = [q.x + d * s + d * .4 * c, q.y + h, q.z + d * c - d * .4 * s]; t = [q.x, q.y + y, q.z]; };
       if (k === 'brick') by('chedi_s', 7.5, 1.7, 2.4); if (k === 'tree') by('mango', 4.4, 1.7, 2.2); if (k === 'front') by('shopwood', 12, 1.8, 2.6); if (k === 'cart') by('cart0', 2.6, 1.6, .9);
+      if (k === 'yard') by('fence', 7, 1.8, .7); if (k === 'depot') by('forklift', 6, 1.8, 1); if (k === 'stop') by('busshelter', 6, 1.8, 1.4);
+      if (k === 'camp') { const q = M.camps[6]; e = [q.x + 4.2, G(q.x, q.z) + 1.7, q.z + 3.4]; t = [q.x, G(q.x, q.z) + .5, q.z]; }
+      if (k === 'pier') { const w = M.piers[1], a = w.yaw; e = [w.x + 1 * Math.sin(a) * 5, 3.3, w.z + Math.cos(a) * 5]; t = [w.x - Math.sin(a) * 3 + Math.cos(a) * 1.5, 1.2, w.z - Math.cos(a) * 3 - Math.sin(a) * 1.5]; }
       if (k === 'people') ['woman', 'man', 'officer'].forEach((q, i) => { const o = new g.Person(q, 703 + i, -202.4 + .2 * i, Math.PI); g.crowd.peds.push(o); });
       if (k === 'car') { const v = new g.Vehicle('sedan', 704, -199.6, .7); g.vehicles.push(v); }
       if (k === 'river') { const w = M.piers[0]; e = [w.x, 3.6, w.z]; t = [w.x + (w.bx - w.x) * 6, 1.5, w.z + (w.bz - w.z) * 6 + 40]; }

@@ -6,7 +6,9 @@ from im3d import geo
 
 
 NS = {}                                          # namespace of make_world.py: its B, geo, HD change with the detail level
+KEEP = []                                        # (x, y, z, r): places in front of stairs and doorways that stay free
 ROOMS = []                                       # one point per room, on its floor; a test walks to every one of them
+USE = {1: "food", 2: "gold", 3: "food", 10: "repair", 11: "drug", 13: "food", 14: "repair"}      # what the shop behind a sign sells
 GOODS = ("d9482b", "3a7ec2", "e8b52c", "59a14f", "a34a8c", "f0ece0", "e07b39", "2f8f8a")
 
 
@@ -29,8 +31,14 @@ def tag(gs, **k):
     return gs
 
 
-def room(x, y, z):
-    ROOMS.append((x, y, z))
+def room(x, y, z, theme=None):
+    ROOMS.append((x, y, z, theme))
+
+
+def S(*a, **k):
+    """A prop of things.py as part of the furniture, see dress.py."""
+    import dress
+    return dress.S(*a, **k)
 
 
 # ---------------------------------------------------------------- doors in outer walls (used by both versions of wall())
@@ -106,6 +114,7 @@ class Flight:
 
     def steps(s, z, mat="Wood", rail="Wood"):
         h, w = s.rise / (s.n + 1), s.w
+        KEEP.extend([(*s.turn(-w / 2, -.45), z, .6), (*s.turn(-w / 2, s.run + .45), z + s.rise, .6)])
         o = [B(-w / 2, s.tread * (i + .5), h * (i + 1) - .05, w - .06, s.tread + .03, .05, mat) for i in range(s.n)]
         for x in (-.03, -w + .03):
             o.append(geo.prism([(0, 0), (s.tread, 0), (s.run + .02, s.rise - h - .05), (s.run + .02, s.rise - .06), (0, h * .8)], .05, 0, 1, mat).rot("Z", 90).move(x, 0, 0).nocol())
@@ -130,6 +139,8 @@ def part(x, y, L, H, ops, mat="Plaster", r=0, z=0, t=.1, frame="PaintedWood#7a4a
     """Inner wall from (x, y) along +X (r = 90: along +Y) with doorways [(x, w)]."""
     o = [geo.panel(L, H, t, [(a, 0, w, min(2.15, H - .15)) for a, w in ops], 0, 1, mat)]
     for a, w in ops:
+        q = math.radians(r)
+        KEEP.append((x + (a + w / 2) * math.cos(q), y + (a + w / 2) * math.sin(q), z, .75))
         h = min(2.15, H - .15)
         o += [B(a + .03, 0, 0, .06, t + .05, h, frame).nocol(), B(a + w - .03, 0, 0, .06, t + .05, h, frame).nocol(), B(a + w / 2, 0, h - .06, w, t + .05, .06, frame).nocol()]
     return tag([g.rot("Z", r).move(x, y, z) for g in flat(o)], inside=True)
@@ -159,7 +170,7 @@ def chair(c="8a5a34"):
 
 
 def stool(c="d9482b"):
-    return soft([geo.cylinder(.15, .44, 8, 0, 1, f"Plastic#{c}", r_top=.11)])
+    return [S("redstool")]
 
 
 def bed(w=1.5, c="4f7fb0", post=False):
@@ -180,7 +191,7 @@ def sofa(w=1.8, c="7a8f6a"):
 
 
 def tv(w=1.3):
-    return [B(0, 0, 0, w, .4, .5, "Wood")] + soft([B(0, .05, .56, w * .8, .05, .5, "Plastic#15181b"), B(0, .02, .6, w * .74, .02, .42, "Window*"), B(0, .05, .5, .3, .16, .06, "Plastic#15181b")])
+    return [B(0, 0, 0, w, .4, .5, "Wood")] + [S("retrotv", 0, .03, .5)]
 
 
 def shelf(w=1.2, h=1.8, k=0, d=.38, n=4, m="PaintedMetal#dfe5e8", both=False):
@@ -205,7 +216,7 @@ def books(w=1.2, h=1.9, k=0):
 
 def counter(w=1.8, c="b98a5a", till=True):
     o = [B(0, 0, 0, w, .55, .92, f"PaintedWood#{c}"), B(0, 0, .92, w + .08, .63, .05, "PaintedMetal#e8e8e4")]
-    return o + (soft([B(-w / 4, 0, .97, .34, .3, .14, "Plastic#2b2f33"), B(-w / 4, .1, 1.1, .3, .05, .2, "Window*")]) if till else [])
+    return o + ([S("cashregister", -w / 4, 0, .97, 180)] if till else [])
 
 
 def glasscase(w=1.4, k=0):
@@ -213,13 +224,15 @@ def glasscase(w=1.4, k=0):
 
 
 def fridge(w=.7, glass=False):
-    return [B(0, 0, 0, w, .65, 1.75, "PaintedMetal#eef1f1")] + soft([B(0, -.34, .12, w - .1, .02, 1.5, "Window*") if glass else B(0, -.335, 1.1, w - .04, .02, .02, "Steel"), B(w / 2 - .08, -.36, .9, .03, .04, .4, "Steel")])
+    if not glass:
+        return [S("retrofridge")]
+    return [B(0, 0, 0, w, .65, 1.75, "PaintedMetal#eef1f1")] + soft([B(0, -.34, .12, w - .1, .02, 1.5, "Window*"), B(w / 2 - .08, -.36, .9, .03, .04, .4, "Steel")])
 
 
 def kitchen(w=1.8):
     o = [B(0, 0, 0, w, .58, .85, "PaintedWood#d8cdb8"), B(0, 0, .85, w + .02, .62, .04, "Concrete#d5d0c8")]
-    return o + soft([B(-w / 4, 0, .89, .62, .36, .07, "Steel"), *[geo.cylinder(.09, .03, 8, 0, 1, "Rubber").move(-w / 4 + s * .16, 0, .96) for s in (-1, 1)], geo.cylinder(.15, .16, 10, 0, 1, "Steel", r_top=.17).move(-w / 4 - .16, 0, .99),
-                    B(w / 4, 0, .86, .5, .4, .045, "Steel#8d9296"), geo.sweep([(w / 4, .22, .89), (w / 4, .22, 1.15), (w / 4, .05, 1.15)], .015, 5, "Steel"), B(0, .16, 1.5, w, .3, .55, "PaintedWood#e6dcc6")])
+    return o + soft([B(-w / 4, 0, .89, .62, .36, .07, "Steel"), *[geo.cylinder(.09, .03, 8, 0, 1, "Rubber").move(-w / 4 + s * .16, 0, .96) for s in (-1, 1)],
+                    B(w / 4, 0, .86, .5, .4, .045, "Steel#8d9296"), geo.sweep([(w / 4, .22, .89), (w / 4, .22, 1.15), (w / 4, .05, 1.15)], .015, 5, "Steel"), B(0, .16, 1.5, w, .3, .55, "PaintedWood#e6dcc6")]) + [S("ricecooker", .02, .1, .89, k=.8), S("wok", -w / 4 - .16, -.02, .985, 90), S("stockpot", -w / 4 + .17, 0, .99, 90, .8)]
 
 
 def desk(w=1.2, pc=True, c="c79a62"):
@@ -245,8 +258,7 @@ def plant():
 
 
 def jar(h=.9):
-    k = h / .92
-    return [geo.lathe([(0, 0), (.34 * k, .02), (.48 * k, .4 * k), (.42 * k, .75 * k), (.30 * k, .85 * k), (.30 * k, .92 * k), (0, .92 * k)], 12, "Clay#a8562f")]
+    return [S("dragonjar", k=h / .86)]
 
 
 def sacks(nx, ny, n=3, c="e9dfc4"):
@@ -277,7 +289,7 @@ def shop_room(kind, x, z, d, h):
             y = f + 2.0 + i * 1.9
             o += put(table(.9, .75, .74, "PaintedMetal#e9ecec", "Steel"), x - 1.05, y, z) + sum([put(stool(GOODS[i]), x - 1.05 + a, y + b, z) for a, b in ((0, -.6), (0, .6))], [])
             o += soft(put([geo.cylinder(.05, .16, 7, 0, 1, "Plastic#e8b52c"), geo.cylinder(.1, .07, 9, 0, 1, "Clay#f0ece0").move(.2, .1, 0)], x - 1.05, y, z + .74))
-        o += put(kitchen(1.7), x + .9, f + 4.9, z, -90) + put(glasscase(1.2, 1), x + 1.3, f + 1.4, z, 90)
+        o += put([S("bamboolamp")], x - 1.05, f + 2.95, z + h - .18) + put(kitchen(1.7), x + .9, f + 4.9, z, -90) + put(glasscase(1.2, 1), x + 1.3, f + 1.4, z, 90)
     elif kind == "clothes":
         o += put(rack(1.6, 0), x - 1.45, f + 1.8, z, 90) + put(rack(1.6, 3), x - 1.45, f + 4.0, z, 90) + put(rack(1.5, 5), x + 1.45, f + 2.0, z, 90) + put(counter(1.4, "d9b7a0"), x + 1.3, f + 4.4, z, 90)
         o += put(soft([B(0, 0, .2, .7, .03, 1.7, "Window")]), x - 1.8, f + 5.6, z, 90)
@@ -286,8 +298,8 @@ def shop_room(kind, x, z, d, h):
     elif kind == "drug":
         o += put(shelf(2.2, 2, 5), x - 1.65, f + 2.0, z, 90) + put(shelf(2.2, 2, 2), x - 1.65, f + 4.4, z, 90) + put(glasscase(1.6, 6), x + 1.3, f + 1.7, z, 90) + put(counter(1.4, "e8f0ea"), x + 1.3, f + 4.2, z, 90)
     elif kind == "repair":
-        o += put(table(1.8, .7, .85, "Steel", "Steel"), x - 1.4, f + 2.2, z, 90) + put(shelf(1.8, 1.8, 1, .4, 4, "PaintedMetal#7a4a2a"), x - 1.6, f + 4.6, z, 90) + soft(put([geo.lathe([(.18, 0), (.3, .02), (.3, .18), (.18, .2), (.18, 0)], 12, "Rubber").move(0, 0, .2 * i) for i in range(4)], x + 1.4, f + 1.4, z))
-        o += put([B(0, 0, 0, .7, .45, .8, "PaintedMetal#c4161c")], x + 1.4, f + 3.2, z, 90)
+        o += put([S("workbench")], x - 1.5, f + 2.2, z, 90) + put([S("vise", .5, -.08), S("drill", 0, .05, r=60), S("drillpress", -.5, 0)], x - 1.5, f + 2.2, z + .86, 90) + put(shelf(1.8, 1.8, 1, .4, 4, "PaintedMetal#7a4a2a"), x - 1.6, f + 4.6, z, 90) + put([S("bigtyre")], x + 1.55, f + 1.4, z)
+        o += put([S("toolcabinet")], x + 1.6, f + 3.2, z, -90)
     else:
         o += put(shelf(2, 1.8, 0), x - 1.65, f + 1.9, z, 90) + put(shelf(2, 1.8, 3), x - 1.65, f + 4.1, z, 90) + put(shelf(1.6, 1.3, 6, .6, 3, both=True), x + .15, f + 3.0, z, 90) + put(fridge(.8, True), x + 1.5, f + 4.6, z, -90) + put(counter(1.3), x + 1.45, f + 1.6, z, 90)
     o += put(lamp(h - .16), x, f + 2.6, z) + put(lamp(h - .16), x - .6, 3, z)

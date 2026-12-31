@@ -1,6 +1,6 @@
 """Buildings, ruins, trees, street furniture and vehicles, built with the im3d kits (mesh-first-modeling, realistic-architecture,
 realistic-hard-surface). Metres, Z up, front = -Y.
-python tools/make_world.py buildings|props|trees|vehicles|farm [--ultra]
+python tools/make_world.py buildings|props|trees|vehicles|farm|things [--ultra]
 --ultra builds the same models with the modelled detail of tools/ultra.py into u_*.pack (only the ultra quality level loads them)."""
 import math
 import sys
@@ -15,13 +15,14 @@ from pack import Pack, flat, run
 import ultra
 import cars
 import interiors as it
+import things
 from interiors import put, room, slab, part, Flight
 
 HD = False                                       # True while the ultra version of a model is being built
 
 B = lambda x, y, z, w, d, h, m, bv=0: geo.box(w, d, h, bv, 1, m, base=True).move(x, y, z)  # noqa: E731  x,y centre, z bottom
 R = np.random.default_rng(7)
-it.NS = globals()
+it.NS = things.NS = globals()
 
 
 def raw(quads, mat):
@@ -122,10 +123,10 @@ def shophouse(units=4, fl=3, wood=False, signs=(1, 2, 3, 11)):
         for i, q in enumerate(up):
             x = -W / 2 + u * (i + .5)
             o += q.steps(z) if f < fl - 1 else []
-            o += (it.flat_room(i + f, x, z, d, h, wood) + q.guard(z)) if f else it.shop_room({1: "food", 2: "gold", 3: "food", 10: "repair", 11: "drug", 13: "food", 14: "repair"}.get(signs[i % len(signs)], "goods"), x, z, d, h)
-            room(x - .6, 3.2, z)
+            o += (it.flat_room(i + f, x, z, d, h, wood) + q.guard(z)) if f else it.shop_room(it.USE.get(signs[i % len(signs)], "goods"), x, z, d, h)
+            room(x - .6, 3.2, z, "home" if f else it.USE.get(signs[i % len(signs)], "goods"))
             if f:
-                room(x + .3, -3.4, z)
+                room(x + .3, -3.4, z, "bed")
         if f:
             o += [B(0, -d / 2 - .45, z - .12, W, .9, .12, "Concrete"), B(0, -d / 2 - .87, z + .85, W, .05, .06, "Steel")]
             o += [B(-W / 2 + .1 + i * (W - .2) / (units * 4), -d / 2 - .87, z, .03, .03, .85, "Steel") for i in range(units * 4 + 1)]
@@ -139,6 +140,16 @@ def shophouse(units=4, fl=3, wood=False, signs=(1, 2, 3, 11)):
             if i % 2 == 0:
                 o += [geo.cylinder(.6, 1.5, 14, 0, 1, "Steel").move(x, 2, z + .6), B(x, 2, z, 1, 1, .6, "Steel")]
             o += [B(x + 1, -d / 2 - .35, .16 + h + 2.5, .8, .3, .55, "Plastic")]
+    n0 = len(o)
+    for s in (-1, 1):                                            # the end walls: two-tone paint, pipes, vents, air conditioners
+        e = lambda a, y, z, w, h, m, t=.05: B(s * (W / 2 + t / 2 + a), y, z, t, w, h, m).nocol()  # noqa: E731
+        o += [e(0, 0, .16, d - .1, 1.25, "PaintedWood#7a5a40" if wood else "Plaster#8fa39a", .02), e(0, 0, 1.41, d - .1, .06, "Concrete", .05), *[e(0, 0, .16 + f * h - .18, d - .1, .16, m if wood else "Concrete", .06) for f in range(1, fl)]]
+        o += [geo.cylinder(.05, fl * h, 7, 0, 1, "Plastic#c9cccc").move(s * (W / 2 + .08), y, .16) for y in (-3.4, 4.6)]
+        for f in range(1, fl):
+            q = .16 + f * h
+            o += [e(0, y, q + 2.3, .5, .3, "Shutter", .05) for y in (-1.6, 2.6)] + [e(.12, 1.0 if f % 2 else -4.6, q + .5, .82, .56, "Plastic#e6e6e0", .3), e(0, 1.0 if f % 2 else -4.6, q + .44, .7, .05, "Steel", .4)]
+    for g in o[n0:]:
+        g.trim = True
     for i in range(units):
         x = -W / 2 + u * (i + .5)
         o += sign(signs[i % len(signs)], 3.4, .85, x, -d / 2 - .95, .16 + h - .75)
@@ -167,14 +178,14 @@ def house_modern():
     o += put(it.bed(1.6, "b0624f"), 3.7, -1.0, .4) + put(it.wardrobe(1.3), 2.2, .25, .4) + put(it.picture(), 4.78, -2.8, 1.7, -90)
     o += put(it.kitchen(2.2), 3.2, 3.5, .4) + put(it.fridge(), 4.5, 2.4, .4, -90) + put(it.table(1, .6), 3.4, 1.0, .4) + [g for a, b in ((-2, -1.4), (3.2, -1.6), (3, 2.2)) for g in put(it.lamp(2.98), a, b, .4)]
     room(-1.5, -1.5, .4)
-    room(2.2, -2.6, .4)
-    room(2.6, 2.4, .4)
+    room(2.2, -2.6, .4, "bed")
+    room(2.6, 2.4, .4, "kitchen")
     o += at(shell(7, 7, 2.9, .16, m, [("w", 1, .3, 2, 2.1), ("w", 4.2, .8, 1.6, 1.4)], [("w", 2.5, .9, 1.6, 1.3)], [("w", 2.6, .9, 1.4, 1.3)], [("d", 1.6, 0, 1.1, 2.15)], 3.58), -1.4, .4)
     o += [B(-1.4, .4, 6.4, 6.7, 6.7, .08, "PaintedWood#efe9dc")] + part(-4.74, .9, 6.68, 2.8, [(4.9, 1.1)], "Plaster", 0, 3.58)
     o += put(it.bed(1.6), -3.8, -.2, 3.58) + put(it.wardrobe(1.4), -1.6, .5, 3.58) + put(it.desk(1.2), -.2, -2.6, 3.58, 180) + put(it.chair(), -.2, -1.9, 3.58) + put(it.rug(1.8, 1.4, "4f7fb0"), -1.9, -1.1, 3.58) + put(it.lamp(2.8), -1.6, -1, 3.58) + put(it.lamp(2.8), 0, 2.2, 3.58)
-    room(-1.4, -1, 3.58)
+    room(-1.4, -1, 3.58, "bed")
     room(.9, 2.6, 3.58)
-    room(3.4, -.5, 3.58)
+    room(3.4, -.5, 3.58, "terrace")
     o += [g.move(-1.4, .4) for g in gable(8.6, 4.6, 2.1, 6.48 + 1.95, wall_mat=m, over=.9)]
     o += [B(3.5, -2.2, 3.58, .05, 3.6, .9, "Steel"), B(3.5, -4, 3.58, 2.9, .05, .9, "Window")]
     o += [B(-5.4, -7.6, 0, .2, .2, 2.6, m), B(-1.5, -7.6, 0, .2, .2, 2.6, m), slope(4.6, 4.2, .4, "Corrugated").move(-3.4, -4, 3.05)]
@@ -193,8 +204,9 @@ def house_thai():
     o += shell(w, d, H, .12, m, [("d", 4, 0, 1.1, 2.1), ("w", 1.2, .8, 1.3, 1.2), ("w", 6.6, .8, 1.3, 1.2)], [("w", 2, .8, 1.2, 1.2), ("w", 5.6, .8, 1.2, 1.2)], [("w", 2.3, .8, 1.2, 1.2)], [("w", 2.3, .8, 1.2, 1.2)], F, frame="Wood", trim="Wood")
     o += [B(0, 0, F + H - .05, w - .1, d - .1, .05, "PaintedWood#b98850").nocol()] + part(1.35, -Y + .12, d - .24, H - .05, [(3.4, 1.1)], "PaintedWood#a5713f", 90, F) + put(it.bed(1.5, "a34a4a", True), 3.4, 1.7, F) + put(it.wardrobe(1.2), 4.1, -1.2, F, -90) + put(it.mat_low(), -2.4, .2, F) + put(it.rug(2.8, 2.6), -2.4, .2, F)
     o += put(it.wardrobe(1.5, 1.1), -2.6, Y - .45, F) + put(it.jar(.6), -4, 2.4, F) + put(it.jar(.45), -4, 1.7, F) + put(it.picture(.7, .5, "c9a24a"), -.9, Y - .1, F + 1.35) + put(it.picture(.7, .5, "c9a24a"), .1, Y - .1, F + 1.35) + put(it.lamp(H - .05), -1.5, 0, F) + put(it.lamp(H - .05), 3, 0, F)
+    o += put([it.S("bamboolamp")], -2.4, .2, F + H - .05)
     room(-1, -1.2, F)
-    room(2.2, -.6, F)
+    room(2.2, -.6, F, "bed")
     for i in range(1, 9):
         o += [B(-X + i, s * (Y + .02), F, .07, .05, H, "Wood") for s in (-1, 1)]
     o += gable(w + 1.5, Y + .9, 3.7, F + H + 3.15, "RoofTile#a3532f!", .28, m, .85, "RoofTile#7a3a22", "PaintedWood#5a2616")
@@ -218,7 +230,7 @@ def house_wood():
     o += [B(0, 0, 3.14, 7.9, 6.9, .05, "PaintedWood#e4ddcc").nocol()] + part(1.3, -3.38, 6.76, 2.84, [(3.6, 1.1)], "PaintedWood#c9d2c8", 90, .3) + put(it.bed(1.5, "6a8f5a"), 3.0, -2.2, .3, 180) + put(it.wardrobe(1.2), 2.4, 3.05, .3) + put(it.sofa(1.7, "b0624f"), -3.4, .2, .3, 90) + put(it.tv(1.1), .95, -1.4, .3, -90)
     o += put(it.rug(1.8, 1.6), -1.7, .2, .3) + put(it.kitchen(2), -2.8, 3.05, .3) + put(it.fridge(), -1.2, 3.0, .3) + put(it.table(1.1, .7), -2.5, 1.7, .3) + put(it.chair(), -1.6, 1.7, .3, -90) + put(it.lamp(2.84), -1.5, 0, .3) + put(it.lamp(2.84), 2.6, 0, .3)
     room(-.8, -1.5, .3)
-    room(2.4, 1.2, .3)
+    room(2.4, 1.2, .3, "bed")
     o += gable(9.4, 4.4, 1.9, 5.1, "Corrugated!", wall_mat=m, over=.9, ridge="Steel")
     o += [slope(8, 2.6, .5, "Corrugated").move(0, -3.4, 3.1), B(-3.8, -5.9, 0, .12, .12, 2.6, "Wood"), B(3.8, -5.9, 0, .12, .12, 2.6, "Wood")]
     return o
@@ -390,7 +402,7 @@ def den():
     o += shell(W, D, H, .2, "BrickNew#d8c2b6", [("d", 13.7, 0, 2.6, 2.6), ("w", 3, 2.6, 3, 1), ("w", 24, 2.6, 3, 1)], [("d", 22, 0, 1.2, 2.2)], [("w", 6, 2.8, 3, .9)], [("w", 6, 2.8, 3, .9)], z)
     o += gable(W + .8, D / 2 + .5, 2.2, z + H + 2.2, "Corrugated#6f6a66", wall_mat="Corrugated#6f6a66", over=.4, ridge="Steel")
     o += [B(0, -D / 2 - .7, z + 2.9, 4.4, 1.5, .14, "PaintedMetal#26211f"), B(0, -D / 2 - 1.46, z + 2.9, 4.4, .05, .14, red), *[B(s * 2.1, -D / 2 - 1.3, z, .1, .1, 2.9, "Steel") for s in (-1, 1)], *[B(x, -D / 2 - .06, z + H - .5, 6, .06, .08, red) for x in (-10, 10)]]
-    a = [B(0, 0, z, W - .5, D - .5, .015, "Fabric#8a3a3c").nocol()]
+    a = [B(0, 0, z, W - .5, D - .5, .015, "Fabric#6e4a46").nocol()]
     seat = lambda x, y, c="7a1f1a": put([geo.cylinder(.2, .06, 9, 0, 1, f"Leather#{c}").move(0, 0, .45), geo.cylinder(.03, .45, 6, 0, 1, "Steel"), geo.cylinder(.17, .02, 9, 0, 1, "Steel")], x, y, z)  # noqa: E731
     for i, (x, y) in enumerate(((-9.5, -4.5), (-9.5, 1.0), (-4.2, -4.5), (-4.2, 1.0))):        # card tables with chips
         t = [geo.cylinder(1.05, .08, 20, .02, 1, "Wood#5f3b20").move(0, 0, .72), geo.cylinder(.93, .012, 20, 0, 1, "Fabric#1c5e3a").move(0, 0, .8).nocol(), geo.cylinder(.16, .72, 10, 0, 1, "Wood#5f3b20", .1), geo.cylinder(.45, .05, 12, 0, 1, "Wood#5f3b20")]
@@ -717,21 +729,8 @@ def guns(P):
 
 
 def props(P):
-    P.add("lamp", [B(0, 0, 0, .4, .4, .5, "Concrete"), geo.cylinder(.09, 7.4, 8, 0, 1, "Steel", .06), geo.sweep([(0, 0, 7.2), (0, -.8, 7.7), (0, -2, 7.8)], .05, 6, "Steel"), B(0, -2.1, 7.68, .3, .9, .14, "PaintedMetal#8f9598"),
-                   B(0, -2.1, 7.64, .22, .7, .04, "PaintedMetal#fff2cf*")], "pole", radius=.25, mass=140)
-    P.add("powerpole", [geo.prism([(-.17, 0), (.17, 0), (.11, 10), (-.11, 10)], .24, 0, 1, "Concrete"), B(0, 0, 9.2, 2.6, .14, .16, "Concrete"), B(0, 0, 8.1, 1.8, .14, .16, "Concrete"),
-                        *[geo.cylinder(.06, .24, 6, 0, 1, "Plastic#7d4a33").move(x, 0, 9.36) for x in (-1.2, -.6, .6, 1.2)], geo.cylinder(.34, 1, 12, 0, 1, "Steel").move(.5, 0, 6.6)], "pole", radius=.28, mass=500)
-    lamp3 = lambda y: [B(0, y - .12, 5.05 + .32 * i, .22, .04, .22, f"PaintedMetal#{c}*") for i, c in enumerate(("1fae4b", "e8a21a", "d9261c"))]  # noqa: E731
-    P.add("trafficlight", [geo.cylinder(.1, 5.8, 8, 0, 1, "PaintedMetal#caa21a"), B(0, -.12, 4.95, .36, .16, 1.1, "PaintedMetal#1c1f22"), *lamp3(-.1)], "pole", radius=.25, mass=160)
-    P.add("bench", [B(0, 0, .42, 1.7, .45, .06, "Wood"), B(0, .24, .6, 1.7, .05, .35, "Wood"), B(-.7, 0, 0, .1, .45, .42, "Concrete"), B(.7, 0, 0, .1, .45, .42, "Concrete")], "prop", radius=.7, mass=45)
-    P.add("bin", [geo.lathe([(0, 0), (.24, 0), (.3, .8), (.32, .86), (.2, 1), (0, 1.02)], 12, "Plastic#2f7d4a!")], "prop", radius=.32, mass=14)
-    P.add("spirithouse", [B(0, 0, 0, .9, .9, .15, "Plaster"), geo.lathe([(0, .15), (.2, .15), (.13, .5), (.13, 1), (.34, 1.2), (0, 1.2)], 10, "Plaster"), B(0, 0, 1.2, .9, .9, .08, "Gold"), B(0, .05, 1.28, .5, .45, .5, "Plaster#f4e3c0"),
-                          *gable(.95, .45, .5, 2.2, "RoofTile#b0441f", ridge="Gold"), geo.cylinder(.05, .6, 6, 0, 1, "Gold", .01).move(0, 0, 2.2), *[geo.sphere(.05, 6, 4, "Plastic#e8b52c").move(x, -.36, 1.33) for x in (-.2, 0, .2)]], "prop", radius=.5, mass=160)
-    for i, c in enumerate(("c9302c", "2f6fb5")):
-        P.add(f"cart{i}", [B(0, 0, .55, 1.8, .9, .5, "Steel"), fit_uv(B(-.3, -.1, 1.05, 1.1, .6, .55, "Window")), slope(2.3, 1.0, .25, f"Fabric#{c}", 0, .04).move(0, 0, 2.35), slope(2.3, 1.0, .25, f"Fabric#{c}", 0, .04).rot("Z", 180).move(0, 0, 2.35),
-                           *[B(x, y, .55, .04, .04, 1.65, "Steel") for x in (-.88, .88) for y in (-.42, .42)], *[g.move(x, 0, .3) for x in (-.7, .7) for g in hk.tyre(.3, .06, .22, 0, segs=12)], geo.cylinder(.28, .35, 12, 0, 1, "Steel").move(.6, 0, 1.05), *sign((1, 3)[i], 1.7, .42, 0, -.5, .58, .03)], "prop", radius=1.0, mass=120)
-    P.add("barrier", [geo.prism([(-.3, 0), (.3, 0), (.2, .25), (.09, .8), (-.09, .8), (-.2, .25)], 2, .02, 1, "PaintedMetal#e8641b").rot("Z", 90)], "prop", radius=.9, mass=60)
-    P.add("crate", [B(0, 0, 0, .9, .9, .9, "Wood", .02), *[B(s * .4, -.46, .02, .1, .03, .86, "Wood#c9a77a") for s in (-1, 1)]], "prop", radius=.55, mass=30)
+    things.add(P, True)
+    P.add("cart1", lambda: things.noodlecart("Fabric#c9302c", "PaintedMetal#c9a24a", True), "prop", l1=(.1, .5), l2=(.3, .22), radius=1.0, mass=120)
     P.add("lotus", [geo.cylinder(r, .02, 9, 0, 1, "Fabric#4f8f3a").move(x, y, .03) for x, y, r in ((0, 0, .5), (.9, .3, .4), (-.6, .8, .45), (.3, -1, .36))] + [geo.lathe([(0, .05), (.1, .1), (.2, .32), (.06, .3), (0, .25)], 7, "Plastic#e77fb0").move(x, y, 0) for x, y in ((.4, .5), (-.3, .3))], "plant")
     P.add("pier", [B(0, i * 1.0 - 5.5, .9, 3, .96, .1, "Wood") for i in range(12)] + [geo.cylinder(.14, 5.4, 8, 0, 1, "Wood").move(x, y, -4) for x in (-1.4, 1.4) for y in (-5.6, -1.8, 1.8, 5.6)], "prop0")
     # one 12 m bridge piece, deck top at z=0, road along Y, 11 m wide
@@ -1299,4 +1298,4 @@ def buildings(P):
 
 if __name__ == "__main__":
     what = PART = sys.argv[1]
-    run(what, {"buildings": buildings, "props": props, "trees": trees, "vehicles": vehicles, "farm": farm}[what], globals(), sys.argv[2:])
+    run(what, {"buildings": buildings, "props": props, "trees": trees, "vehicles": vehicles, "farm": farm, "things": lambda P: things.add(P, False)}[what], globals(), sys.argv[2:])

@@ -105,6 +105,8 @@ npm test           # ให้เบราว์เซอร์จริงเ�
 | `make_textures.py` | วัสดุ PBR 35 แบบ | pbr-material-generator |
 | `make_world.py` | วัด เจดีย์ ปรางค์ บ้านไทย ตึกแถว ต้นไม้ รถ เรือ ไร่นา ของริมถนน | mesh-first-modeling, realistic-architecture, realistic-hard-surface, game-ready-optimization |
 | `interiors.py` | ข้างในอาคาร: ประตูเปิด พื้นเจาะช่องบันได บันได ผนังห้อง เฟอร์นิเจอร์ (เรียกจาก `make_world.py buildings` และ `farm`) | mesh-first-modeling, realistic-architecture |
+| `things.py` | พร็อบ 100 แบบตามรูปอ้างอิง (ของริมถนน ตลาด ครัว บ้าน โรงงาน แคมป์) | mesh-first-modeling, realistic-hard-surface, pbr-material-generator, game-ready-optimization |
+| `dress.py` | จัดพร็อบเข้าห้องตามชนิดห้อง ชิดผนังหรือบนโต๊ะ เว้นประตูและบันได และตรวจว่ายังเดินถึงทุกห้อง | realistic-architecture, gamedev |
 | `cars.py`, `carkit.py` | รถ 20 แบบ รถตำรวจ รถรื้อถอน พร้อมกระจกใส เบาะ และล้อ (เรียกจาก `make_world.py vehicles`) | mesh-first-modeling, realistic-hard-surface |
 | `make_people.py` | คน 7 แบบ กระดูก 26 ชิ้น ท่าทาง 20 ท่า | character-tpose-rigging, character-animation |
 
@@ -113,12 +115,14 @@ npm test           # ให้เบราว์เซอร์จริงเ�
 ```bash
 export IM3D_SKILLS=/path/to/image-to-3d-skills/.agents/skills
 python tools/make_textures.py
-python tools/make_world.py buildings   # แล้วทำ props, trees, vehicles, farm
+python tools/make_world.py buildings   # แล้วทำ props, things, trees, vehicles, farm
 python tools/make_people.py
 # ชุดอัลตรา: สั่งซ้ำทุกคำสั่งโดยเติม --ultra
 ```
 
-`look.html` (ตอน `npm run dev`) เป็นหน้าดูโมเดลสำหรับผู้พัฒนา
+`look.html` (ตอน `npm run dev`) เป็นหน้าดูโมเดลสำหรับผู้พัฒนา ถ่ายภาพพร็อบทุกชิ้นได้ด้วย `node tests/studio.cjs โฟลเดอร์ high 1-100` และภาพในห้องด้วย `node tests/inside.cjs รูป.png high shop3:0:20` (โมเดล:ห้อง:มุม)
+
+พร็อบนอกอาคารวางใน `src/map.js` ต่อท้ายรายการเดิม เพราะเซฟเก่าอ้างสิ่งของด้วยลำดับ เทสต์ `props` จะเตือนถ้าผังเมืองเดิมขยับ
 
 ## ข้อควรรู้
 

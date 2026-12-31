@@ -346,6 +346,107 @@ for (let k = 0; k < 9000; k++) {
   mark(x, z, 1.5, 1.5, 0, 6);
   tree(q < .6 ? 'bush' : q < .85 ? 'banana' : 'coconut', x, z);
 }
+// ---------------------------------------------------------------- the props of tools/things.py out of doors. They stand in groups that tell what goes on there.
+// Own dice and the end of the list: nothing that was placed before moves, and saved games still fit.
+export const camps = [];
+{
+  const d = rng(4711), near = new Map(), NC = 8, key = (x, z) => Math.floor(x / NC) * 4096 + Math.floor(z / NC), reachOf = (m) => { const q = A.models[m]; return q.radius || Math.min(1.2, Math.hypot(q.size[0], q.size[1]) * .4); };
+  const file = (o, R) => { for (let X = Math.floor((o.x - R) / NC); X <= Math.floor((o.x + R) / NC); X++) for (let Z = Math.floor((o.z - R) / NC); Z <= Math.floor((o.z + R) / NC); Z++) { const k = X * 4096 + Z; if (!near.has(k)) near.set(k, []); near.get(k).push(o); } };
+  const big = (o) => ['building', 'temple', 'ruin'].includes(A.models[o.m].kind);
+  for (const o of items) if (!['rail', 'bridge', 'bridgepier', 'lotus', 'egret'].includes(o.m)) file(o, big(o) ? Math.hypot(...S(o.m).slice(0, 2)) / 2 + 1.5 : 2);
+  /** Free for a prop of radius q: not in a wall, not in another thing, off the road and out of the water, 1.5 m clear in front of buildings when `door`. */
+  const clear = (x, z, q, road = .5, wet = 3) => {
+    if (Math.abs(x) > 2440 || Math.abs(z) > 2440 || sample(roadD, x, z) < road || sample(water, x, z) < wet || Math.abs(x - RAIL_X) < 5) return false;
+    for (const o of near.get(key(x, z)) ?? []) {
+      if (big(o)) { const m = A.models[o.m], c = Math.cos(o.yaw), t = Math.sin(o.yaw), a = x - o.x, b = z - o.z, u = a * c - b * t, v = a * t + b * c; if (u > m.min[0] - q && u < m.max[0] + q && v > m.min[2] - q && v < m.max[2] + q) return false; }
+      else if (Math.hypot(o.x - x, o.z - z) < q + reachOf(o.m) * (o.s ?? 1)) return false;
+    }
+    return !show.some(([, a, b]) => Math.hypot(a - x, b - z) < 3 + q) && !parked.some(([a, b]) => Math.abs(a - x) < 4 && Math.abs(b - z) < 4 && Math.hypot(a - x, b - z) < 2.2 + q);
+  };
+  const add = (m, x, z, yaw = 0, y, { road, wet, tight } = {}) => { const q = reachOf(m); if (!clear(x, z, tight ? q * .6 : q + .08, road, wet)) return null; const o = put(m, x, z, yaw, undefined, y ?? landY(x, z) - .01); file(o, 2); return o; };
+  /** A group round a point; places are [model, right, forward, yaw] in the frame of the group. */
+  const group = (x, z, yaw, L, y, opt) => { const c = Math.cos(yaw), t = Math.sin(yaw); return L.map(([m, a, b, w = 0]) => add(m, x + a * c + b * t, z - a * t + b * c, yaw + w + (d() - .5) * .3, y, opt)); };
+  const pick = (L) => L[Math.floor(d() * L.length)], PAVED = LAND + .17;
+
+  // spirit houses that ended up inside a neighbour's walls move to another corner of their own yard
+  for (const o of items) if (o.m === 'spirithouse') {
+    const inWall = (x, z) => (near.get(key(x, z)) ?? []).some((q) => { if (!big(q)) return false; const m = A.models[q.m], c = Math.cos(q.yaw), t = Math.sin(q.yaw), a = x - q.x, b = z - q.z, u = a * c - b * t, v = a * t + b * c; return u > m.min[0] - .6 && u < m.max[0] + .6 && v > m.min[2] - .6 && v < m.max[2] + .6; });
+    if (!inWall(o.x, o.z)) continue;
+    const c = Math.cos(o.yaw), t = Math.sin(o.yaw), hx = o.x - 6.5 * c - 6 * t, hz = o.z + 6.5 * t - 6 * c;
+    const at = [[-6.5, 6], [7.5, 2], [-7.5, 2], [7.5, -3], [-7.5, -3], [7, -8], [-7, -8], [0, 9.5], [0, -9.5]].map(([a, b]) => [hx + a * c + b * t, hz - a * t + b * c]).find(([x, z]) => !inWall(x, z) && sample(roadD, x, z) > 1);
+    if (at) { [o.x, o.z] = at; file(o, 2); }
+  }
+
+  // pavements: letter boxes, bus stops, bicycles; now and then a hole in the road with everything that belongs to it
+  for (const e of edges) {
+    if (e.cls !== 'main') continue;
+    for (let s = 16 + d() * 8, k = 0; s < e.L - 16; s += 9 + d() * 10, k++) {
+      if (lift(e, s) > .05) continue;
+      const [x, z, dx, dz] = along(e, s), sd = d() < .5 ? 1 : -1, nx = -dz * sd, nz = dx * sd, yaw = Math.atan2(-nx, -nz), at = (o, a = 0) => [x + nx * (e.w / 2 + o) + dx * a, z + nz * (e.w / 2 + o) + dz * a], q = d(), town = density(x, z) > .4;
+      if (!town && q > .4) continue;
+      const P = (m, o, a = 0, w = 0) => add(m, ...at(o, a), yaw + w, PAVED, { road: .2 });
+      if (q < .10) P('postbox', 2.6);
+      else if (q < .17) P('hydrant', .6);
+      else if (q < .26) P('cabinet', 2.9);
+      else if (q < .33) { if (P('busshelter', 2.3)) { P('bussign', .5, 3); P('bin', 2.6, -3); } }
+      else if (q < .45) for (let i = 0, n = 1 + d() * 3; i < n; i++) P(d() < .7 ? 'bicycle' : 'scooter', 1.3, i * .95, (d() - .5) * .25);
+      else if (q < .55) for (const i of [-1, 0, 1]) P('bollard', .5, i * 1.5);
+      else if (q < .68) { P('bougain_pot', 2.8, -1.1); P('bougain_pot', 2.8, 1.1); }
+      else if (q < .74) { P('scooter', 1.4, 0, .2); P('redstool', 2.7, 1.2); }
+      else if (q < .80) { P('barrier', 1.2); P('cone', .5, 1.6); P('cone', .5, -1.6); P('wheelbarrow', 2.5, .4, 1); }
+      else if (q < .86) { P('shoulderpole', 1.8); P('redstool', 2.6, .3); P('mangoes', 1.2, 1.3); }
+      else if (q < .90) P('tuk_old', 1.7, 0, Math.PI / 2);
+      if (k % 5 === 2) { const o = put('manhole', x + nx * e.w * .22, z + nz * e.w * .22, yaw, undefined, LAND + .035); file(o, 1); }
+    }
+  }
+  // food carts: parasol, stools, charcoal grill, ice box
+  for (const o of stalls) {
+    const y = PAVED, side = d() < .5 ? 1 : -1;
+    if (sample(roadD, o.x, o.z) < .6) continue;                // a cart at a corner: no room for more
+    o.y = y;
+    group(o.x, o.z, o.yaw, [['umbrella', side * 2.2, .5], ['redstool', side * 1.75, .9], ['redstool', side * 2.8, .9], ['redstool', side * 2.3, -.5], ['cooler', -side * 1.5, .1], [pick(['grill', 'pinecrate', 'ricesack']), -side * 2.4, .1]], y, { road: .15 });
+  }
+  // yards
+  const home = { thai: ['dragonjar', 'dragonjar', 'firewood', 'fern', 'fishtrap', 'bicycle', 'rattanchair', 'reedmat', 'shoulderpole', 'stump'], modern: ['bin', 'bougain_pot', 'bougain_pot', 'scooter', 'bicycle', 'fern', 'campchair', 'cooler'], woodhouse: ['dragonjar', 'scooter', 'bicycle', 'firewood', 'bigtyre', 'wheelbarrow', 'bin', 'fern', 'stump', 'grill'] };
+  for (const o of [...items]) {
+    const m = A.models[o.m], c = Math.cos(o.yaw), t = Math.sin(o.yaw), W = m.max[0], D = m.max[2];
+    const by = (k, a, b, w = 0) => add(k, o.x + a * c + b * t, o.z - a * t + b * c, o.yaw + w, undefined, { road: .8 });
+    if (home[o.m]) {
+      const s = d() < .5 ? 1 : -1;
+      if (d() < .75) for (let i = 0, n = 2 + d() * 3; i < n; i++) by(pick(home[o.m]), s * (W + .75), D - 1 - i * 1.35 - d() * .4, -s * Math.PI / 2 + (d() - .5) * .5);
+      if (d() < .35) for (const i of [-2, -1, 1, 2]) by('fence', i * 2.6, D + 2.6);
+    } else if (['warehouse', 'mill'].includes(o.m)) {
+      const s = d() < .5 ? 1 : -1;
+      for (let i = 0; i < 7; i++) by(pick(['pallet', 'drum', 'drum', 'ibc', 'cabledrum', 'crate', 'bigtyre', 'generator', 'palletjack']), s * (4.4 + i * 1.5), D + 1 + d() * .5, d() * 6);
+      by('forklift', -s * 6, D + 2.6, .5);
+    } else if (o.m === 'gas') { by('extinguisher', W + .4, 2); by('bigtyre', -W - .8, -3); by('drum', -W - .8, -1.8); by('drum', -W - .8, -1); by('trolleyjack', -W - .8, .4); }
+    else if (['school', 'policestation', 'station'].includes(o.m)) {
+      for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) by('fence', s * (4.4 + i * 2.58), D + 3.2); by('bougain_pot', s * 2.8, D + 1.2); by('cone', s * 3, D + 4); }
+      by('bicycle', W + .8, 1); by('bicycle', W + .8, 2); by('postbox', -W - .7, D - 1);
+    } else if (o.m === 'office') { for (const s of [-1, 1]) { by('bougain_pot', s * 6, D + .8); by('bollard', s * 3, D + 2); by('bollard', s * 4.6, D + 2); } by('extinguisher', W + .3, 2); }
+    else if (o.m === 'store') { by('scooter', 5, D + 1, .2); by('bin', -6.6, D + .7); by('cooler', 6.4, D + .6); }
+    else if (['ubosot', 'bophit'].includes(o.m)) for (const s of [-1, 1]) { by('bougain_pot', W + 1, s * 3); by('dragonjar', W + 1, s * 5); by('bench', W + 2.4, s * 8, -Math.PI / 2); }
+    else if (['chedi', 'prang', 'wihan'].includes(o.m) && d() < .6) { by('bench', W + 2.5, D - 4, -Math.PI / 2); by('bin', W + 2.5, D - 6.2); }
+    else if (o.m === 'spirithouse' && d() < .7) { by('bougain_pot', 1.1, .2); }
+    else if (o.m === 'hut') group(o.x, o.z, o.yaw, [['wheelbarrow', W + 1.2, 3, .7], ['fishtrap', W + .9, 1.4, 1], ['firewood', -W - .8, 0, 1.5], ['firewood', -W - .8, -.9, 1.6], ['stump', -W - 1.4, 2], ['shoulderpole', 2.6, D + 1.6, .3], ['ricesack', -2.4, D + 1], ['bicycle', W + 1, -1.4, .2], ['grill', -W - 1.4, 3.6, 1.2]]);
+    else if (o.m === 'farmstand') group(o.x, o.z, o.yaw, [['umbrella', W + 1.6, 1], ['redstool', W + 1.2, 1.6], ['redstool', W + 2.1, .5], ['pinecrate', -W - .6, .8], ['pinecrate', -W - .6, 1.5], ['scale', -W - .6, .1], ['cooler', W + .7, -.4]]);
+  }
+  // the river side: a longtail boat and a mooring post at every pier, a lifebuoy, fish traps and rope on the deck
+  piers.forEach((p, i) => {
+    const c = Math.cos(p.yaw), t = Math.sin(p.yaw), P = (m, a, b, y, w = 0) => { const o = put(m, p.x + a * c + b * t, p.z - a * t + b * c, p.yaw + w, undefined, y); file(o, 2); return o; }, s = i % 2 ? 1 : -1;
+    P('mooring', s * 1.75, -2.2, .95); P('lifebuoy', s * 1.75, -2.04, 1.6);
+    P('longtail', s * 3.1, -1.4, -.12, .06 * s);
+    if (i % 3 !== 1) { P('fishtrap', -s * 1.1, 1.6, 1.55, 1.2); P('ropebundle', -s * 1.15, .4, 1.55, 1.4); }
+  });
+  // camps: on the banks, at the lake, by the fields
+  for (let k = 0; k < 6000 && camps.length < 14; k++) {
+    const x = (d() - .5) * 4600, z = (d() - .5) * 4600, w = sample(water, x, z);
+    if (w < 9 || w > 26 || sample(roadD, x, z) < 14 || camps.some((q) => Math.hypot(q.x - x, q.z - z) < 260)) continue;
+    if (![[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]].every(([a, b]) => clear(x + a, z + b, 1.2))) continue;
+    camps.push({ x, z });
+    group(x, z, d() * 6.28, [['campfire', 0, 1.2], ['tent', -.2, -2.4], ['campchair', -1.5, 1.6, 1.9], ['campchair', 1.4, 1.9, -2.2], ['backpack', 1.35, -1.9, .5], ['bedroll', 1.5, -1.15], ['firewood', -1.6, .2, .4], ['stump', 1.9, .6], ['cooler', -2.0, -1.1], ['kettle', .75, 1.0], ['campstove', 1.0, 2.75], ['lantern', -.95, -.95], ['canteen', -.85, 2.35], ['firstaid', 2.1, -2.4], ['flashlight', -.9, .55], ['binoculars', 1.15, 1.3], ['compass', .75, 1.75], ['ropebundle', -1.9, 2.6], ['fern', 2.8, -.6]], undefined, { tight: true });
+  }
+}
 // the places of the gang story take over plots that exist already, so that older saves still fit
 const take = (from, x, z, to) => { const o = items.filter((q) => q.m === from && !q.dark && !q.lm).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; o.dark = true; if (to) o.m = to; return o; };
 export const dark = { gunshop: take('shop3', 560, 190, 'gunshop'), den: take('warehouse', 1750, 250, 'den'), depot: take('warehouse', 1700, -500), pier: take('warehouse', 1500, 1300), loan: take('shopwood', 560, 60) };

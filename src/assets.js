@@ -121,7 +121,7 @@ export function rangeGeometry(pack, ranges, bounds) {
   return g;
 }
 
-const packs = ['buildings', 'props', 'trees', 'vehicles', 'farm', 'people'];
+const packs = ['buildings', 'props', 'things', 'trees', 'vehicles', 'farm', 'people'];
 export const REL = { RuinBrick: .035, BrickNew: .018, Paving: .012, OldStucco: .014, Concrete: .005, Soil: .06, Wood: .008, PaintedWood: .005, Bark: .035, Straw: .02, RoofTile: .025, Asphalt: .008 };
 
 export async function loadAll(progress, small = false) {
@@ -148,6 +148,7 @@ export async function loadAll(progress, small = false) {
       m.reach = Math.max(m.size?.[0] ?? 1, m.size?.[1] ?? 1) / 2;
       m.id = k;
       m.geo = m.lod.map((r) => (r[3] ? rangeGeometry(pack, [r]) : null));
+      if (m.pane) m.geo.pane = rangeGeometry(pack, [m.pane]);        // clear glass
       if (m.in) m.geo.in = rangeGeometry(pack, [m.in]);              // furniture and stairs, drawn only near the building
       A.models[k] = m;
     }
@@ -211,7 +212,7 @@ mat4 skinAt(float f){ return boneAt(aBone.x, f) * aWeight.x + boneAt(aBone.y, f)
 const SKIN = `mat4 skM = transpose(iAnim.z > .999 ? skinAt(iAnim.y) : iAnim.z < .001 ? skinAt(iAnim.x) : skinAt(iAnim.x) * (1. - iAnim.z) + skinAt(iAnim.y) * iAnim.z);`;
 const VPOS = (skin) => /* glsl */`
 #include <begin_vertex>
-vLayer = aLay.x; vFlag = aLay.y; vAO = aAO; vUvA = uv; vTint = aCol;
+vLayer = aLay.x; vFlag = mod(aLay.y, 8.); vAO = aAO; vUvA = uv; vTint = aCol * (aLay.y > 7.5 ? 4. : 1.);      // 8 = brighter than its texture
 ${skin ? `vBody = position; vWound = iAnim.w; transformed = (skM * vec4(transformed, 1.)).xyz;
 if (aLay.z > .5) vTint *= aLay.z < 1.5 ? iC1() : unpackCol(aLay.z < 2.5 ? iCs.x : aLay.z < 3.5 ? iCs.y : iCs.z);` : `
 #ifdef USE_INSTANCING_COLOR
@@ -244,7 +245,7 @@ function leafRange(s) {
   return s.replace('aLay.x >= LEAF0. && aLay.x <= LEAF1.', '(' + k.map((i) => `abs(aLay.x - ${i}.) < .5`).join(' || ') + ')').replaceAll('iC1()', 'instanceColor');
 }
 
-export function cityMaterial({ skin = false, depth = false, glass = false } = {}) {
+export function cityMaterial({ skin = false, depth = false, glass = false, clear = false } = {}) {
   const m = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
   m.side = THREE.DoubleSide;
   if (glass) { m.transparent = true; m.depthWrite = false; }
@@ -264,7 +265,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
       f = f.replace('#include <map_fragment>', `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < cut(vUvA)) discard;`);
     } else {
       f = f.replace('#include <color_fragment>', '').replace('#include <map_fragment>', /* glsl */`
-        bool leaf = ${isLeaf};
+        bool leaf = ${isLeaf}; float smoothF = 0.;
         vec2 uvA = vUvA, gx = dFdx(vUvA), gy = dFdy(vUvA);
         float rel = uRel[int(vLayer + .5)] * uPom;
         if (rel > 0. && vViewPosition.z < 16.) {                    // relief mapping: walk the eye ray through the height map
@@ -308,12 +309,19 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.60, .57, .53), run * .48);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .24, .18), smoothstep(.75, .95, wNor.y) * out1 * n1 * .4);
             if (uIn > 0. && wNor.y < -.8) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.60, .59, .56) * (.85 + .15 * n1), .7 * uIn);        // a painted ceiling
+            if (uIn > 0. && abs(vLayer - ${A.L.Concrete}.) < .5 && wNor.y > .9) {                    // indoors a cement floor is terrazzo tiles: chips, joints, no repeated stains
+              vec2 tq = vWorld.xz / .6, tg = abs(fract(tq) - .5), tw = fwidth(tq); float chip = vn(vWorld.xz * 61.), tile = h21(floor(tq)), fine = 1. - smoothstep(4., 14., vViewPosition.z);
+              vec3 tz = vec3(.47, .43, .37) * (.93 + .1 * tile + .08 * (n1 - .5)); tz = mix(tz, mix(vec3(.24, .17, .13), vec3(.66, .63, .57), step(.5, vn(vWorld.xz * 61. + 40.))), smoothstep(.66, .74, chip) * .6 * fine);
+              tz *= 1. - .35 * smoothstep(.5 - .008 - tw.x, .5 - .008, max(tg.x, tg.y)) * (1. - smoothstep(8., 26., vViewPosition.z)); diffuseColor.rgb = mix(diffuseColor.rgb, tz, .92 * uIn); smoothF = uIn;
+            }
+          } else if (uIn > 0. && abs(vLayer - ${A.L.PaintedWood}.) < .5 && abs(wNor.y) < .5) {        // board walls indoors: paler, or the whole room turns orange
+            float gi = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(gi), diffuseColor.rgb, .62) * mix(1., .30 / max(gi, .06), .45), .8 * uIn);
           } else if (abs(vLayer - ${A.L.Asphalt}.) < .5) {                                // worn, dusty and patched road
             float n1 = vn(vWorld.xz * .13), n2 = vn(vWorld.xz * .9 + 5.); diffuseColor.rgb *= mix(1.3, 1.22 + .75 * n1 * n1 + .22 * (n2 - .5), far); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.21, .185, .15), .28 * smoothstep(.5, .9, n1) * far);
           } else if (abs(vLayer - ${A.L.Paving}.) < .5) diffuseColor.rgb *= mix(1., .74 + .42 * vn(vWorld.xz * .55), out1);
         }
         if (abs(vLayer - ${A.L.Blade}.) < .5) diffuseColor.rgb *= mix(vec3(1.22, 1.02, .66), vec3(.72, .84, .66), vn(vWorld.xz * .06)) * (.82 + .3 * vn(vWorld.xz * .7));`}`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(gloss ? .13 : tn.z, mix(.38, .05, puddle), wetK * .95), .05, 1.);')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(gloss ? .13 : tn.z, mix(.38, .05, puddle), wetK * .95), .05, 1.); roughnessFactor = mix(roughnessFactor, .42, smoothF);')
         .replace('#include <metalnessmap_fragment>', `float metalnessFactor = uMetal[int(vLayer + .5)]; ${skin ? '' : 'if (pane && uIn < .5) { metalnessFactor = .45; roughnessFactor = .09; }'}`)
         .replace('#include <normal_fragment_begin>', /* glsl */`
           vec3 normal = normalize(vNormal);
@@ -325,7 +333,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
             vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
             vec3 T = q1p * s0.x + q0p * s1.x, Bt = q1p * s0.y + q0p * s1.y;
             float dt = max(dot(T, T), dot(Bt, Bt)), sc = dt == 0. ? 0. : inversesqrt(dt);
-            vec2 nm = (tn.xy * 2. - 1.) * (gloss ? .06 : 1. + .25 * uPom) * (1. - wetK * mix(.55, .97, puddle)) * (1. - smoothstep(25., 90., vViewPosition.z));
+            vec2 nm = (tn.xy * 2. - 1.) * (gloss ? .06 : 1. + .25 * uPom) * (1. - wetK * mix(.55, .97, puddle)) * (1. - .9 * smoothF) * (1. - smoothstep(25., 90., vViewPosition.z));
             normal = normalize(T * sc * nm.x + Bt * sc * nm.y + normal * sqrt(max(.05, 1. - dot(nm, nm))));
           }`)
         .replace('#include <emissivemap_fragment>', /* glsl */`
@@ -353,13 +361,13 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
           if (leaf) reflectedLight.indirectDiffuse += diffuseColor.rgb * .12 * (1. - uNight);`);
       // car windows: dark tint, but reflections stay at full strength
       if (glass) f = f.replace('#include <opaque_fragment>', /* glsl */`
-          vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float gA = clamp(.42 + max(sp.r, max(sp.g, sp.b)), .42, .97);
-          outgoingLight = (sp + (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * .42) / gA; diffuseColor.a = gA;
+          vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float gF = pow(1. - clamp(abs(dot(normalize(vViewPosition), normal)), 0., 1.), 3.), g0 = ${clear ? '.05 + .30 * gF' : '.42'}, gA = clamp(g0 + max(sp.r, max(sp.g, sp.b)), g0, .97);
+          outgoingLight = (sp + (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * g0) / gA; diffuseColor.a = gA;
           #include <opaque_fragment>`);
     }
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `city-${skin}-${depth}-${glass}`;
+  m.customProgramCacheKey = () => `city-${skin}-${depth}-${glass}-${clear}`;
   return m;
 }
 

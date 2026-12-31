@@ -12,12 +12,26 @@ from mathutils.bvhtree import BVHTree
 from im3d import geo
 import ultra
 import interiors
+import dress
+import things
 
 KEEP = ("puff", "smooth", "uvraw", "slot", "fine")
 LAYERS = {l["name"]: i for i, l in enumerate(json.loads((paths.OUT / "layers.json").read_text()))}
 TILE = {l["name"]: l["tile"] for l in json.loads((paths.OUT / "layers.json").read_text())}
 CAP = {"Plaster": "BrickNew", "PaintedWood": "Wood", "OldStucco": "RuinBrick", "PaintedMetal": "Steel", "Window": "Glass"}
 VT = np.dtype([("p", "<f4", 3), ("uv", "<f4", 2), ("n", "i1", 4), ("c", "u1", 4), ("l", "u1", 4)])
+LIFT = 8                                         # flag: the tint counts four times
+MEAN = {}
+
+
+def mean(name):
+    """Average linear colour of a texture."""
+    if name not in MEAN:
+        from PIL import Image
+        MEAN[name] = srgb_lin(np.asarray(Image.open(paths.OUT / "tex" / f"{name}_c.webp").convert("RGB").resize((64, 64)))).mean((0, 1))
+    return MEAN[name]
+
+
 DIRS = [Vector((math.cos(a) * math.sin(t), math.sin(a) * math.sin(t), math.cos(t))) for i in range(20)
         for a, t in [(i * 2.39996, math.acos(1 - 2 * (i + .5) / 20))]]
 
@@ -122,7 +136,12 @@ def soup(geos, bvh=None, reach=4.0, height=None):
                 ao[i] = key[k]
         v["n"][:, :3] = np.round(np.stack([nr[:, 0], nr[:, 2], -nr[:, 1]], 1) * 127)
         v["n"][:, 3] = np.round(ao * 127)
-        v["c"][:, :3] = np.where(lp[:, None], 255, np.round(srgb_lin(col) * 255))
+        tint = srgb_lin(col)
+        if things.EXACT and "#" in g.mat and name not in ("Glass", "Rubber", "Skin", "Leaf"):      # a prop has the colour that was asked for, not that colour times the texture
+            tint = tint / mean(name)
+            if tint.max() > 1:
+                tint, flags = np.minimum(1, tint / 4), flags | LIFT
+        v["c"][:, :3] = np.where(lp[:, None], 255, np.round(tint * 255))
         v["c"][:, 3] = 255
         v["l"][:, 0] = np.where(lp, LAYERS[cap], LAYERS[name])
         v["l"][:, 1] = np.where(lp, 0, flags)
@@ -299,6 +318,11 @@ class Pack:
         s.ns, s.hd, s.shard, s.only, s.k, s.out = ns, hd, shard, only, -1, []
         s.v, s.i, s.nv, s.ni = [], [], 0, 0
 
+    def _clear(s, geos, all_=False):
+        """Glass that can be looked through is a mesh of its own (drawn last): cases and doors indoors, everything of a prop."""
+        q = [g for g in geos if g.mat.startswith("Glass") and g.mat[-1] != "*" and (all_ or getattr(g, "inside", False))]
+        return q, [g for g in geos if g not in q]
+
     def _put(s, geos, bvh, reach):
         return s._arr(*soup(geos, bvh, reach))
 
@@ -317,6 +341,7 @@ class Pack:
             s.ns["R"] = np.random.default_rng(sum(map(ord, name)))
             ultra.RH = np.random.default_rng(len(name))
             interiors.ROOMS.clear()
+            interiors.KEEP.clear()
             geos = geos()
         return flat(geos)
 
@@ -325,23 +350,30 @@ class Pack:
         if s.k % s.shard[1] != s.shard[0] or (s.only and name not in s.only):
             return
         geos0 = s._make(name, geos, False)
-        rooms = [[round(x, 2), round(z, 2), round(-y, 2)] for x, y, z in interiors.ROOMS]
+        rooms = [[round(x, 2), round(z, 2), round(-y, 2)] for x, y, z, _ in interiors.ROOMS]
+        slots, geos0 = [g for g in geos0 if isinstance(g, dress.Slot)], [g for g in geos0 if not isinstance(g, dress.Slot)]
+        if not s.hd:
+            slots += dress.dress(name, geos0 + slots, interiors.ROOMS or ([(0, 0, .2, None)] if name == "market" else []))
         s.v, s.i, s.nv, s.ni = [], [], 0, 0
+        things.EXACT = s.ns["PART"] == "things" or name in things.OLD
         planes = planes_of([g for g in geos0 if not getattr(g, "inside", False)], chunk, len(name)) if chunk else None
-        e = s._ultra(name, geos0, s._make(name, geos, True), planes, reach) if s.hd else s._base(name, geos0, kind, planes, l1, l2, lods, reach, meta)
+        e = s._ultra(name, geos0, [g for g in s._make(name, geos, True) if not isinstance(g, dress.Slot)], planes, reach) if s.hd else s._base(name, geos0, kind, planes, l1, l2, lods, reach, meta)
         if rooms and not s.hd:
             e["rooms"] = rooms
+        if slots and not s.hd:                                     # props that stand in here: their own meshes, their own boxes
+            e["slots"], e["col"] = [g.row() for g in slots], e["col"] + boxes(slots)
         if s.hd:
             for g in geos0:
                 if g.bm.is_valid:
                     g.bm.free()
         s.out.append((s.k, name, e, np.concatenate(s.v), np.concatenate(s.i)))
-        print(f"{name:16s} tris {[r[3] // 3 for r in e['lod']]} inside {e.get('in', [0] * 4)[3] // 3} boxes {len(e.get('col', []))} chunks {len(e.get('chunks', []))} {e.get('size', '')}", flush=True)
+        print(f"{name:16s} tris {[r[3] // 3 for r in e['lod']]} inside {e.get('in', [0] * 4)[3] // 3} slots {len(e.get('slots', []))} boxes {len(e.get('col', []))} chunks {len(e.get('chunks', []))} {e.get('size', '')}", flush=True)
 
     def _base(s, name, geos, kind, planes, l1, l2, lods, reach, meta):
-        shell_ = [g for g in geos if not getattr(g, "inside", False)]           # closed doors included: for the far levels
+        whole, (pane, geos) = geos, s._clear(geos, s.ns["PART"] == "things" or name in things.OLD) if kind != "vehicle" and kind != "glass" else ([], geos)
+        shell_ = [g for g in whole if not getattr(g, "inside", False)]           # closed doors included: for the far levels
         inner, geos = [g for g in geos if getattr(g, "inside", False)], [g for g in geos if not getattr(g, "ghost", False)]
-        B = np.array([g.bounds() for g in shell_])
+        B = np.array([g.bounds() for g in shell_ if not getattr(g, "trim", False)])      # trim (air conditioners) does not count: the size lays out the town, and saved games depend on it
         lo, hi = B[:, 0].min(0), B[:, 1].max(0)
         bvh = tree_of(geos)
         lods = [flat(x) for x in lods()] if callable(lods) else lods
@@ -355,9 +387,11 @@ class Pack:
         e = {"kind": kind, "size": [round(float(x), 3) for x in (hi - lo)], "min": [round(float(x), 3) for x in (lo[0], lo[2], -hi[1])],
              "max": [round(float(x), 3) for x in (hi[0], hi[2], -lo[1])], "lod": [s._put(flat(g), bvh if i == 0 or not lods else tree_of(flat(g)), reach) for i, g in enumerate(lv)], **meta}
         if kind in ("building", "temple", "ruin"):
-            e["col"] = boxes(geos)
+            e["col"] = boxes(geos + pane)
             if kind != "ruin":
                 e["top"] = roofs([g for g in geos if g not in inner])
+        if pane:
+            e["pane"] = s._put(pane, None, reach)
         if inner:
             e["in"] = s._put(inner, bvh, reach)
         if planes is not None:
@@ -373,7 +407,7 @@ class Pack:
     def _ultra(s, name, base, geos, planes, reach):
         """One vertex block; the index list is sorted by fracture chunk (same numbering as the base model), so the whole model
         and every broken state are ranges of the same data. Big faces are really cut, fine relief is shared out by triangle."""
-        base, geos = ([g for g in q if not getattr(g, "ghost", False)] for q in (base, geos))
+        base, geos = ([g for g in s._clear(q, s.ns["PART"] == "things" or name in things.OLD)[1] if not getattr(g, "ghost", False)] for q in (base, geos))
         bvh = tree_of(geos)
         if planes is None:
             return {"lod": [s._put(geos, bvh, reach)]}
@@ -442,7 +476,7 @@ def run(part, fn, ns, argv):
         tmp(k).unlink()
     V, I, M, nv, ni = [], [], {}, 0, 0
     for _, name, e, v, i in res:
-        for r in e["lod"] + e.get("chunks", []) + ([e["in"]] if "in" in e else []):
+        for r in e["lod"] + e.get("chunks", []) + [e[k] for k in ("in", "pane") if k in e]:
             r[0] += nv
             r[2] += ni
         M[name] = e

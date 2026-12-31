@@ -11,7 +11,7 @@ import architecture_kit as ak
 import hard_surface_kit as hk
 import interiors as it
 
-FINE = {"props": 4.5, "trees": 4, "farm": 3.4}   # the small sets can afford rounder parts
+FINE = {"props": 2.6, "things": 2.6, "trees": 4, "farm": 3.4}   # the small sets can afford rounder parts
 RH = np.random.default_rng(99)          # extra detail has its own dice: the base model must break in the same places
 
 
