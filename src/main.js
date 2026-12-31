@@ -31,9 +31,9 @@ class Input {
   constructor(g, touch) {
     this.g = g; this.k = {}; this.stick = [0, 0]; this.tb = {}; this.touch = touch;
     const cv = g.canvas;
-    addEventListener('keydown', (e) => { if (e.repeat || (e.target.matches?.('input[type=text]') && e.code !== 'Escape')) return; if (g.ui.talking) { if (['KeyE', 'Space', 'Enter', 'KeyF'].includes(e.code)) { e.preventDefault(); g.ui.nextTalk(); } return; } this.k[e.code] = true; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); g.key(e.code); });
+    addEventListener('keydown', (e) => { if (e.repeat || (e.target.matches?.('input[type=text]') && e.code !== 'Escape')) return; if (g.ui.talking) { if (['KeyE', 'Space', 'Enter', 'KeyF'].includes(e.code)) { e.preventDefault(); g.ui.nextTalk(); } return; } this.k[e.code] = true; if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(e.code)) this.setAuto(false); if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); g.key(e.code); });
     addEventListener('keyup', (e) => { this.k[e.code] = false; });
-    addEventListener('blur', () => { this.k = {}; this.fire = this.aim = false; });
+    addEventListener('blur', () => { this.stop(); });
     addEventListener('contextmenu', (e) => e.preventDefault());
     cv.addEventListener('mousedown', (e) => { if (touch || !g.on) return; g.sound.start(); if (!document.pointerLockElement) { this.lock(); if (!this.free) return; } if (e.button === 0) this.fire = true; if (e.button === 2) this.aim = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.fire = false; if (e.button === 2) this.aim = false; });
@@ -53,7 +53,7 @@ class Input {
         this.stick = [Math.sign(d) * a ** 1.4, 0]; dot.style.transform = `translateX(${d * (st.offsetWidth / 2 - dot.offsetWidth / 2 - 5)}px)`; return;
       }
        const r = st.getBoundingClientRect(), x = (t.clientX - r.left - r.width / 2) / (r.width / 2), y = (t.clientY - r.top - r.height / 2) / (r.height / 2), l = Math.max(1, Math.hypot(x, y)); this.stick = [x / l, -y / l]; dot.style.transform = `translate(${x / l * 40}px,${y / l * 40}px)`; };
-    st.addEventListener('pointerdown', (e) => { id = e.pointerId; x0 = e.clientX; st.setPointerCapture(id); mv(e); });
+    st.addEventListener('pointerdown', (e) => { this.setAuto(false); id = e.pointerId; x0 = e.clientX; st.setPointerCapture(id); mv(e); });
     st.addEventListener('pointermove', (e) => { if (e.pointerId === id) mv(e); });
     this.freeStick = () => { id = null; this.stick = [0, 0]; dot.style.transform = ''; };
     for (const n of ['pointerup', 'pointercancel']) st.addEventListener(n, (e) => { if (e.pointerId === id) this.freeStick(); });
@@ -62,7 +62,7 @@ class Input {
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (look?.id === e.pointerId) look = null; });
     document.querySelectorAll('[data-k]').forEach((b) => {
       const k = b.dataset.k;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); g.sound.start(); this.tb[k] = true; if (k === 'fire') this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; const m = { reload: 'KeyR', car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyQ', say: 'KeyT' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); g.sound.start(); this.tb[k] = true; if (k === 'fire') this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; const m = { reload: 'KeyR', car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyG', auto: 'KeyQ', say: 'KeyT' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
       for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { this.tb[k] = false; if (k === 'fire') this.drag = null; });
       if (k === 'fire') b.addEventListener('pointermove', (e) => { const d = this.drag; if (d?.id === e.pointerId) { g.cam.turn((e.clientX - d.x) * 1.8, (e.clientY - d.y) * 1.8); d.x = e.clientX; d.y = e.clientY; } });   // the thumb on the trigger also aims
     });
@@ -71,12 +71,20 @@ class Input {
   /** Called when the player gets into or out of a vehicle: the controls under the thumbs change. */
   mode(car) { if (!this.touch) return; this.wheel = car; this.tb = {}; this.freeStick(); }
 
-  stop() { this.k = {}; this.tb = {}; this.fire = this.aim = false; }
+  stop() { this.k = {}; this.tb = {}; this.fire = this.aim = false; this.setAuto(false); }
+
+  /** Running by itself: the player keeps going where the camera looks until told otherwise. */
+  setAuto(on) { if (!!this.auto === on) return; this.auto = on; this.breath = true; document.querySelector('[data-k=auto]')?.classList.toggle('on', on); }
 
   read() {
+    if (this.auto) {
+      const p = this.g.player;
+      if (p.car || p.down > 0 || p.hp <= 0) this.setAuto(false);
+      else if (p.stamina < 5) this.breath = false; else if (p.stamina > 60) this.breath = true;          // out of breath: jogs until there is strength for a run again
+    }
     const k = this.k, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + this.stick[0], z = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + this.stick[1];
     const T = this.tb, c = this.touch && this.wheel, tx = c ? (T.right ? 1 : 0) - (T.left ? 1 : 0) : 0, tz = c ? (T.brake ? -1 : T.gas ? 1 : 0) : 0;
-    return { x: clamp(x + tx, -1, 1), z: clamp(z + tz, -1, 1), assist: c, sprint: k.ShiftLeft || k.ShiftRight || this.run, walk: k.AltLeft || k.ControlLeft, jump: k.Space || this.tb.jump, horn: k.KeyH, act: k.KeyE || this.tb.act, fire: this.fire || this.tb.fire, aim: this.aim || this.touch || (this.g.player.tool === 3) };
+    return { x: clamp(x + tx, -1, 1), z: this.auto ? 1 : clamp(z + tz, -1, 1), assist: c, sprint: k.ShiftLeft || k.ShiftRight || (this.auto ? this.breath : this.run), walk: k.AltLeft || k.ControlLeft, jump: k.Space || this.tb.jump, horn: k.KeyH, act: k.KeyE || this.tb.act, fire: this.fire || this.tb.fire, aim: this.aim || this.touch || (this.g.player.tool === 3) };
   }
 }
 
@@ -248,8 +256,9 @@ class Game {
     if (this.paused) return;
     const p = this.player;
     if (c === 'KeyF' && p.down <= 0) { if (p.car) p.leave(); else { const v = this.nearCar(); if (v) p.enter(v); } }
-    if (c === 'KeyE') { const a = this.jobs.action(); if (a && !a.hold) a.run(); }
-    if (c === 'KeyQ' && !p.car) this.farm.seedPanel();
+    if (c === 'KeyE') { const a = this.jobs.action(); if (a && !a.hold) a.run(); if (a?.hold || this.ui.talking || this.ui.isOpen) this.input.setAuto(false); }
+    if (c === 'KeyQ' && !p.car && p.down <= 0) this.input.setAuto(!this.input.auto);
+    if (c === 'KeyG' && !p.car) this.farm.seedPanel();
     if (c === 'KeyX') this.jobs.stop('เลิกงานแล้ว');
     const n = +c.slice(5);
     if (c.startsWith('Digit') && n >= 1 && p.has(n - 1)) p.tool = n - 1;
@@ -343,10 +352,11 @@ class Game {
     this.losing = true;
     this.sound.bad();
     this.ui.big(t, at === M.lm.police ? `เสียค่าปรับ ${Math.round(cut * 100)}% ของเงินที่มี` : 'ฟื้นที่บ้าน เสียค่ารักษา 10%');
+    this.input.setAuto(false);
     this.ui.fade(() => { const p = this.player; if (p.car) { p.car.driver = null; p.car.keep = false; p.car = null; this.input.mode(false); } this.jobs.stop(); p.money = Math.floor(p.money * (1 - cut)); p.hp = 100; p.food = Math.max(p.food, 40); p.energy = Math.max(p.energy, 40); p.down = 0; p.speed = 0; p.vy = 0; this.heat = 0; this.police.clear(); if (at === M.lm.police) { p.x = at.x; p.z = at.z - 16; } else { p.x = this.jobs.home.x; p.z = this.jobs.home.z; } p.y = M.LAND + .3; p.play('Idle'); this.gang.clear(); this.losing = false; this.save(); });
   }
 
-  goHome() { const p = this.player, h = this.jobs.home; if (p.car) p.leave(); p.down = 0; p.x = h.x; p.z = h.z; p.y = M.LAND + .1; p.speed = 0; }
+  goHome() { this.input.setAuto(false); const p = this.player, h = this.jobs.home; if (p.car) p.leave(); p.down = 0; p.x = h.x; p.z = h.z; p.y = M.LAND + .1; p.speed = 0; }
 
   save() {
     const p = this.player, r = (v) => Math.round(v * 10) / 10;

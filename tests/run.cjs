@@ -22,6 +22,17 @@ const T = {
     await p.keyboard.press('Escape'); ok(await p.isVisible('text=ปุ่มควบคุม'), 'menu does not open'); await p.click('[data-a=back]');
     ok(!(await ev(() => game.paused)), 'still paused');
   },
+  /** Q runs on its own, the camera steers, W, S or Q again stops it. */
+  async autorun({ p, ev }) {
+    await ev(() => { const n = game.near(700, -188), e = game.M.along(n.e, 20); game.crowd.maxCars = game.crowd.maxPeds = 0; game.vehicles.length = game.crowd.peds.length = 0; go(e[0], e[1], Math.atan2(e[2], e[3])); game.cam.pitch = .16; });
+    const go1 = (s) => ev((s) => { const q = game.player, a = [q.x, q.z], y = game.cam.yaw; for (let t = 0; t < s; t += 1 / 40) game.step(1 / 40); const dx = q.x - a[0], dz = q.z - a[1]; return { d: Math.hypot(dx, dz), off: Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - y), Math.cos(Math.atan2(dx, dz) - y))), auto: !!game.input.auto, v: q.speed, st: q.stamina }; }, s);
+    await p.keyboard.press('KeyQ'); const a = await go1(2); await ev(() => { game.cam.turn(-600, 0); }); await go1(.5); const b = await go1(1);
+    ok(a.auto && a.d > 9 && a.off < .1 && b.d > 5 && b.off < .1, 'runs where the camera looks', [a, b]);
+    const c = await ev(() => { const q = game.player, L = []; for (let i = 0; i < 40 * 40; i++) { game.cam.yaw += .02; game.step(1 / 40); const s = q.speed > 5; if (s !== L.at(-1)) L.push(s); } return [L.length, q.stamina]; }); ok(c[0] > 1 && c[0] < 9, 'breath', c);
+    await p.keyboard.press('KeyQ'); await go1(1); const d = await go1(1); await p.keyboard.press('KeyQ'); await p.keyboard.press('KeyS'); const e = await go1(.1); ok(!d.auto && d.d < .1 && !e.auto, 'stops', [d, e]);
+    await p.keyboard.press('KeyG'); ok(await p.isVisible('text=เลือกพันธุ์พืช'), 'seeds on G'); await p.keyboard.press('Escape');
+    const f = await ev(() => { const g = game, q = g.player, v = new g.Vehicle('tuktuk', q.x + 2, q.z, 0); g.key('KeyQ'); g.vehicles.push(v); q.enter(v); g.step(.02); const i = g.input.auto, w = g.I.z; g.key('KeyQ'); return [i, w, !!g.input.auto]; }); ok(!f[0] && f[1] === 0 && !f[2], 'not in a car', f);
+  },
   async drive({ ev }) {
     const r = await ev(() => { const n = game.near(700, -188), q = game.M.along(n.e, 20), y = Math.atan2(q[2], q[3]), out = {}; for (const k of [...new Set(game.M.show.map((q) => q[0])), 'police', 'truck', 'motorbike']) { game.crowd.maxCars = 0; game.vehicles.length = 0; const c = new game.Vehicle(k, q[0] + 2.7 * q[3], q[1] - 2.7 * q[2], y); game.vehicles.push(c); go(c.x, c.z); game.player.enter(c); run(3, { z: 1 }); const v = c.v; run(3, { z: -.6 }); out[k] = [v, Math.hypot(c.x - q[0], c.z - q[1])]; game.player.leave(); } return out; });
     for (const [k, [v, d]] of Object.entries(r)) ok(v > 5 && d > 5, `${k} does not drive`, r[k]);
@@ -457,6 +468,10 @@ const T = {
     await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 60 }] }); await played(p, 1.5); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const b = await ev(() => [game.player.x, game.player.z, ...game.input.stick]);
     ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 2 && b[2] === 0 && b[3] === 0, 'stick', [a, b]);
+    // one tap runs on its own, a touch of the stick takes over again
+    const u = await p.locator('#pad [data-k=auto]').boundingBox(), w0 = await ev(() => { go(game.player.x, game.player.z, game.cam.yaw); return [game.player.x, game.player.z]; }); await p.touchscreen.tap(u.x + u.width / 2, u.y + u.height / 2); await played(p, 1.5); const w1 = await ev(() => [game.player.x, game.player.z, !!game.input.auto, document.querySelector('[data-k=auto]').classList.contains('on')]);
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForFunction(() => !game.input.auto, null, { timeout: 15000 });
+    ok(w1[2] && w1[3] && Math.hypot(w1[0] - w0[0], w1[1] - w0[1]) > 2, 'automatic running by touch', [w0, w1]);
     // a finger that stays on the action button tills the soil in front of the player
     await ev(() => { const t = game.farm.tiles[5]; game.crowd.maxCars = game.crowd.maxPeds = 0; go(t.x, t.z - .9, 0); });
     await played(p, .3);
