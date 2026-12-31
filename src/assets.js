@@ -170,6 +170,7 @@ export async function loadAll(progress, small = false) {
     textureArray(L.map((l) => l.name), 'c', true, step, N), textureArray(L.map((l) => l.name), 'n', false, step, N), get('clips.pack', 'arrayBuffer', step),
     ...packs.map(async (p) => [p, await get(p + '.json', 'json', step), await get(p + '.pack', 'arrayBuffer', step)]),
   ]);
+  A.texN = N;
   U.uC.value = c;
   U.uN.value = n;
   for (const p of LATE) { const info = await get(p + '.json', 'json', step); for (const k in info.models) { const m = A.models[k] = info.models[k]; m.reach = Math.max(m.size[0], m.size[1]) / 2; m.id = k; m.geo = {}; m.wait = true; } A.late = later(p, info); }
@@ -213,6 +214,18 @@ async function densePack(p, step) {
       if (p === 'people') m.flat = true;
     }
   }
+}
+
+/** The ultra level of phones: what is met close by and is small enough for the memory of the device (GB, as far as the browser tells). Houses keep their normal level. */
+export const mobileSet = (mem) => (mem >= 8 ? [...SMALL, 'vehicles', 'trees', 'farm', 'things'] : mem >= 6 ? [...SMALL, 'vehicles', 'trees'] : SMALL);
+
+/** From the 256 px textures of the lowest level to those of 512 px. */
+export async function sharper() {
+  if (A.texN >= 512) return;
+  const L = A.layers.map((l) => l.name), [c, n] = await Promise.all([textureArray(L, 'c', true), textureArray(L, 'n', false)]);
+  if (A.ultra) { c.dispose(); n.dispose(); return; }
+  for (const [k, t] of [['uC', c], ['uN', n]]) { U[k].value.dispose(); U[k].value = t; }
+  A.texN = 512;
 }
 
 /** The ultra set: 1024 px textures with height, and the dense level of every model. About 60 MB, once. */

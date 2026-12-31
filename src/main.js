@@ -7,7 +7,7 @@ import '@fontsource/sarabun/thai-700.css';
 import '@fontsource/sarabun/latin-700.css';
 import * as THREE from 'three';
 import * as Dr from './doors.js';
-import { A, ALL, loadAll, loadDense, loadUltra, SMALL, U } from './assets.js';
+import { A, ALL, loadAll, loadDense, loadUltra, mobileSet, sharper, SMALL, U } from './assets.js';
 import { Post } from './post.js';
 import { GUNS, reload } from './guns.js';
 import { clamp, damp, lerp, LEVEL, mat, wrap } from './util.js';
@@ -15,6 +15,7 @@ import { clamp, damp, lerp, LEVEL, mat, wrap } from './util.js';
 const KEY = 'krungkao-save', SETKEY = 'krungkao-settings';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { const old = localStorage.getItem(k); if (old) localStorage.setItem(k + '.bak', old); localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
 
+const MEM = navigator.deviceMemory ?? 4, HEAVY = 'ayutthaya.heavy';      // GB as far as the browser tells; HEAVY: the ultra set of a phone is being loaded
 /** First guess of the picture quality from what the browser tells about the device. */
 function guess() {
   const coarse = matchMedia('(pointer: coarse)').matches, mem = navigator.deviceMemory ?? 4;
@@ -116,13 +117,17 @@ class Game {
     const q = new URLSearchParams(location.search).get('q') ?? guess();
     this.set = { q, ...LEVEL[q], sens: 1, snd: true, fps: false, blood: true, drv: 'wheel', hold: true, ...store.get(SETKEY) };
     if (!LEVEL[this.set.q]) this.set.q = 'mid';
+    // the full ultra level is made for a graphics card: phones and tablets that had it get their own, unless it is picked again in the menu
+    if (this.set.q === 'ultra' && !this.set.full && matchMedia('(pointer: coarse)').matches) Object.assign(this.set, { q: 'mob', ...LEVEL.mob });
+    if (store.get(HEAVY)) { store.set(HEAVY, 0); if (this.set.q === 'mob') { Object.assign(this.set, { q: 'mid', ...LEVEL.mid }); this.news = 'ครั้งก่อนเครื่องรับอัลตรามือถือไม่ไหว จึงใช้ระดับกลางแทน'; } }
+    addEventListener('pagehide', () => store.set(HEAVY, 0));      // left on purpose; a browser that ran out of memory does not get here
     if (this.set.rt === undefined) Object.assign(this.set, LEVEL[this.set.q]);
-    this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } });
+    this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } }, () => { if (this.set.q !== 'mob' || this.loadingDense) return; Object.assign(this.set, { q: 'mid', ...LEVEL.mid }); this.apply(); this.ui.toast('เครื่องช้าเกินไปสำหรับอัลตรามือถือ จึงปรับเป็นระดับกลาง'); });
     this.vehicles = []; this.shots = []; this.timers = []; this.time = 0; this.hour = 8.5; this.day = 1; this.heat = 0; this.on = false; this.paused = false;
   }
 
   size() {
-    const phone = matchMedia('(pointer: coarse)').matches, q = { low: phone ? 1 : .75, mid: phone ? 1.5 : 1, high: 1.5, ultra: 2 }[this.set.q], R = this.R, w = innerWidth, h = innerHeight;
+    const phone = matchMedia('(pointer: coarse)').matches, q = { low: phone ? 1 : .75, mid: phone ? 1.5 : 1, mob: 1.5, high: 1.5, ultra: 2 }[this.set.q], R = this.R, w = innerWidth, h = innerHeight;
     const post = this.set.rt !== 'off' || this.set.up !== 'off', k = this.scale ?? 1;
     R.setPixelRatio(Math.min(devicePixelRatio, q) * (post ? 1 : k));
     R.setSize(w, h, false);
@@ -132,18 +137,18 @@ class Game {
 
   apply() {
     store.set(SETKEY, this.set);
-    const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, high: 3072, ultra: 4096 }[q];
-    if (q === 'ultra' && !A.ultra) this.ultra(); else if (q === 'high' || q === 'mid') this.dense(q);
+    const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, mob: 2048, high: 3072, ultra: 4096 }[q];
+    if (q === 'ultra' && !A.ultra) this.ultra(); else if (q !== 'low') this.dense(q);
     const lush = this.world.lush = q === 'ultra' && A.ultra;
-    this.world.hi = lush ? 38 : q === 'high' && this.denseOf === 'high' ? 24 : q === 'mid' && this.denseOf ? 12 : 0;      // metres
+    this.world.hi = lush ? 38 : q === 'high' && this.denseOf === 'high' ? 24 : q === 'mob' && this.denseOf ? 20 : q === 'mid' && this.denseOf ? 12 : 0;      // metres
     this.world.xr = lush ? 13 : 0;
     if (!lush) this.world.fine.clear();
     U.uPom.value = lush ? 1 : 0; U.uAge.value = q === 'low' ? 0 : 1;
-    this.world.detail = { low: .62, mid: 1, high: 1.45, ultra: 1.8 }[q];
-    this.world.setShadow({ low: 42, mid: 70, high: 95, ultra: 95 }[q]);
+    this.world.detail = { low: .62, mid: 1, mob: 1, high: 1.45, ultra: 1.8 }[q];
+    this.world.setShadow({ low: 42, mid: 70, mob: 60, high: 95, ultra: 95 }[q]);
     if (sh.mapSize.x !== n) { sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; }
-    this.crowd.maxCars = { low: 12, mid: 24, high: 32, ultra: 36 }[q];
-    this.crowd.maxPeds = { low: 18, mid: 42, high: 60, ultra: 70 }[q];
+    this.crowd.maxCars = { low: 12, mid: 24, mob: 16, high: 32, ultra: 36 }[q];
+    this.crowd.maxPeds = { low: 18, mid: 42, mob: 24, high: 60, ultra: 70 }[q];
     this.sound.mute(!this.set.snd);
     this.pace.reset(); this.scale = this.world.thrift = 1;
     this.size();
@@ -162,7 +167,16 @@ class Game {
     if (A.ultra) { this.denseOf = 'high'; return; }
     if (this.denseOf === 'high' || this.denseOf === q || this.loadingDense) return;
     this.loadingDense = true;
-    try { await loadDense(q === 'high' ? ALL : SMALL); this.denseOf = q; } catch (e) { console.warn(e); this.denseOf = null; this.loadingDense = false; return; }
+    try {
+      if (q === 'mob') {
+        const L = mobileSet(MEM); let n = 0;
+        store.set(HEAVY, 1);
+        await loadDense(L, () => this.ui.note(`กำลังโหลดชุดอัลตรามือถือ ${Math.round(++n / L.length * 50)}%`));
+        if (MEM >= 6) await sharper();
+        this.ui.note(''); setTimeout(() => store.set(HEAVY, 0), 15000);
+      } else await loadDense(q === 'high' ? ALL : SMALL);
+      this.denseOf = q;
+    } catch (e) { if (q === 'mob') { store.set(HEAVY, 0); this.ui.note(''); } console.warn(e); this.denseOf = null; this.loadingDense = false; return; }
     this.loadingDense = false;
     this.apply();
   }
@@ -188,6 +202,7 @@ class Game {
 
   begin(cont) {
     this.on = true;
+    if (this.news) { this.ui.toast(this.news); this.news = null; }
     this.sound.start();
     if (this.input.touch) this.fullscreen(true);
     const S = cont ? store.get(KEY) ?? store.get(KEY + '.bak') : null;
@@ -393,7 +408,7 @@ class Game {
     if (this.on) this.nav.update(dt);
     w.finish();
     this.fx.update(dt, lerp(1, .12, U.uNight.value), this.canvas.height / (2 * Math.tan(c.fov * Math.PI / 360)));
-    if (!this.post) { const m = this.R.shadowMap, half = this.set.q === 'low' || this.set.q === 'mid'; m.autoUpdate = !half; m.needsUpdate = half && (this.odd = !this.odd); }      // light levels: shadows are drawn anew in every second picture
+    if (!this.post) { const m = this.R.shadowMap, half = this.set.q !== 'high' && this.set.q !== 'ultra'; m.autoUpdate = !half; m.needsUpdate = half && (this.odd = !this.odd); }      // light levels: shadows are drawn anew in every second picture
     if (this.post) this.post.render(this.scene, c, w.light); else this.R.render(this.scene, c);
     this.ui.update(dt);
   }
@@ -445,7 +460,7 @@ async function main() {
   // map.js needs the model sizes, so the packs come first
   const load = document.getElementById('ui');
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
-  try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low'); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
+  try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low' || (g.set.q === 'mob' && MEM < 6)); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
   const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga, Bl, Na] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js'), import('./blood.js'), import('./nav.js')]);
   M = g.M = map; g.A = A;
   await D.Destroy.init();
@@ -466,7 +481,7 @@ async function main() {
   const cyl = (c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: c, alphaMap: fade, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false, fog: false })); g.scene.add(m); return m; };
   g.ringM = cyl(0xf2b705); g.gangM = cyl(0xe0392b); g.homeM = cyl(0x35a35a); g.homeM.scale.set(1.2, .5, 1.2);
   g.lampL = new THREE.SpotLight(0xfff0cf, 260, 60, .55, .6, 1.4); g.scene.add(g.lampL, g.lampL.target);
-  g.street = Array.from({ length: g.set.q === 'low' ? 0 : 4 }, () => { const l = new THREE.PointLight(0xffe0bd, 0, 28, 1.6); g.scene.add(l); return l; });
+  g.street = Array.from({ length: { low: 0, mob: 2 }[g.set.q] ?? 4 }, () => { const l = new THREE.PointLight(0xffe0bd, 0, 28, 1.6); g.scene.add(l); return l; });
   g.ui.drawMap();
   g.cam.yaw = 2.4; g.cam.pitch = .12;
   addEventListener('resize', () => g.size());

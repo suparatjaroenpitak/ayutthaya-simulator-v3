@@ -355,6 +355,19 @@ const T = {
     const c = await ev(() => { const g = game, G = g.gang, q = g.player, f = g.farm.folk.dao; go(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6); g.jobs.action().run(); let n = 0; while (g.ui.talking && n++ < 9) g.ui.nextTalk(); document.querySelector('#panel li button').click(); const S = G.site, o = {}; const s = G.spot(S.o, 0, 14); go(s.x, s.z); run(.3); o.n = G.thugs.length; const m = q.money; q.hp = 0; run(.1); o.lost = g.losing; o.keep = !!G.bounty; g.losing = false; q.hp = 100; for (const t of G.thugs) G.hit(t, 999, { x: 1, z: 0 }); o.pay = q.money - m; o.done = !G.bounty; return o; });
     ok(c.n === 5 && c.lost && c.keep && c.pay >= 2200 && c.pay <= 3800 && c.done, 'bounty', c);
   },
+  /** The ultra level of phones: takes over from the full one, stays within the memory, gives way when the phone is too slow or ran out of memory. */
+  async mobile({ p, ev }) {
+    await p.waitForFunction(() => game.denseOf === 'mob' && !game.loadingDense, null, { timeout: 60000 });
+    const r = await ev(() => { const g = game, A = g.A, o = {}; const n = g.near(700, -188), e = g.M.along(n.e, n.s); g.crowd.maxCars = 5; go(e[0], e[1]); run(1); for (let i = 0; i < 25; i++) g.render(.02);
+      Object.assign(o, { q: g.set.q, rt: g.set.rt, post: !!g.post, full: !!A.ultra, hi: g.world.hi, lawn: g.world.lush, dense: ['man', 'tuktuk', 'shop3'].map((k) => !!A.models[k].geo.h), used: Object.keys(g.world.batches).filter((k) => k.endsWith('h') && g.world.batches[k]?.n).length, tex: A.texN, tris: g.R.info.render.triangles }); g.ui.menu(); const s = document.querySelector('[data-s=q]'); o.menu = [s.value, s.options.length]; g.ui.close(); return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(r));
+    ok(r.q === 'mob' && r.rt === 'off' && !r.post && !r.full && !r.lawn && r.hi === 20 && r.dense.join() === 'true,true,false' && r.used > 3 && r.tex === 512 && r.tris < 2.5e6 && r.menu.join() === 'mob,5', 'phone ultra', r);
+    const s = await ev(() => { const g = game, P = g.pace, o = {}; g.apply(); for (let t = 0; t < 60; t += .033) P.tick(.0333); o.capped = g.set.q; for (let t = 0; t < 60 && g.set.q === 'mob'; t += .06) P.tick(.06); o.slow = g.set.q; return o; });
+    ok(s.capped === 'mob' && s.slow === 'mid', 'too slow for it', s);
+    await ev(() => { game.keep('q', 'mob'); }); await p.goto('about:blank'); await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); const a = await ev(() => { const q = game.set.q; localStorage.setItem('ayutthaya.heavy', '1'); addEventListener('pagehide', () => localStorage.setItem('ayutthaya.heavy', '1')); return q; });
+    await p.goto('about:blank'); await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); const b = await ev(() => game.set.q);
+    ok(a === 'mob' && b === 'mid', 'after running out of memory', [a, b]);
+  },
   /** No stutter: even time steps, a picture that fits the device, no shader built on the way, nothing drawn that nobody can see. */
   async smooth({ ev }) {
     const r = await ev(() => {
@@ -465,11 +478,12 @@ const T = {
 
 async function one(n) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });      // one browser each: pages of one browser share the renderer
-  const t0 = Date.now(), ph = { phone: [844, 390], portrait: [390, 844], tablet: [1180, 820] }[n], c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
+  const t0 = Date.now(), ph = { phone: [844, 390], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390] }[n], c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   const ev = (f, a) => p.evaluate(f, a);
   try {
+    if (n === 'mobile') await c.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 8 }); if (location.protocol.startsWith('http') && !localStorage.getItem('krungkao-settings')) localStorage.setItem('krungkao-settings', JSON.stringify({ q: 'ultra', rt: 'max', up: 'quality' })); });      // a phone that had the full ultra level
     await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=new]');
     await ev(() => { game.manual = true; window.run = (s, inp = {}, cb) => { game.input.read = () => ({ x: 0, z: 0, ...inp }); for (let t = 0; t < s; t += 1 / 40) { game.step(1 / 40); if (cb?.()) break; } delete game.input.read; game.render(1 / 40); }; window.go = (x, z, yaw = 0) => { const q = game.player; if (q.car) q.leave(); Object.assign(q, { down: 0, hp: 100, x, z, y: 2.3, yaw, vy: 0, speed: 0 }); game.cam.yaw = yaw; }; run(1); while (game.ui.talking) game.ui.nextTalk(); });
     await T[n]({ p, ev });

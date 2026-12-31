@@ -4,9 +4,9 @@
 const PX = [1, .85, .72, .62, .55], WORK = [1, .8, .62], SOON = 1 / 52, BAD = 1 / 34, GOOD = 1 / 57, N = 40;
 
 export class Pace {
-  constructor(set) { this.set = set; this.reset(); }
+  constructor(set, stuck) { this.set = set; this.stuck = stuck; this.reset(); }
 
-  reset() { this.i = { px: 0, work: 0 }; this.dead = { px: 0, work: 0 }; this.no = 0; this.t = 0; this.L = []; this.wait = 1.5; this.trial = null; this.fine = 0; this.avg = 0; this.debt = 0; }
+  reset() { this.i = { px: 0, work: 0 }; this.dead = { px: 0, work: 0 }; this.no = 0; this.t = 0; this.L = []; this.wait = 1.5; this.trial = null; this.fine = 0; this.lost = 0; this.avg = 0; this.debt = 0; }
 
   get px() { return PX[this.i.px]; }
   get work() { return WORK[this.i.work]; }
@@ -38,7 +38,7 @@ export class Pace {
     if (m > SOON) {
       this.fine = 0;
       const can = { px: this.i.px < (m > BAD ? PX.length - 1 : 2) && this.t > this.dead.px, work: this.i.work < WORK.length - 1 && this.t > this.dead.work }, k = can.px ? 'px' : can.work ? 'work' : null;
-      if (k) this.change(k, 1, m);
+      if (k) this.change(k, 1, m); else if (m > .038 && ++this.lost > 4) { this.lost = 0; this.stuck?.(); }           // under 26 pictures a second and nothing left to try
     } else if (m < GOOD && this.t > this.no) {
       if ((this.fine += N * m) > 15) { this.fine = 0; const k = this.i.work ? 'work' : this.i.px ? 'px' : null; if (k) this.change(k, -1, m); }
     }
