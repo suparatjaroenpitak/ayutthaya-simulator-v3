@@ -20,7 +20,7 @@ export class Fine {
     if (m.geo.x) { this.made.get(id).at = this.frame; return 'x'; }
     if (!m.hd || m.flat || m.asked || this.dead || this.jobs > 1) return 'h';
     if (!this.w) this.start();
-    const [v0, n, i0, c] = m.hd.lod, at = m.hd.pack.at;
+    const [a0, n, b0, c] = m.hd.lod, v0 = a0 - m.hd.pack.v, i0 = b0 - m.hd.pack.i, at = m.hd.pack.at;
     m.asked = true; this.jobs++;
     const pos = at.position.data.array.slice(v0 * 5, (v0 + n) * 5), small = at.aCol.data.array.slice(v0 * 12, (v0 + n) * 12), idx = m.hd.pack.idx.slice(i0, i0 + c);
     this.w.postMessage({ id, pos, small, idx, budget: Math.min(BIG, Math.max(MODEL, c / 3 * 4)) }, [pos.buffer, small.buffer, idx.buffer]);

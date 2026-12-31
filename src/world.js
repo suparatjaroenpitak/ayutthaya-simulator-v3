@@ -317,6 +317,7 @@ export class World {
   }
 
   batch(m, l) {
+    if (A.models[m].wait) return null;                          // its geometry is still on the way
     if (l === 'x' && !A.models[m].geo.x) l = 'h';
     const k = m + l;
     if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass' || l === 'pane'; this.batches[k] = g ? new Batch(this.scene, g, l === 'pane' ? this.clearMat : pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
@@ -354,8 +355,9 @@ export class World {
           const q = Math.hypot(o.x - cx, o.z - cz), l = q - A.models[o.m].reach * (o.s ?? 1) < this.hi * (HI[A.models[o.m].kind] ?? 1) ? this.near1(o.m, q - A.models[o.m].reach * (o.s ?? 1), HI[A.models[o.m].kind] ?? 1) : q < F[0] * E ? 0 : q < F[1] * E ? 1 : 2;
           if (q > F[2] * D) continue;
           this.batch(m, l)?.push(o.mx, o.c);
-          if ((l === 0 || l === 'h' || l === 'x') && !A.models[o.m].geo.h && A.models[o.m].geo.in && q - A.models[o.m].reach < 9 + 13 * D) this.batch(m, 'in').push(o.mx, o.c);
-          if (A.models[o.m].geo.pane && q - A.models[o.m].reach < 8 + 14 * D) this.batch(m, 'pane').push(o.mx, o.c);
+          if ((l === 0 || l === 'h' || l === 'x') && !A.models[o.m].geo.h && A.models[o.m].geo.in && q - A.models[o.m].reach < 9 + 13 * D) this.batch(m, 'in')?.push(o.mx, o.c);
+          if (A.models[o.m].geo.pane && q - A.models[o.m].reach < 8 + 14 * D) this.batch(m, 'pane')?.push(o.mx, o.c);
+          if (A.models[o.m].doors && (l === 0 || l === 'h' || l === 'x')) this.doors?.draw(o, Math.max(0, q - A.models[o.m].reach), D);
           if (A.models[o.m].slots && q - A.models[o.m].reach < 24 * D) this.slots(o, camera.position, D);
           this.seen++;
         }

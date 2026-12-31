@@ -43,6 +43,9 @@ export class Physics {
   /** Collision boxes of a building: intact list, or what is left of it. */
   boxes(o) { return this.damaged.get(o)?.boxes ?? A.models[o.m].col; }
 
+  /** The same with the doors that are shut. */
+  *shut(o) { yield* this.boxes(o); if (this.doors && A.models[o.m].doors) yield* this.doors.closed(o); }
+
   /** What stops a look or a shot. Buildings can be entered, so their walls, floors and roofs count, not their outline. */
   solids(o) {
     const m = A.models[o.m], d = this.damaged.get(o);
@@ -80,12 +83,12 @@ export class Physics {
 
   /** Push a circle out of walls. Returns null or {o, nx, nz, depth, x, z}. p is changed. */
   walls(p, r, y0, y1) {
-    let hit = null;
+    let hit = null, door = null;
     for (const o of this.world.near(p.x, p.z)) {
       const m = A.models[o.m], c = Math.cos(o.yaw), s = Math.sin(o.yaw);
       let dx = p.x - o.x, dz = p.z - o.z, u = dx * c - dz * s, v = dx * s + dz * c;
       if (u < m.min[0] - r - .5 || u > m.max[0] + r + .5 || v < m.min[2] - r - .5 || v > m.max[2] + r + .5) continue;
-      for (const b of this.boxes(o)) {
+      for (const b of this.shut(o)) {
         if (o.y + b[4] <= y0 || o.y + b[1] >= y1) continue;
         const qx = clamp(u, b[0], b[3]), qz = clamp(v, b[2], b[5]);
         let nx = u - qx, nz = v - qz, d = Math.hypot(nx, nz);
@@ -96,13 +99,14 @@ export class Physics {
         } else { nx /= d; nz /= d; }
         const q = r - d;
         u += nx * q; v += nz * q;
+        if (b.door !== undefined) door = { o, n: b.door };
         const wx = nx * c + nz * s, wz = -nx * s + nz * c;
         if (!hit || q > hit.depth) hit = { o, nx: wx, nz: wz, depth: q };
       }
       p.x = o.x + u * c + v * s;
       p.z = o.z - u * s + v * c;
     }
-    if (hit) { hit.x = p.x - hit.nx * r; hit.z = p.z - hit.nz * r; }
+    if (hit) { hit.door = door; hit.x = p.x - hit.nx * r; hit.z = p.z - hit.nz * r; }
     return hit;
   }
 
@@ -117,6 +121,7 @@ export class Physics {
       const slab = (lo, hi) => { let a = 0, b = best; for (let i = 0; i < 3; i++) { const q = 1 / (D[i] || 1e-9), t0 = (lo[i] - P[i]) * q, t1 = (hi[i] - P[i]) * q; a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1)); } return a <= b ? a : 1e9; };
       if (slab(m.min, m.max) >= best) continue;
       for (const b of this.solids(o)) { const h = slab(b, b.slice(3)); if (h < best) { best = h; obj = o; } }
+      if (this.doors && m.doors) for (const b of this.doors.closed(o)) { const h = slab(b, b.slice(3)); if (h < best) { best = h; obj = o; } }
     }
     if (dy < 0) { const t = (M.LAND - oy) / dy; if (t > 0 && t < best && M.sample(M.water, ox + dx * t, oz + dz * t) > 8) { best = t; obj = null; } const w = -oy / dy; if (w > 0 && w < best) { best = w; obj = null; } }
     return { t: best, o: obj };

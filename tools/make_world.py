@@ -1,6 +1,6 @@
 """Buildings, ruins, trees, street furniture and vehicles, built with the im3d kits (mesh-first-modeling, realistic-architecture,
 realistic-hard-surface). Metres, Z up, front = -Y.
-python tools/make_world.py buildings|props|trees|vehicles|farm|things [--ultra]
+python tools/make_world.py buildings|houses|props|trees|vehicles|farm|things [--ultra]
 --ultra builds the same models with the modelled detail of tools/ultra.py into u_*.pack (only the ultra quality level loads them)."""
 import math
 import sys
@@ -16,6 +16,7 @@ import ultra
 import cars
 import interiors as it
 import things
+import houses
 from interiors import put, room, slab, part, Flight
 
 HD = False                                       # True while the ultra version of a model is being built
@@ -23,6 +24,7 @@ HD = False                                       # True while the ultra version 
 B = lambda x, y, z, w, d, h, m, bv=0: geo.box(w, d, h, bv, 1, m, base=True).move(x, y, z)  # noqa: E731  x,y centre, z bottom
 R = np.random.default_rng(7)
 it.NS = things.NS = globals()
+__import__("housekit").NS = globals()
 
 
 def raw(quads, mat):
@@ -372,6 +374,7 @@ def gunshop():
     a += it.soft([B(x, 2.4, z, 1.0, 5.6, .012, "PaintedMetal#c9a227") for x in (2.05, 3.95, 5.85)][:0]) + [B(3.95, D / 2 - .5, z, 7.5, .5, 2.6, "Rubber#8a8a8a")] + it.soft([B(3.95, D / 2 - .77, z + .1 + .5 * k, 7.5, .06, .06, "Wood#5f3b20") for k in range(5)])
     a += it.soft([B(x, 2.2, z, .05, 6.4, .01, "PaintedMetal#e9b53a") for x in (2.05, 3.95, 5.85)]) + [g for x in (2, 6) for y in (-4, 0, 3.6) for g in put(it.lamp(H - .02, 1.6), x, y, z)]
     a += put(it.table(1.6, .6, .8), 6.4, -5.2, z) + put(it.shelf(1.4, 1.8, 2, .4, 4, "PaintedMetal#3b4238"), 3.4, -5.5, z, 180)
+    it.KEEP += [(x, y, z, .95) for x in (1.1, 3.0, 4.9, 6.8) for y in (-2.3, -1, .4, 1.8, 3.2, 4.6)]              # nothing may stand in the booths or in the line of fire
     room(-3.8, .8, z)
     room(-3.8, 4.2, z)
     room(3, -3.6, z)
@@ -1298,4 +1301,4 @@ def buildings(P):
 
 if __name__ == "__main__":
     what = PART = sys.argv[1]
-    run(what, {"buildings": buildings, "props": props, "trees": trees, "vehicles": vehicles, "farm": farm, "things": lambda P: things.add(P, False)}[what], globals(), sys.argv[2:])
+    run(what, {"buildings": buildings, "props": props, "trees": trees, "vehicles": vehicles, "farm": farm, "things": lambda P: things.add(P, False), "houses": houses.add}[what], globals(), sys.argv[2:])

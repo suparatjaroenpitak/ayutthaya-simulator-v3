@@ -346,6 +346,66 @@ for (let k = 0; k < 9000; k++) {
   mark(x, z, 1.5, 1.5, 0, 6);
   tree(q < .6 ? 'bush' : q < .85 ? 'banana' : 'coconut', x, z);
 }
+// the places of the gang story take over plots that exist already, so that older saves still fit
+const take = (from, x, z, to) => { const o = items.filter((q) => q.m === from && !q.dark && !q.lm).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; o.dark = true; if (to) o.m = to; return o; };
+export const dark = { gunshop: take('shop3', 560, 190, 'gunshop'), den: take('warehouse', 1750, 250, 'den'), depot: take('warehouse', 1700, -500), pier: take('warehouse', 1500, 1300), loan: take('shopwood', 560, 60) };
+// ---------------------------------------------------------------- the fifty houses of tools/houses.py. They take over plots of the older houses (where they fit), and ten of them stand in the river.
+// What stood there before is kept in `was`. Every part of the city uses about ten of them: a quarter has its own face, and few models are on screen at a time.
+export const isHouse = (m) => /^h\d\d$/.test(m);
+{
+  const d = rng(5050), H = (...L) => L.map((n) => 'h' + String(n).padStart(2, '0')), used = {}, CELL = 24, grid = new Map(), BIG = ['building', 'temple', 'ruin'];
+  const file = (o) => { const k = Math.floor(o.x / CELL) * 4096 + Math.floor(o.z / CELL); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o); };
+  for (const o of items) if (!['rail', 'bridge', 'bridgepier', 'lotus', 'egret'].includes(o.m)) file(o);
+  const around = function* (x, z) { const a = Math.floor(x / CELL), b = Math.floor(z / CELL); for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) yield* grid.get(i * 4096 + j) ?? []; };
+  const box = (m, x, z, yaw, e = 0) => { const q = A.models[m], c = Math.cos(yaw), t = Math.sin(yaw), u = (q.min[0] + q.max[0]) / 2, v = (q.min[2] + q.max[2]) / 2; return { x: x + u * c + v * t, z: z - u * t + v * c, a: (q.max[0] - q.min[0]) / 2 + e, b: (q.max[2] - q.min[2]) / 2 + e, c, t }; };
+  const apart = (p, q) => [p, q].some((s) => [[s.c, -s.t], [s.t, s.c]].some(([ax, az]) => { const r = (g) => g.a * Math.abs(g.c * ax - g.t * az) + g.b * Math.abs(g.t * ax + g.c * az); return Math.abs((p.x - q.x) * ax + (p.z - q.z) * az) > r(p) + r(q); }));
+  const inside = (p, x, z, r) => { const a = x - p.x, b = z - p.z; return Math.abs(a * p.c - b * p.t) < p.a + r && Math.abs(a * p.t + b * p.c) < p.b + r; };
+  const corners = (p) => [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 1], [0, -1], [1, 0], [-1, 0]].map(([i, j]) => [p.x + i * p.a * p.c + j * p.b * p.t, p.z - i * p.a * p.t + j * p.b * p.c]);
+  const foot = (o) => (o.m === 'raintree' ? 1.2 : ['spirithouse', 'cart0', 'cart1', 'bench'].includes(o.m) ? .9 : .55);
+  const fits = (m, x, z, yaw, o) => {
+    const p = box(m, x, z, yaw, .35);
+    if (!corners(p).every(([a, b]) => sample(roadD, a, b) > .9 && sample(water, a, b) > 14 && Math.abs(a - RAIL_X) > 6 && !landHit(a, b, 1))) return false;
+    for (const q of around(x, z)) if (q !== o && (BIG.includes(A.models[q.m].kind) ? !apart(p, box(q.m, q.x, q.z, q.yaw)) : inside(p, q.x, q.z, foot(q)))) return false;
+    return true;
+  };
+  const SETS = {
+    town: [H(31, 32, 33, 35, 36, 38, 39, 49, 34, 37), H(35, 32, 36, 39, 31, 30, 44, 23, 34, 40), H(33, 31, 37, 39, 32, 26, 41, 43, 47, 49)],
+    west: [H(1, 2, 3, 5, 6, 26, 34, 45, 10, 41), H(8, 7, 10, 1, 40, 42, 50, 22, 23, 3), H(2, 5, 6, 24, 30, 46, 28, 43, 48, 9)],
+    east: [H(23, 41, 28, 30, 36, 44, 47, 49, 22, 37), H(42, 46, 48, 45, 26, 27, 24, 31, 39, 50)],
+    out: [H(21, 4, 9, 25, 24, 29, 1, 7, 22, 27), H(2, 10, 24, 26, 42, 45, 23, 3, 21, 9), H(29, 25, 27, 28, 41, 46, 50, 48, 4, 8), H(5, 6, 8, 7, 22, 43, 44, 47, 21, 26)],
+  };
+  const OLD = ['modern', 'thai', 'woodhouse', 'shopwood'];
+  for (const o of [...items]) {
+    if (!OLD.includes(o.m) || o.lm || o.dark || (o.m === 'shopwood' && d() < .45)) continue;
+    const isl = inRing(o.x, o.z), k = isl ? (o.x > 180 ? 'town' : 'west') : o.x > 1100 && o.x < 2400 && Math.abs(o.z) < 1000 ? 'east' : 'out', T = SETS[k], L = T[Math.floor(hash2(Math.floor(o.x / 330), Math.floor(o.z / 330)) * T.length) % T.length];
+    const front = A.models[o.m].max[2], fx = Math.sin(o.yaw), fz = Math.cos(o.yaw);
+    // the rarest of the quarter first; the front stays on its line, or steps back a little
+    for (const m of L.map((n) => [n, (used[n] ?? 0) + d() * 1.5]).sort((a, b) => a[1] - b[1]).map((q) => q[0])) {
+      const at = [0, 1, 2.2, 3.5].map((back) => front - A.models[m].max[2] - back).map((s) => [o.x + fx * s, o.z + fz * s]).find(([x, z]) => fits(m, x, z, o.yaw, o));
+      if (!at) continue;
+      o.was = { m: o.m, x: o.x, z: o.z }; o.m = m; [o.x, o.z] = at; o.c = undefined; file(o); used[m] = (used[m] ?? 0) + 1;
+      break;
+    }
+  }
+  // On the river: the back end of the gangway lies on the land, the house stands in the water and looks across it.
+  const R = H(11, 12, 13, 14, 15, 16, 17, 18, 19, 20), homes = [];
+  for (let k = 0; k < 60000 && homes.length < 50; k++) {
+    const x = (d() - .5) * 4700, z = (d() - .5) * 4700, w = sample(water, x, z);
+    if (w < 0 || w > 6 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.a + 60) continue;
+    const gx = sample(water, x + 5, z) - sample(water, x - 5, z), gz = sample(water, x, z + 5) - sample(water, x, z - 5), gl = Math.hypot(gx, gz);
+    if (gl < 6) continue;
+    const s = (w - .6) / (gl / 10), px = x - gx / gl * s, pz = z - gz / gl * s, yaw = Math.atan2(-gx, -gz), c = Math.cos(yaw), t = Math.sin(yaw), P = (a, b) => [px + a * c + b * t, pz - a * t + b * c], W = (a, b) => sample(water, ...P(a, b));
+    if ([-7, 0, 7].some((a) => Math.abs(W(a, -13) - 13.6) > 1.6 || W(a, 6) > -4 || W(a, 24) > -14)) continue;                  // a straight bank and open water in front
+    if (homes.some((h) => Math.hypot(h.x - px, h.z - pz) < 21) || piers.some((h) => Math.hypot(h.x - px, h.z - pz) < 20) || (homes.length > 24 && !homes.some((h) => Math.hypot(h.x - px, h.z - pz) < 60) && d() < .8)) continue;
+    const m = R.map((n) => [n, (used[n] ?? 0) + d() * 1.5]).sort((a, b) => a[1] - b[1])[0][0], p = box(m, px, pz, yaw, .5);
+    if (!corners(p).every(([a, b]) => sample(roadD, a, b) > 5) || bridges.some((e) => e.pts.some(([a, b]) => Math.hypot(a - px, b - pz) < 24))) continue;
+    const near = [...around(px, pz)], trees = near.filter((q) => inside(p, q.x, q.z, 1));
+    if (trees.some((q) => !['bush', 'banana', 'coconut', 'mango', 'raintree', 'haystack'].includes(q.m)) || trees.length > 7 || near.some((q) => BIG.includes(A.models[q.m].kind) && !apart(p, box(q.m, q.x, q.z, q.yaw)))) continue;
+    for (const q of trees) { const side = (q.x - p.x) * c - (q.z - p.z) * t < 0 ? -1 : 1, a = (q.x - p.x) * t + (q.z - p.z) * c, u = side * (p.a + 1.2 + d() * 2.5); q.was = { m: q.m, x: q.x, z: q.z }; q.x = p.x + u * c + a * t; q.z = p.z - u * t + a * c; q.y = landY(q.x, q.z) - .05; file(q); }      // make room
+    used[m] = (used[m] ?? 0) + 1;
+    const o = put(m, px, pz, yaw); file(o); homes.push(o);
+  }
+}
 // ---------------------------------------------------------------- the props of tools/things.py out of doors. They stand in groups that tell what goes on there.
 // Own dice and the end of the list: nothing that was placed before moves, and saved games still fit.
 export const camps = [];
@@ -411,11 +471,12 @@ export const camps = [];
   for (const o of [...items]) {
     const m = A.models[o.m], c = Math.cos(o.yaw), t = Math.sin(o.yaw), W = m.max[0], D = m.max[2];
     const by = (k, a, b, w = 0) => add(k, o.x + a * c + b * t, o.z - a * t + b * c, o.yaw + w, undefined, { road: .8 });
-    if (home[o.m]) {
+    const yard = home[o.m] ?? (isHouse(o.m) && !m.river ? home[m.house > 30 && m.house !== 45 ? 'modern' : m.house > 20 ? 'woodhouse' : 'thai'] : null);
+    if (yard) {
       const s = d() < .5 ? 1 : -1;
-      if (d() < .75) for (let i = 0, n = 2 + d() * 3; i < n; i++) by(pick(home[o.m]), s * (W + .75), D - 1 - i * 1.35 - d() * .4, -s * Math.PI / 2 + (d() - .5) * .5);
+      if (d() < .75) for (let i = 0, n = 2 + d() * 3; i < n; i++) by(pick(yard), s * (W + .75), D - 1 - i * 1.35 - d() * .4, -s * Math.PI / 2 + (d() - .5) * .5);
       if (d() < .35) for (const i of [-2, -1, 1, 2]) by('fence', i * 2.6, D + 2.6);
-    } else if (['warehouse', 'mill'].includes(o.m)) {
+    } else if (['warehouse', 'den', 'mill'].includes(o.m)) {
       const s = d() < .5 ? 1 : -1;
       for (let i = 0; i < 7; i++) by(pick(['pallet', 'drum', 'drum', 'ibc', 'cabledrum', 'crate', 'bigtyre', 'generator', 'palletjack']), s * (4.4 + i * 1.5), D + 1 + d() * .5, d() * 6);
       by('forklift', -s * 6, D + 2.6, .5);
@@ -447,9 +508,6 @@ export const camps = [];
     group(x, z, d() * 6.28, [['campfire', 0, 1.2], ['tent', -.2, -2.4], ['campchair', -1.5, 1.6, 1.9], ['campchair', 1.4, 1.9, -2.2], ['backpack', 1.35, -1.9, .5], ['bedroll', 1.5, -1.15], ['firewood', -1.6, .2, .4], ['stump', 1.9, .6], ['cooler', -2.0, -1.1], ['kettle', .75, 1.0], ['campstove', 1.0, 2.75], ['lantern', -.95, -.95], ['canteen', -.85, 2.35], ['firstaid', 2.1, -2.4], ['flashlight', -.9, .55], ['binoculars', 1.15, 1.3], ['compass', .75, 1.75], ['ropebundle', -1.9, 2.6], ['fern', 2.8, -.6]], undefined, { tight: true });
   }
 }
-// the places of the gang story take over plots that exist already, so that older saves still fit
-const take = (from, x, z, to) => { const o = items.filter((q) => q.m === from && !q.dark && !q.lm).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; o.dark = true; if (to) o.m = to; return o; };
-export const dark = { gunshop: take('shop3', 560, 190, 'gunshop'), den: take('warehouse', 1750, 250, 'den'), depot: take('warehouse', 1700, -500), pier: take('warehouse', 1500, 1300), loan: take('shopwood', 560, 60) };
 export const inIsland = inRing;
 export const isBuilding = (m) => ['building', 'temple', 'ruin'].includes(A.models[m].kind);
 export function place(x, z) {

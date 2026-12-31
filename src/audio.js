@@ -49,6 +49,8 @@ export class Sound {
 
   good() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, .35, .16, 'triangle', i * .1)); }
 
+  door(p, roll, open) { const v = this.dist(p); if (roll) { this.burst(2600, 900, .7, v * .35, 'bandpass'); for (let i = 0; i < 5; i++) this.tone(180 + 30 * i, 150, .06, v * .12, 'square', i * .11); return; } this.tone(open ? 340 : 420, open ? 520 : 300, .32, v * .07, 'sawtooth'); this.burst(700, 110, open ? .1 : .16, v * (open ? .3 : .7)); }
+
   bad() { this.tone(300, 120, .6, .25, 'sawtooth'); }
 
   bell() { for (const [f, v] of [[220, .3], [441, .2], [662, .12], [1180, .06]]) this.tone(f, f * .995, 4, v); }

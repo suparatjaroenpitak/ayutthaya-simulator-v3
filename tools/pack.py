@@ -14,6 +14,8 @@ import ultra
 import interiors
 import dress
 import things
+import housekit
+from housekit import Door
 
 KEEP = ("puff", "smooth", "uvraw", "slot", "fine")
 LAYERS = {l["name"]: i for i, l in enumerate(json.loads((paths.OUT / "layers.json").read_text()))}
@@ -105,6 +107,11 @@ def soup(geos, bvh=None, reach=4.0, height=None):
             if mi[p.index]:
                 lp[p.loop_start:p.loop_start + p.loop_total] = 1
         co, nr, uv = co.reshape(-1, 3)[lv], nr.reshape(-1, 3), uv.reshape(-1, 2)
+        if name == "BrickNew" and not getattr(g, "uvraw", False):    # courses lie level on every wall, whatever the longest side of the part is
+            for p in me.polygons:
+                if abs(p.normal.z) < .5 and not mi[p.index]:
+                    q = slice(p.loop_start, p.loop_start + p.loop_total)
+                    uv[q] = np.stack([co[q, 1 if abs(p.normal.x) > abs(p.normal.y) else 0], co[q, 2]], 1)
         if hasattr(g, "puff"):                                   # leaves: soft normals from the crown centre
             d = co - np.array(g.puff)
             nr = d / (np.linalg.norm(d, axis=1, keepdims=True) + 1e-6) * .8 + np.array([0, 0, .45])
@@ -342,6 +349,7 @@ class Pack:
             ultra.RH = np.random.default_rng(len(name))
             interiors.ROOMS.clear()
             interiors.KEEP.clear()
+            housekit.begin()
             geos = geos()
         return flat(geos)
 
@@ -351,17 +359,20 @@ class Pack:
             return
         geos0 = s._make(name, geos, False)
         rooms = [[round(x, 2), round(z, 2), round(-y, 2)] for x, y, z, _ in interiors.ROOMS]
-        slots, geos0 = [g for g in geos0 if isinstance(g, dress.Slot)], [g for g in geos0 if not isinstance(g, dress.Slot)]
+        doors = [g.row() for g in geos0 if isinstance(g, Door)]
+        slots, geos0 = [g for g in geos0 if isinstance(g, dress.Slot)], [g for g in geos0 if not isinstance(g, (dress.Slot, Door))]
         if not s.hd:
             slots += dress.dress(name, geos0 + slots, interiors.ROOMS or ([(0, 0, .2, None)] if name == "market" else []))
         s.v, s.i, s.nv, s.ni = [], [], 0, 0
-        things.EXACT = s.ns["PART"] == "things" or name in things.OLD
+        things.EXACT = s.ns["PART"] in ("things", "houses") or name in things.OLD
         planes = planes_of([g for g in geos0 if not getattr(g, "inside", False)], chunk, len(name)) if chunk else None
-        e = s._ultra(name, geos0, [g for g in s._make(name, geos, True) if not isinstance(g, dress.Slot)], planes, reach) if s.hd else s._base(name, geos0, kind, planes, l1, l2, lods, reach, meta)
+        e = s._ultra(name, geos0, [g for g in s._make(name, geos, True) if not isinstance(g, (dress.Slot, Door))], planes, reach) if s.hd else s._base(name, geos0, kind, planes, l1, l2, lods, reach, meta)
         if rooms and not s.hd:
             e["rooms"] = rooms
         if slots and not s.hd:                                     # props that stand in here: their own meshes, their own boxes
             e["slots"], e["col"] = [g.row() for g in slots], e["col"] + boxes(slots)
+        if doors and not s.hd:
+            e["doors"] = doors
         if s.hd:
             for g in geos0:
                 if g.bm.is_valid:

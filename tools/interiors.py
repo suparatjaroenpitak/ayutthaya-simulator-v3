@@ -44,20 +44,17 @@ def S(*a, **k):
 # ---------------------------------------------------------------- doors in outer walls (used by both versions of wall())
 
 def opening(kind, x, z, w, h, t, frame, far):
-    """Parts of an open door d, an open roller shutter s, or a glass front with an open door g. Wall along X, inside = +Y."""
+    """Parts of a door d, a roller shutter s (up when the game begins), or a glass front with a door g. Wall along X, inside = +Y."""
+    import housekit as hk
     c, o = x + w / 2, []
     if kind == "d":
         n = 2 if w > 1.5 else 1
-        lw = (w - .16) / n
-        for s in ((1, -1)[:n]):
-            leaf = [NS["geo"].box(lw, .045, h - .06, 0, 1, "PaintedWood#8a5a34").move(lw / 2, 0, h / 2 - .02), NS["geo"].box(lw * .62, .06, h * .3, 0, 1, "PaintedWood#774a29").move(lw / 2, 0, h * .7),
-                    NS["geo"].box(lw * .62, .06, h * .3, 0, 1, "PaintedWood#774a29").move(lw / 2, 0, h * .28), NS["geo"].box(.05, .13, .05, 0, 1, "Steel").move(lw * .88, 0, 1)]
-            o += [(g.rot("Z", 88) if s > 0 else g.scale(-1, 1, 1).rot("Z", -88)).move(c - s * (w / 2 - .09), t / 2, z).nocol() for g in flat(leaf)]
+        o += hk.leaf("panel", c, z, w, h, t, "8a5a34", n)
         o += [B(c + s * (w / 2 - .04), 0, z, .08, t + .06, h, frame).nocol() for s in (-1, 1)] + [B(c, 0, z + h - .08, w, t + .06, .08, frame).nocol()]
         o += tag(far(B(c, .02, z, w - .06, .05, h - .04, "Wood")), ghost=True)
     elif kind == "s":
         o += [B(c, .04, z + h - .3, w, .03, .3, "Shutter").nocol(), B(c, -t / 2 - .1, z + h - .02, w, .28, .3, "PaintedMetal#8d9296")]
-        o += [B(c + s * (w / 2 - .03), .02, z, .06, .1, h, "Steel").nocol() for s in (-1, 1)] + tag(far(B(c, .04, z, w, .03, h, "Shutter")), ghost=True)
+        o += [B(c + s * (w / 2 - .03), .02, z, .06, .1, h, "Steel").nocol() for s in (-1, 1)] + tag(far(B(c, .04, z, w, .03, h, "Shutter")), ghost=True) + hk.leaf("roller", c, z, w - .1, h, t, "a4a9ac", 1)
     elif kind == "g":
         d, top = 1.25, min(2.25, h - .1)
         a = (w - d) / 2
@@ -65,7 +62,7 @@ def opening(kind, x, z, w, h, t, frame, far):
             q = c + s * (d / 2 + a / 2)
             o += [far(B(q, 0, z, a, .03, h, "Window*")), B(c + s * w / 2, 0, z, .05, .08, h, "Steel"), B(c + s * d / 2, 0, z, .05, .08, h, "Steel")] + ([B(q, 0, z, .05, .08, h, "Steel")] if a > 1.4 else [])
         o += [far(B(c, 0, z + top, d, .03, h - top, "Window*")), B(c, 0, z + top, d, .08, .05, "Steel")] + tag(far(B(c, 0, z, d, .03, top, "Window*")), ghost=True)
-        o += [g.rot("Z", 84).move(c - d / 2 + .04, .06, z).nocol() for g in (NS["geo"].box(d - .1, .025, top - .06, 0, 1, "Glass#cfe6ea").move(d / 2 - .05, 0, top / 2), NS["geo"].box(.04, .1, .5, 0, 1, "Steel").move(d - .22, 0, 1.1))]
+        o += hk.leaf("glass", c, z, d - .05, top, .0, "8d9296", 1)
     return o
 
 

@@ -27,7 +27,7 @@ export class Jobs {
 
   /** What E / the action button does here: {label, run} */
   action() {
-    const g = this.g, p = g.player, f = g.gang.action() ?? g.farm.action();
+    const g = this.g, p = g.player, shut = !p.car && p.down <= 0 ? g.doors.action(p, true) : null, f = shut ?? g.gang.action() ?? g.farm.action();   // a shut door first, an open one last
     if (f) return f;
     if (p.car) {
       const s = this.gas.find((q) => dist(q, p) < 11);
@@ -44,7 +44,7 @@ export class Jobs {
     if (s) return { label: 'เข้าร้านสะดวกซื้อ', run: () => g.ui.shop('ร้านสะดวกซื้อ', [['ข้าวกล่อง (อิ่ม +40)', 45, () => { p.food = Math.min(100, p.food + 40); }], ['กาแฟเย็น (แรง +25)', 35, () => { p.energy = Math.min(100, p.energy + 25); p.stamina = 100; }], ['ชุดปฐมพยาบาล (เลือด +60)', 120, () => { p.hp = Math.min(100, p.hp + 60); }], ['ระเบิดรื้อถอน 3 ลูก', 180, () => { p.ammo.bomb += 3; }]]) };
     if (d) return { label: 'ซื้ออุปกรณ์รื้อถอน', run: () => g.ui.shop('โกดังอุปกรณ์รื้อถอน', [['ระเบิดรื้อถอน 5 ลูก', 250, () => { p.ammo.bomb += 5; }], ['จรวด 3 ลูก', 400, () => { p.ammo.launcher += 3; }], ['รถบรรทุกรื้อถอน (จอดหน้าโกดัง)', 1500, () => { const k = kerb(d.x, d.z), c = new Vehicle('truck', k.rx, k.rz, k.yaw); c.keep = true; g.vehicles.push(c); }]]) };
     for (const l of M.landmarks) if (!l.city && Math.abs(p.x - l.x) < l.w / 2 && Math.abs(p.z - l.z) < l.d / 2 && !(this.wai?.[l.id] > g.day - 1)) return { label: `ไหว้พระ ${l.name}`, run: () => { this.wai = { ...this.wai, [l.id]: g.day }; p.play('Wai'); p.busy = 1.6; g.sound.bell(); p.energy = Math.min(100, p.energy + 15); g.heat = Math.max(0, g.heat - .5); g.ui.toast('จิตใจสงบ แรงเพิ่มขึ้น'); } };
-    return null;
+    return p.down <= 0 ? g.doors.action(p) : null;
   }
 
   pay(n) { const g = this.g; if (g.player.money < n) { g.ui.toast('เงินไม่พอ'); g.sound.bad(); return false; } g.player.money -= n; g.sound.coin(); return true; }
@@ -59,8 +59,8 @@ export class Jobs {
     if (k === 'taxi') this.fare();
     if (k === 'food') { this.job.left = 3; this.job.pot = 0; const s = M.stalls.filter((o) => !o.gone).sort((a, b) => dist(a, p) - dist(b, p))[0]; this.to(kerb(s.x, s.z), 'ไปรับอาหารที่ร้าน'); this.job.step = 'get'; }
     if (k === 'demo') {
-      const c = M.items.filter((o) => ['woodhouse', 'warehouse', 'shopwood'].includes(o.m) && !o.dark && g.gang.bounty?.i !== o.i && !g.phys.damaged.has(o) && dist(o, p) > 80 && dist(o, p) < 700);
-      const o = pick(c.length ? c : M.items.filter((q) => q.m === 'woodhouse'));
+      const c = M.items.filter((o) => (['woodhouse', 'warehouse', 'shopwood'].includes(o.m) || M.isHouse(o.m)) && !o.dark && g.gang.bounty?.i !== o.i && !g.phys.damaged.has(o) && dist(o, p) > 80 && dist(o, p) < 700);
+      const o = pick(c.length ? c : M.items.filter((q) => M.isHouse(q.m)));
       this.job.o = o; this.job.total = A.models[o.m].chunks.length; this.job.t = 240;
       this.mark = { x: o.x, z: o.z, r: 9, big: true };
       this.text = `รื้อ${A.models[o.m].title}ที่ได้รับอนุญาตให้ได้ 70%`;

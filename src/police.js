@@ -49,7 +49,7 @@ export class Police {
         const v = d > 1.3 ? RUN[S] * (m.puff > 9 ? .55 : 1) : 0; m.x += dx / d * v * dt; m.z += dz / d * v * dt; m.yaw = turn(m.yaw, Math.atan2(dx, dz), 9 * dt); m.play(v ? 'Run' : this.seen ? 'Work' : 'Idle', v ? v / 3.1 : 1.5);
         if (near < 1.8) close = true;
       } else { const c = m.car, ex = c.x - m.x, ez = c.z - m.z, e = Math.hypot(ex, ez); m.play('Run', 1.4); m.x += ex / e * 4.2 * dt; m.z += ez / e * 4.2 * dt; m.yaw = turn(m.yaw, Math.atan2(ex, ez), 9 * dt); if (e < 2.2 || !g.vehicles.includes(c)) { m.gone = true; if (c.cop) { c.driver = m; c.outT = 0; } } }
-      g.phys.walls(m, .35, m.y + .5, m.y + 1.6);
+      { const h = g.phys.walls(m, .35, m.y + .5, m.y + 1.6); if (h?.door) g.doors.set(h.door.o, h.door.n, true); }
       m.y = g.phys.floor(m.x, m.z, m.y, .5);
       for (const c of g.vehicles) if (Math.hypot(c.vx ?? 0, c.vz ?? 0) > 4 && Math.hypot(c.x - m.x, c.z - m.z) < 1.6) { m.downT = 9; m.play('Fall', 1.2); g.blood.hit(m, .7, { x: c.vx / 9, z: c.vz / 9 }); if (c === p.car) g.crime(1, m.x, m.z); }
     }

@@ -110,7 +110,7 @@ def spread(mask, stop, n=10000):
 
 def dress(name, geos, rooms):
     """-> the extra slots of a building; rooms = [(x, y, z, theme or None)]."""
-    if name not in HOUSE:
+    if name not in HOUSE and not name.startswith("h"):
         return []
     rng, out = np.random.default_rng(sum(map(ord, name)) + 5), []
     real = [g for g in geos if not getattr(g, "ghost", False)]
@@ -208,7 +208,7 @@ def dress(name, geos, rooms):
             if (q == own).all():
                 break
             own = q
-        theme = lambda n: R[n][3] or HOUSE[name]  # noqa: E731
+        theme = lambda n: R[n][3] or HOUSE.get(name, "home")  # noqa: E731
 
         def fits(n, w, d, x, y, r, solid_):
             """The place is free, and people still get everywhere."""

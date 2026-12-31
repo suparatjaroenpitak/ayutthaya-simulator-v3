@@ -41,23 +41,26 @@ const T = {
     ok(r.yard === 20 && !r.bad.length && r.job?.includes('สองแถว') && r.heat === 0 && r.seen.length >= 12 && !r.seen.includes('formula'), 'vehicles', r);
   },
   /** Walks (in small steps, with the real collision) from the street into every room of every kind of building. */
-  async rooms({ ev }) {
-    const r = await ev(() => {
-      const out = { bad: [], n: 0, kinds: 0 }, S = .12, near = game.world.near, L = {};
+  async rooms(x) { await T.flood(x, 0, 99); },
+  async houses(x) { await T.flood(x, 1, 25); }, async houses2(x) { await T.flood(x, 26, 50); },
+  async flood({ ev }, from, to) {
+    const r = await ev(async ([from, to]) => {
+      await game.A.late; const out = { bad: [], n: 0, kinds: 0 }, S = .12, near = game.world.near, L = {};
       for (const o of game.M.items) if (game.A.models[o.m].rooms) L[o.m] ??= o;
       for (const k in game.A.models) if (game.A.models[k].rooms) L[k] ??= { m: k };
       for (const k in L) {
+        if (from ? !(game.A.models[k].house >= from && game.A.models[k].house <= to) : game.A.models[k].house) continue;
         const m = game.A.models[k], o = { m: k, x: 0, y: 1.5, z: 0, yaw: 0 }, seen = new Map(), key = (a, b, y) => `${Math.round(a / S)},${Math.round(b / S)},${Math.round(y / .1)}`;
         game.world.near = () => [o];
         o.y = game.M.LAND; const X = L[k].x ?? 0, Z = L[k].z ?? 0; o.x = X; o.z = Z;
-        const q = [[X, Z + m.max[2] + 1.2, game.M.LAND]], hit = m.rooms.map(() => false);
+        m.doors?.forEach((q) => { o.dr ??= { m: k, want: {}, box: [], boxKey: -1 }; }); const G = m.river ? game.M.LAND - 6 : game.M.LAND, q = [[X + (m.river ? m.rooms && ({ h12: 4.6, h13: 1.2, h17: 3.2, h14: -1.1, h15: -1, h16: -3.4, h18: -4.6, h19: -1.6, h20: -3.6, h11: -1.4 })[k] : 0), m.river ? Z - 13 : Z + m.max[2] + 1.2, m.river ? game.M.LAND + .25 : game.M.LAND]], hit = m.rooms.map(() => false);
         while (q.length && seen.size < 900000) {
           const [x, z, y] = q.pop();
           for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const p = { x: x + i * S, z: z + j * S };
             if (p.x < X + m.min[0] - 2 || p.x > X + m.max[0] + 2 || p.z < Z + m.min[2] - 2 || p.z > Z + m.max[2] + 2) continue;
             game.phys.walls(p, .36, y + .52, y + 1.7);
-            const h = Math.max(game.M.LAND, ...m.col.filter((b) => p.x - X > b[0] - .15 && p.x - X < b[3] + .15 && p.z - Z > b[2] - .15 && p.z - Z < b[5] + .15 && o.y + b[4] <= y + .58).map((b) => o.y + b[4]));
+            const h = Math.max(G, ...m.col.filter((b) => p.x - X > b[0] - .15 && p.x - X < b[3] + .15 && p.z - Z > b[2] - .15 && p.z - Z < b[5] + .15 && o.y + b[4] <= y + .58).map((b) => o.y + b[4]));
             if (h < y - .7) continue;                                   // no jumping down: the stairs must work
             const c = key(p.x, p.z, h);
             if (seen.has(c)) continue;
@@ -70,8 +73,31 @@ const T = {
       }
       game.world.near = near;
       return out;
+    }, [from, to]);
+    ok(!r.bad.length && r.kinds >= (from ? 25 : 14), 'rooms that cannot be reached', r);
+  },
+  /** All fifty houses stand in the city, clear of roads and of each other, and doors open, close, and stop people and shots. */
+  async doors({ ev }) {
+    const r = await ev(async () => {
+      await game.A.late; const g = game, M = g.M, A = g.A.models, out = { bad: [], none: [] }, H = M.items.filter((o) => M.isHouse(o.m)); g.crowd.maxCars = g.crowd.maxPeds = 0; g.crowd.peds.length = 0;
+      out.models = new Set(H.map((o) => o.m)).size; out.n = H.length;
+      for (const k in A) if (A[k].rooms && !A[k].doors && M.items.some((o) => o.m === k)) out.none.push(k);
+      for (const o of H) if (!A[o.m].river) { const c = Math.cos(o.yaw), t = Math.sin(o.yaw), m = A[o.m]; for (const u of [m.min[0], m.max[0]]) for (const v of [m.min[2], m.max[2]]) if (M.sample(M.roadD, o.x + u * c + v * t, o.z - u * t + v * c) < .4) out.bad.push(['road', o.m]); }
+      const try1 = (o) => {                                                 // up to the first door that leads outside, with the button, through it and back
+        const D = g.doors.constructor.of(o.m), q = D.filter((d) => !d.start && d.y < 3.2).sort((a, b) => b.z - a.z)[0]; if (!q) return null;
+        const c = Math.cos(o.yaw), t = Math.sin(o.yaw), at = (u, v) => [o.x + u * c + v * t, o.z - u * t + v * c], p = g.player, along = q.b[3] - q.b[0] > q.b[5] - q.b[2];
+        const put = (k) => { const [x, z] = along ? at(q.x, q.z + k) : at(q.x + k, q.z); p.x = x; p.z = z; p.y = o.y + q.y; p.vy = 0; }, side = () => { const dx = p.x - o.x, dz = p.z - o.z; return along ? dx * t + dz * c - q.z : dx * c - dz * t - q.x; };
+        const step = (k) => { for (let i = 0; i < 30; i++) { const e = along ? [t * k, c * k] : [c * k, -t * k]; p.x += e[0] * .05; p.z += e[1] * .05; g.phys.walls(p, .36, p.y + .52, p.y + 1.7); } };
+        put(.6); p.yaw = o.yaw + (along ? Math.PI : -Math.PI / 2); step(-1); const shut = side(), e = along ? [-t, -c] : [-c, t], shot = g.phys.ray(...(() => { const [x, z] = along ? at(q.x, q.z + 1) : at(q.x + 1, q.z); return [x, o.y + q.y + 1.2, z]; })(), e[0], 0, e[1], 3).t;
+        put(.6); const a = g.jobs.action(); a?.run(); put(.6); step(-1); const open = side(); g.doors.update(.2); g.doors.update(1); put(-.8); p.yaw += Math.PI; let b = g.jobs.action(); if (!b?.door) b = g.doors.action(p); b?.run();      // a shop counter or a shrine by the door comes first
+         const again = !g.doors.isOpen(o, q.n);
+        return { m: o.m, shut, shot, a: a?.label, open, b: b?.label, again };
+      };
+      out.tries = []; const seen = new Set(); for (const o of M.items) { if (!A[o.m].doors || seen.has(o.m) || o.dark) continue; seen.add(o.m); const w = try1(o); if (w) out.tries.push(w); }
+      return out;
     });
-    ok(!r.bad.length && r.kinds >= 17, 'rooms that cannot be reached', r);
+    const no = r.tries.filter((q) => !(q.shut > .3 && q.shot < 1.2 && q.a === 'เปิดประตู' && q.open < -.4 && q.b === 'ปิดประตู' && q.again));
+    ok(r.models === 50 && r.n > 1000 && !r.bad.length && !r.none.length && r.tries.length > 55 && !no.length, 'houses and doors', { ...r, tries: r.tries.length, no });
   },
   /** All hundred props are in the world, none blocks a road, a door or stands in a wall, and the rooms are dressed. */
   async props({ ev }) {
@@ -91,7 +117,7 @@ const T = {
     });
     ok(r.all === 100 && !r.miss.length && r.n > 5000 && !r.bad.length && !r.outN && !r.bare.length, 'props', r);
     // saved games name things by their number: the first 15955 must stay where they are (spirit houses were moved out of walls once)
-    const town = await ev(() => { let h = 0; for (const o of game.M.items.slice(0, 15955)) if (o.m !== 'spirithouse' && !o.dark) for (const v of [o.m.length, Math.round(o.x * 10), Math.round(o.z * 10)]) h = (Math.imul(h, 31) + v) | 0; return h; });
+    const town = await ev(() => { let h = 0; for (const o of game.M.items.slice(0, 15955)) { const w = o.was ?? o; if (w.m !== 'spirithouse' && !o.dark) for (const v of [w.m.length, Math.round(w.x * 10), Math.round(w.z * 10)]) h = (Math.imul(h, 31) + v) | 0; } return h; });
     ok(town === TOWN, 'the town has moved: old saved games would break', town);
     const d = await ev(() => { game.world.begin(game.cam.c); game.render(.02); return game.R.info.programs.every((p) => !p.diagnostics || p.diagnostics.runnable); });
     ok(d, 'shader');
@@ -130,13 +156,13 @@ const T = {
     ok(seen.includes('off') && seen.includes('farm') && seen.includes('gang'), 'change target', seen);
   },
   async destroy({ ev }) {
-    const r = await ev(() => { game.police.spawn = () => {}; const seen = {}, bad = []; for (const o of game.M.items) { if (!game.M.isBuilding(o.m) || seen[o.m]) continue; seen[o.m] = 1; const s = game.M; void s; game.player.hp = 100; game.player.down = 0; const L = game.destroy.state(o), n0 = L.left; if (game.destroy.unsupported(L).length) bad.push([o.m, 'falls by itself']); for (let i = 0; i < 40 && L.left > n0 * .3; i++) { const a = i * 2.4, k = L.L.filter((c) => L.alive[c.i])[0]; if (!k) break; const c = Math.cos(o.yaw), q = Math.sin(o.yaw); void a; game.destroy.hit(o.x + k.c[0] * c + k.c[2] * q, o.y + k.c[1], o.z - k.c[0] * q + k.c[2] * c, 4.6, 2.6); } if (L.left > n0 * .3) bad.push([o.m, L.left, n0]); } run(3); return { kinds: Object.keys(seen).length, bad, bodies: game.destroy.bodies.length }; });
+    const r = await ev(async () => { await game.A.late; game.police.spawn = () => {}; const seen = {}, bad = []; for (const o of game.M.items) { if (!game.M.isBuilding(o.m) || seen[o.m]) continue; seen[o.m] = 1; const s = game.M; void s; game.player.hp = 100; game.player.down = 0; const L = game.destroy.state(o), n0 = L.left; if (game.destroy.unsupported(L).length) bad.push([o.m, 'falls by itself']); for (let i = 0; i < 40 && L.left > n0 * .3; i++) { const a = i * 2.4, k = L.L.filter((c) => L.alive[c.i])[0]; if (!k) break; const c = Math.cos(o.yaw), q = Math.sin(o.yaw); void a; game.destroy.hit(o.x + k.c[0] * c + k.c[2] * q, o.y + k.c[1], o.z - k.c[0] * q + k.c[2] * c, 4.6, 2.6); } if (L.left > n0 * .3) bad.push([o.m, L.left, n0]); } run(3); return { kinds: Object.keys(seen).length, bad, bodies: game.destroy.bodies.length }; });
     ok(r.kinds >= 24 && !r.bad.length && r.bodies <= 170, 'some buildings cannot be destroyed', r);
-    const h = await ev(() => { const o = game.M.items.find((q) => q.m === 'woodhouse' && !game.phys.damaged.has(q)); let n = 0; const c = game.phys.boxes(o); void c; for (let i = 0; i < 8; i++) n += game.destroy.hit(o.x + Math.sin(o.yaw) * 4, 3.4, o.z + Math.cos(o.yaw) * 4, 1.3, 1.05); const t = game.M.items.find((q) => q.m === 'mango' && !q.gone); game.destroy.topple(t, 5, 0); run(2); game.destroy.repairAll(); return [n, t.gone, game.phys.damaged.size]; });
+    const h = await ev(() => { const o = game.M.items.find((q) => game.M.isHouse(q.m) && !game.phys.damaged.has(q)); let n = 0; const c = game.phys.boxes(o); void c; for (let i = 0; i < 8; i++) n += game.destroy.hit(o.x + Math.sin(o.yaw) * 4, 3.4, o.z + Math.cos(o.yaw) * 4, 1.3, 1.05); const t = game.M.items.find((q) => q.m === 'mango' && !q.gone); game.destroy.topple(t, 5, 0); run(2); game.destroy.repairAll(); return [n, t.gone, game.phys.damaged.size]; });
     ok(h[0] > 0 && !h[1] && h[2] === 0, 'hammer / tree / repair', h);
   },
   async life({ ev }) {
-    const r = await ev(() => { const o = {}, p = game.player; const s = game.M.stalls[3]; go(s.x + Math.sin(s.yaw) * 2, s.z + Math.cos(s.yaw) * 2); game.crowd.maxCars = 0; p.food = 20; run(1); const a = game.jobs.action(); o.stall = a?.label; a?.run(); o.food = p.food; const m0 = p.money; const c = new game.Vehicle('tuktuk', 0, 0, 0); game.vehicles.push(c); const n = game.near(300, 400), q = game.M.along(n.e, n.s); c.x = q[0]; c.z = q[1]; p.enter(c); game.jobs.action().run(); for (let i = 0; i < 2; i++) { const k = game.jobs.mark; c.x = k.x; c.z = k.z; c.v = 0; run(.3); } o.taxi = p.money - m0; game.jobs.stop(); const f = game.jobs.shops[0]; go(f.x, f.z); run(.2); const b = game.jobs.action(); o.shop = b?.label; b?.run(); o.open = game.ui.isOpen; game.ui.close(); const l = game.M.lm.sanphet, seen = game.jobs.seen.size; go(l.x + 5, l.z + l.d / 2 - 3); run(.2); o.found = game.jobs.seen.size - seen; return o; });
+    const r = await ev(() => { const o = {}, p = game.player; const s = game.M.stalls[3]; go(s.x + Math.sin(s.yaw) * 2, s.z + Math.cos(s.yaw) * 2); game.crowd.maxCars = 0; p.food = 20; run(1); const a = game.jobs.action(); o.stall = a?.label; a?.run(); o.food = p.food; const m0 = p.money; const c = new game.Vehicle('tuktuk', 0, 0, 0); game.vehicles.push(c); const n = game.near(300, 400), q = game.M.along(n.e, n.s); c.x = q[0]; c.z = q[1]; p.enter(c); game.jobs.action().run(); for (let i = 0; i < 2; i++) { const k = game.jobs.mark; c.x = k.x; c.z = k.z; c.v = 0; run(.3); } o.taxi = p.money - m0; game.jobs.stop(); const f = game.jobs.shops[0]; go(f.x, f.z); run(.2); { const d = game.jobs.action(); if (d?.door) d.run(); } const b = game.jobs.action(); o.shop = b?.label; b?.run(); o.open = game.ui.isOpen; game.ui.close(); const l = game.M.lm.sanphet, seen = game.jobs.seen.size; go(l.x + 5, l.z + l.d / 2 - 3); run(.2); o.found = game.jobs.seen.size - seen; return o; });
     ok(r.stall?.includes('กิน') && r.food > 40 && r.taxi > 0 && r.shop && r.open && r.found === 1, 'life', r);
   },
   /** Officers see, search, lose the player, and arrest one who stands still; the fine follows the stars. */
@@ -259,7 +285,8 @@ const T = {
     const far = await ev(() => {                                                 // every opponent and every piece of evidence can be walked to
       const g = game, G = g.gang, bad = [], S = .22; const D = g.gang.data;
       for (const k in D) {
-        const o = G.at[k], m = o.m ? g.A.models[o.m] : null, s0 = G.spot(o, 0, m ? m.max[2] + 2.5 : 6), seen = new Set(), q = [[s0.x, s0.z, g.M.LAND]], want = [...D[k].who.map(([u, v]) => [G.spot(o, u, v), 1]), ...(D[k].loot ?? []).map(([u, v]) => [G.spot(o, u, v), 1.7]), ...(D[k].boss ? [[G.spot(o, ...D[k].boss), 1]] : [])];
+        const o = G.at[k]; if (o.m) g.doors.constructor.of(o.m).forEach((q) => g.doors.set(o, q.n, true, true));                      // the doors open like any other
+        const m = o.m ? g.A.models[o.m] : null, s0 = G.spot(o, 0, m ? m.max[2] + 2.5 : 6), seen = new Set(), q = [[s0.x, s0.z, g.M.LAND]], want = [...D[k].who.map(([u, v]) => [G.spot(o, u, v), 1]), ...(D[k].loot ?? []).map(([u, v]) => [G.spot(o, u, v), 1.7]), ...(D[k].boss ? [[G.spot(o, ...D[k].boss), 1]] : [])];
         while (q.length && want.length) { const [x, z, y] = q.pop(); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = { x: x + i * S, z: z + j * S }; if (Math.hypot(a.x - o.x, a.z - o.z) > 24) continue; g.phys.walls(a, .36, y + .52, y + 1.7); const h = g.phys.floor(a.x, a.z, y, .58), c = `${Math.round(a.x / S)},${Math.round(a.z / S)},${Math.round(h * 4)}`; if (seen.has(c) || h > 3.2) continue; seen.add(c); q.push([a.x, a.z, h]); for (let n = want.length; n--;) if (Math.hypot(want[n][0].x - a.x, want[n][0].z - a.z) < want[n][1]) want.splice(n, 1); } }
         if (want.length) bad.push([k, want.map((w) => [w[0].x - o.x, w[0].z - o.z].map((v) => +v.toFixed(1)))]);
       }
@@ -323,7 +350,7 @@ const T = {
       g.crowd.maxCars = g.crowd.maxPeds = 0; Object.assign(g.set, { q: 'high', rt: 'on', up: 'quality' }); g.apply(); g.crowd.maxCars = g.crowd.maxPeds = 0; out.high = look(); out.scale = g.post.iw / g.post.w;
       Object.assign(g.set, { q: 'ultra', rt: 'max', up: 'performance' }); g.apply(); while (g.loadingUltra) await new Promise((q) => setTimeout(q, 100)); g.crowd.maxCars = g.crowd.maxPeds = 0; out.ultra = look(); out.ready = g.world.hi;
       const R = g.R; R.info.autoReset = false; R.info.reset(); g.render(0); out.tris = R.info.render.triangles;
-      const o = g.M.items.find((q) => q.m === 'woodhouse'); go(o.x + 9, o.z + 9); for (let i = 0; i < 60 && !g.world.fine.made.size; i++) { g.render(1 / 60); await new Promise((q) => setTimeout(q, 100)); } out.fine = [...g.world.fine.made].map(([k, v]) => [k, v.from, v.n]); g.explode(o.x, 3, o.z, 1); run(.2); out.broken = g.phys.damaged.has(o);
+      const o = g.M.items.find((q) => q.m === 'h24'); go(o.x + 9, o.z + 9); for (let i = 0; i < 60 && !g.world.fine.made.size; i++) { g.render(1 / 60); await new Promise((q) => setTimeout(q, 100)); } out.fine = [...g.world.fine.made].map(([k, v]) => [k, v.from, v.n]); g.explode(o.x, 3, o.z, 1); run(.2); out.broken = g.phys.damaged.has(o);
       Object.assign(g.set, { q: 'low', rt: 'off', up: 'off' }); g.apply(); out.low = look(); out.post = g.post; return out;
     });
     ok(r.high[0] > 30 && r.high[1] > 12 && r.ultra[0] > 30 && r.ultra[1] > 12 && r.low[0] > 30 && Math.abs(r.scale - .67) < .02 && r.ready > 0 && r.tris > 800000 && r.broken && r.fine.length && r.fine.every((q) => q[2] > q[1]) && !r.post, 'ultra', r);
@@ -386,7 +413,7 @@ async function one(n) {
 (async () => {
   let sv;
   if (!process.env.GAME_URL) { sv = spawn(process.execPath, [path.join(__dirname, '../node_modules/vite/bin/vite.js'), 'preview', '--port', PORT, '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' }); for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); if (await fetch(URL).then((r) => r.ok, () => false)) break; } }
-  const L = Object.keys(T).filter((k) => !only.length || only.includes(k)), res = [];
+  const L = Object.keys(T).filter((k) => (only.length ? only.includes(k) : k !== 'flood')), res = [];
   await Promise.all([0, 1, 2].map(async () => { while (L.length) res.push(await one(L.shift())); }));
   sv?.kill();
   console.log(`${res.filter(Boolean).length}/${res.length} passed`);

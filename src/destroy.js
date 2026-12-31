@@ -80,6 +80,7 @@ export class Destroy {
     for (const o of [...this.g.world.near(x, z)]) {
       const m = A.models[o.m], c = Math.cos(o.yaw), s = Math.sin(o.yaw), dx = x - o.x, dz = z - o.z, p = [dx * c - dz * s, y - o.y, dx * s + dz * c];
       if ([0, 1, 2].some((k) => p[k] < m.min[k] - radius || p[k] > m.max[k] + radius)) continue;
+      if (m.wait) continue;
       const L = chunksOf(o.m), was = this.g.phys.damaged.get(o), loose = [];
       let d = was;
       for (const k of L) {
@@ -201,7 +202,9 @@ export class Destroy {
   save() { return [...this.g.phys.damaged.values()].filter((d) => d.left < d.L.length).map((d) => [d.o.i, [...d.alive].map((v, i) => (v ? -1 : i)).filter((i) => i >= 0), d.L.length]); }
 
   load(S) {
-    for (const [i, gone, n] of S ?? []) { const o = M.items[i], c = o && A.models[o.m].chunks; if (!c || (n ? n !== c.length : A.models[o.m].rooms)) continue;    // saved before this model got its rooms: it stands again
+    const late = (S ?? []).filter(([i]) => M.items[i] && A.models[M.items[i].m].wait);                      // houses whose geometry is still on the way
+    if (late.length) A.late.then((ok) => { if (ok) this.load(late.filter(([i]) => !this.g.phys.damaged.has(M.items[i]))); });
+    for (const [i, gone, n] of S ?? []) { if (M.items[i] && A.models[M.items[i].m].wait) continue; const o = M.items[i], c = o && A.models[o.m].chunks; if (!c || (n ? n !== c.length : A.models[o.m].rooms)) continue;    // saved before this model got its rooms: it stands again
       const d = this.state(o); for (const k of gone) if (k < d.alive.length) d.alive[k] = 0; this.rebuild(d); }
   }
 

@@ -83,19 +83,22 @@ async function textureArray(names, suffix, srgb, onStep, N = 512, dir = 'tex', h
   return t;
 }
 
-function packGeometry(info, buf, skinned) {
+/** part = [first vertex, vertices, first index, indices]: only this piece of the pack, for one model. keep: the arrays are read again later. */
+function packGeometry(info, buf, skinned, part, keep) {
+  if (part) {
+    const [v, nv, i, ni] = part, a = new Uint8Array(nv * 32 + ni * 4), end = info.vertices * 32;
+    a.set(new Uint8Array(buf, v * 32, nv * 32)); a.set(new Uint8Array(buf, end + i * 4, ni * 4), nv * 32);
+    return Object.assign(packGeometry({ vertices: nv, indices: ni }, a.buffer, false, null, keep), { v, i });
+  }
   const STR = 32, nv = info.vertices, ni = info.indices;
-  const f = new THREE.InterleavedBuffer(new Float32Array(buf, 0, nv * 8), 8);
-  const i8 = new THREE.InterleavedBuffer(new Int8Array(buf, 0, nv * STR), STR);
-  const u8 = new THREE.InterleavedBuffer(new Uint8Array(buf, 0, nv * STR), STR);
   // one GPU buffer would be enough; three keeps one per typed view, so the small ones are copied out compactly
   const small = new Uint8Array(nv * 12);
   const all = new Uint8Array(buf, 0, nv * STR);
   for (let i = 0; i < nv; i++) small.set(all.subarray(i * STR + 20, i * STR + 32), i * 12);
   const pos = new Float32Array(nv * 5), src = new Float32Array(buf, 0, nv * 8);
   for (let i = 0; i < nv; i++) for (let k = 0; k < 5; k++) pos[i * 5 + k] = src[i * 8 + k];
-  void f; void i8; void u8;
   const P = new THREE.InterleavedBuffer(pos, 5), B = new THREE.InterleavedBuffer(small, 12), Bi = new THREE.InterleavedBuffer(new Int8Array(small.buffer), 12);
+  if (!keep) for (const q of [P, B, Bi]) q.onUpload(function () { this.array = new this.array.constructor(0); });          // the GPU has it now
   const at = {
     position: new THREE.InterleavedBufferAttribute(P, 3, 0), uv: new THREE.InterleavedBufferAttribute(P, 2, 3),
     normal: new THREE.InterleavedBufferAttribute(Bi, 3, 0, true), aAO: new THREE.InterleavedBufferAttribute(Bi, 1, 3, true),
@@ -107,14 +110,14 @@ function packGeometry(info, buf, skinned) {
     at.aBone = new THREE.InterleavedBufferAttribute(w, 4, 0, false);
     at.aWeight = new THREE.InterleavedBufferAttribute(w, 4, 4, true);
   }
-  return { at, idx };
+  return { at, idx, v: 0, i: 0 };
 }
 
 /** Geometry of one [firstVertex, vertices, firstIndex, indices] range (own index, shared vertices). */
 export function rangeGeometry(pack, ranges, bounds) {
   const n = ranges.reduce((s, r) => s + r[3], 0), ix = new Uint32Array(n);
   let o = 0;
-  for (const [v0, , i0, c] of ranges) for (let i = 0; i < c; i++) ix[o++] = pack.idx[i0 + i] + v0;
+  for (const [v0, , i0, c] of ranges) for (let i = 0; i < c; i++) ix[o++] = pack.idx[i0 - pack.i + i] + v0 - pack.v;
   const g = new THREE.BufferGeometry();
   for (const k in pack.at) g.setAttribute(k, pack.at[k]);
   g.setIndex(new THREE.BufferAttribute(ix, 1));
@@ -123,14 +126,45 @@ export function rangeGeometry(pack, ranges, bounds) {
 }
 
 const packs = ['buildings', 'props', 'things', 'trees', 'vehicles', 'farm', 'people'];
+const LATE = ['houses'];                                          // the fifty houses: their list at the start, their geometry while the menu is open
 export const REL = { RuinBrick: .035, BrickNew: .018, Paving: .012, OldStucco: .014, Concrete: .005, Soil: .06, Wood: .008, PaintedWood: .005, Bark: .035, Straw: .02, RoofTile: .025, Asphalt: .008 };
+
+/** Which piece of a pack belongs to which model: they follow each other. */
+function pieces(info) {
+  const L = Object.keys(info.models).map((k) => { const m = info.models[k]; return [k, m.lod[0][0], m.lod[0][2]]; }).sort((a, b) => a[1] - b[1]);
+  return L.map(([k, v, i], n) => [k, [v, (L[n + 1]?.[1] ?? info.vertices) - v, i, (L[n + 1]?.[2] ?? info.indices) - i]]);
+}
+const breathe = (t) => (performance.now() - t.t > 8 ? new Promise((r) => setTimeout(() => { t.t = performance.now(); r(); }, 0)) : null);
+
+function unpack(info, buf, skinned, only, part) {
+  const pack = packGeometry(info, buf, skinned, part);
+  for (const k of only ? [only] : Object.keys(info.models)) {
+    const m = info.models[k];
+    m.pack = pack;
+    m.reach = Math.max(m.size?.[0] ?? 1, m.size?.[1] ?? 1) / 2;
+    m.id = k;
+    m.geo = Object.assign(m.lod.map((r) => (r[3] ? rangeGeometry(pack, [r]) : null)), m.geo?.h ? { h: m.geo.h } : {});
+    if (m.pane) m.geo.pane = rangeGeometry(pack, [m.pane]);          // clear glass
+    if (m.in) m.geo.in = rangeGeometry(pack, [m.in]);                // furniture and stairs, drawn only near the building
+    m.wait = false;
+    A.models[k] = m;
+  }
+}
+async function later(p, info) {
+  for (let i = 0; i < 6; i++) try {
+    const buf = await get(p + '.pack', 'arrayBuffer'), t = { t: performance.now() };
+    for (const [k, part] of pieces(info)) { unpack(info, buf, false, k, part); await breathe(t); }                      // a buffer per house: only the kinds that are near go to the graphics card
+    return true;
+  } catch (e) { console.warn(e); await new Promise((r) => setTimeout(r, 1500 * 2 ** i)); }
+  return false;
+}
 
 export async function loadAll(progress, small = false) {
   const L = await get('layers.json', 'json');
   A.layers = L;
   L.forEach((l, i) => { A.L[l.name] = i; });
   let done = 0;
-  const N = small ? 256 : 512, total = L.length * 2 + packs.length * 2 + 1;
+  const N = small ? 256 : 512, total = L.length * 2 + packs.length * 2 + LATE.length + 1;
   const step = () => progress?.(++done / total);
   const [c, n, clips, ...ps] = await Promise.all([
     textureArray(L.map((l) => l.name), 'c', true, step, N), textureArray(L.map((l) => l.name), 'n', false, step, N), get('clips.pack', 'arrayBuffer', step),
@@ -138,21 +172,12 @@ export async function loadAll(progress, small = false) {
   ]);
   U.uC.value = c;
   U.uN.value = n;
+  for (const p of LATE) { const info = await get(p + '.json', 'json', step); for (const k in info.models) { const m = A.models[k] = info.models[k]; m.reach = Math.max(m.size[0], m.size[1]) / 2; m.id = k; m.geo = {}; m.wait = true; } A.late = later(p, info); }
   U.uMetal.value = L.map((l) => l.metal);
   U.uRel.value = L.map((l) => REL[l.name] ?? 0);
   U.uTile.value = L.map((l) => l.tile);
   for (const [p, info, buf] of ps) {
-    const pack = packGeometry(info, buf, p === 'people');
-    for (const k in info.models) {
-      const m = info.models[k];
-      m.pack = pack;
-      m.reach = Math.max(m.size?.[0] ?? 1, m.size?.[1] ?? 1) / 2;
-      m.id = k;
-      m.geo = m.lod.map((r) => (r[3] ? rangeGeometry(pack, [r]) : null));
-      if (m.pane) m.geo.pane = rangeGeometry(pack, [m.pane]);        // clear glass
-      if (m.in) m.geo.in = rangeGeometry(pack, [m.in]);              // furniture and stairs, drawn only near the building
-      A.models[k] = m;
-    }
+    unpack(info, buf, p === 'people');
     if (p === 'people') {
       A.clips = info.clips;
       A.bones = info.bones;
@@ -168,7 +193,7 @@ export async function loadAll(progress, small = false) {
 }
 
 /** The dense level of the models: all of them, or only the small sets (people, props). */
-export const SMALL = ['people', 'props'], ALL = packs;
+export const SMALL = ['people', 'props'], ALL = [...packs, ...LATE];
 const fine = {};
 export async function loadDense(names, step) {
   await Promise.all(names.map((p) => fine[p] ??= densePack(p, step).catch((e) => { delete fine[p]; throw e; })));
@@ -176,10 +201,13 @@ export async function loadDense(names, step) {
 async function densePack(p, step) {
   const ps = [[p, ...await Promise.all([get(`u_${p}.json`, 'json', step), get(`u_${p}.pack`, 'arrayBuffer', step)])]];
   for (const [p, info, buf] of ps) {
-    const pack = packGeometry(info, buf, p === 'people');
+    const split = LATE.includes(p) ? new Map(pieces(info)) : null, all = split ? null : packGeometry(info, buf, p === 'people', null, true), t = { t: performance.now() };
+    if (split) await A.late;
     for (const k in info.models) {
       const m = A.models[k], e = info.models[k];
       if (!m) continue;
+      const pack = all ?? packGeometry(info, buf, false, split.get(k), true);
+      if (split) await breathe(t);
       m.geo.h = rangeGeometry(pack, [e.lod[0]]);
       m.hd = { pack, chunks: e.chunks, lod: e.lod[0] };             // same chunk numbers as the base model
       if (p === 'people') m.flat = true;
@@ -190,10 +218,10 @@ async function densePack(p, step) {
 /** The ultra set: 1024 px textures with height, and the dense level of every model. About 60 MB, once. */
 export async function loadUltra(progress) {
   if (A.ultra) return;
-  const L = A.layers.map((l) => l.name), total = L.length * 3 + packs.length * 2;
+  const L = A.layers.map((l) => l.name), total = L.length * 3 + ALL.length * 2;
   let done = 0;
   const step = () => progress?.(++done / total);
-  const [c, n] = await Promise.all([textureArray(L, 'c', true, step, 1024, 'texu'), textureArray(L, 'n', false, step, 1024, 'texu', true), loadDense(packs, step)]);
+  const [c, n] = await Promise.all([textureArray(L, 'c', true, step, 1024, 'texu'), textureArray(L, 'n', false, step, 1024, 'texu', true), loadDense(ALL, step)]);
   for (const [k, t] of [['uC', c], ['uN', n]]) { U[k].value.dispose(); U[k].value = t; }
   U.uPom.value = 1;
   A.ultra = true;

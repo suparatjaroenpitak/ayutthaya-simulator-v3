@@ -4,6 +4,7 @@ import '@fontsource/sarabun/latin-400.css';
 import '@fontsource/sarabun/thai-700.css';
 import '@fontsource/sarabun/latin-700.css';
 import * as THREE from 'three';
+import * as Dr from './doors.js';
 import { A, ALL, loadAll, loadDense, loadUltra, SMALL, U } from './assets.js';
 import { Post } from './post.js';
 import { GUNS, reload } from './guns.js';
@@ -319,6 +320,7 @@ class Game {
     }
     this.jobs.update(dt);
     this.weather.update(dt);
+    this.doors.update(dt);
     this.farm.update(dt);
     this.gang.update(dt);
     if (I.act && !p.car && p.busy <= 0) { const a = this.jobs.action(); if (a?.hold) a.run(); }
@@ -346,6 +348,7 @@ class Game {
     w.time(this.hour, p);
     w.begin(c); w.blood = this.set.blood;
     for (const d of this.phys.damaged.values()) if (A.models[d.o.m].slots && d.left && Math.hypot(d.o.x - cx, d.o.z - cz) - A.models[d.o.m].reach < 24 * D) w.slots(d.o, c.position, D, d.L.filter((k) => d.alive[k.i]));
+    for (const d of this.phys.damaged.values()) if (A.models[d.o.m].doors && d.left) { const q = Math.hypot(d.o.x - cx, d.o.z - cz) - A.models[d.o.m].reach; if (q < 95 * D) this.doors.draw(d.o, Math.max(0, q), D); }
     for (const v of this.vehicles) { v.draw(w, cx, cz, D); if (v.driver && v.driver !== p) { v.seat(v.driver); v.driver.tick(dt); if (Math.hypot(v.x - cx, v.z - cz) < 80) v.driver.draw(w, cx, cz, D); } }
     for (const q of this.crowd.peds) q.draw(w, cx, cz, D);
     for (const q of this.police.men) q.draw(w, cx, cz, D);
@@ -419,7 +422,7 @@ async function main() {
   await new Promise((r) => setTimeout(r, 30));
   g.scene = new THREE.Scene();
   g.world = new W.World(g.scene, R);
-  g.phys = new P.Physics(g.world); g.destroy = new D.Destroy(g); g.fx = new Fx.Fx(g.scene); g.blood = new Bl.Blood(g); g.sound = new So.Sound(); g.cam = new Cam(g); g.crowd = new Ac.Crowd(g); g.police = new Po.Police(g); g.jobs = new J.Jobs(g); g.weather = new We.Weather(g);
+  g.phys = new P.Physics(g.world); g.doors = g.world.doors = g.phys.doors = new Dr.Doors(g); g.destroy = new D.Destroy(g); g.fx = new Fx.Fx(g.scene); g.blood = new Bl.Blood(g); g.sound = new So.Sound(); g.cam = new Cam(g); g.crowd = new Ac.Crowd(g); g.police = new Po.Police(g); g.jobs = new J.Jobs(g); g.weather = new We.Weather(g);
   g.player = new Pl.Player(g, M.lm.sanphet.x + 60, M.lm.sanphet.z + 60);
   g.farm = new Fa.Farm(g);
   g.gang = new Ga.Gang(g);
