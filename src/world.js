@@ -41,6 +41,8 @@ export class World {
     this.scene = scene;
     this.renderer = renderer;
     this.detail = 1;
+    this.thrift = 1;                                            // < 1: the finer levels reach less far (pace.js)
+    this.cull = true;
     this.rain = 0;
     this.mat = cityMaterial();
     this.glassMat = cityMaterial({ glass: true });
@@ -151,13 +153,14 @@ export class World {
     const d = night ? dir.clone().multiplyScalar(-1) : dir.clone();
     d.y = Math.max(d.y, .16);
     d.normalize();
-    const tx = this.shR * 2 / 2048, fx = Math.round(focus.x / tx) * tx, fz = Math.round(focus.z / tx) * tx;
+    { const l = Math.hypot(d.x, d.z) || 1e-6, rx = d.z / l, rz = -d.x / l; this.sunL = { x: focus.x, y: focus.y, z: focus.z, rx, rz, ux: d.y * rz, uy: d.z * rx - d.x * rz, uz: -d.y * rx, cot: l / d.y }; }
+    const tx = this.shR * 2 / L.shadow.mapSize.x, fx = Math.round(focus.x / tx) * tx, fz = Math.round(focus.z / tx) * tx;
     L.target.position.set(fx, focus.y, fz);
     L.position.set(fx, focus.y, fz).addScaledVector(d, 200);
     this.hemi.color.setRGB(lerp(.34, .70, day), lerp(.42, .83, day), lerp(.66, 1, day));
     const up = 1 + 1.3 * U.uIn.value; this.hemi.groundColor.setRGB(lerp(.24, .46, day) * up, lerp(.22, .41, day) * up, lerp(.24, .33, day) * up);
     this.hemi.intensity = lerp(1.15, .74, day) * (1 + 1.1 * U.uIn.value);
-    if (Math.abs(h - this.envHour) + Math.abs(rn - (this.envRain ?? 0)) * 2 > .4) {
+    if (Math.abs(h - this.envHour) + Math.abs(rn - (this.envRain ?? 0)) * 2 > (h > 9 && h < 15 ? 1.2 : h > 20.5 || h < 3.5 ? 2 : .4)) {                   // a new reflection of the sky costs a moment: only when it has changed
       this.envHour = h; this.envRain = rn;
       const p = this.dome.parent;
       this.envScene.add(this.dome);
@@ -305,39 +308,81 @@ export class World {
     if (!c.t.has(o.m)) c.t.set(o.m, { list: [], M: null, C: null });
     const g = c.t.get(o.m);
     g.list.push(o);
-    g.M = null;
+    g.M = g.S = null;
+    const m = A.models[o.m], z = o.s ?? 1;
+    o.br = m.reach * z + (o.pitch ? m.max[1] * z : 0); o.bh = m.max[1] * z;      // how wide and how high
+    this.cg?.clear();
   }
 
   /** A new building while the game runs. */
-  add(o) { this.insert(o); this.solid[cellOf(o.x, o.z)].push(o); this.nb?.clear(); this.gc?.clear(); this.lc?.clear(); }
+  add(o) { this.insert(o); this.solid[cellOf(o.x, o.z)].push(o); this.nb?.clear(); this.cg?.clear(); this.gc?.clear(); this.lc?.clear(); }
 
   remove(o) {
     const g = this.cells[cellOf(o.x, o.z)].t.get(o.m), i = g ? g.list.indexOf(o) : -1;
-    if (i >= 0) { g.list.splice(i, 1); g.M = null; }
+    if (i >= 0) { g.list.splice(i, 1); g.M = g.S = null; }
   }
 
-  batch(m, l) {
+  batch(m, l, only) {
+    const c = A.models[m].bt?.[only ? 1 : 0][l];
+    if (c) return c;
     if (A.models[m].wait) return null;                          // its geometry is still on the way
     if (l === 'x' && !A.models[m].geo.x) l = 'h';
-    const k = m + l;
-    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass' || l === 'pane'; this.batches[k] = g ? new Batch(this.scene, g, l === 'pane' ? this.clearMat : pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
-    return this.batches[k];
+    const k = m + l + (only ? '~' : '');
+    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass' || l === 'pane'; this.batches[k] = g ? new Batch(this.scene, g, l === 'pane' ? this.clearMat : pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16, only }) : l === 'h' ? this.batch(m, 0, only) : null; }
+    const b = this.batches[k];
+    if (b) (A.models[m].bt ??= [{}, {}])[only ? 1 : 0][l] = b;                 // found again without putting names together
+    return b;
   }
 
-  person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.scene, A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1, cap: 16 }); return this.batches[k]; }
+  /** The same for the city: only a few models may go to the graphics card in one frame, another level stands in until then. */
+  soon(m, l, only) {
+    if (l === 'x' && !A.models[m].geo.x) l = 'h';
+    const c = A.models[m].bt?.[only ? 1 : 0][l];
+    if (c) return c;
+    const k = m + l + (only ? '~' : '');
+    if (k in this.batches) return this.batches[k];
+    if (this.budget-- > 0) return this.batch(m, l, only);
+    if (!only && typeof l === 'number') for (const n of [l + 1, l - 1, l + 2]) { const b = this.batches[m + n]; if (b) return b; }
+    if (l === 'h') return this.batches[m + 0] ?? null;
+    return null;
+  }
+
+  person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.scene, A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1, cap: 48 }); return this.batches[k]; }
 
   /** The dense level, or the finest one when the camera is close enough. */
   near1(m, d, k = 1) { return d < this.xr * k ? this.fine.level(m) : 'h'; }
 
-  forget(k) { const b = this.batches[k]; if (b) { this.scene.remove(b.mesh); b.mesh.dispose(); b.mesh.geometry.dispose(); } delete this.batches[k]; }
+  forget(k) { for (const m in A.models) A.models[m].bt = undefined; for (const q of [k, k + '~']) this.lose(q); }
+
+  lose(k) { const b = this.batches[k]; if (b) { this.scene.remove(b.mesh); b.mesh.dispose(); b.mesh.geometry.dispose(); } delete this.batches[k]; }
+
+  /** Can the camera see a ball here? */
+  sees(x, y, z, r) {
+    if (!this.cull) return true;
+    for (const p of this.fr.planes) if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -r) return false;
+    return true;
+  }
+
+  /** Can something r wide and h high throw a shadow into the part of the world that has shadows? */
+  shades(x, y, z, r, h) {
+    if (!this.cull) return true;
+    const L = this.sunL, R = this.shR; if (!L) return true;
+    const dx = x - L.x, dy = y + h / 2 - L.y, dz = z - L.z, q = r + h / 2 + R + 2;
+    if (Math.abs(dx * L.rx + dz * L.rz) > q || Math.abs(dx * L.ux + dy * L.uy + dz * L.uz) > q) return false;
+    const far = R * 1.45 + r + h * L.cot + 4;
+    return dx * dx + dz * dz < far * far;
+  }
 
   /** Start of a frame: fill all batches with what the camera can see. Moving things are pushed by their owners, then finish(). */
   begin(camera) {
     this.fine.tick();
     for (const k in this.batches) this.batches[k]?.begin();
     this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const cx = camera.position.x, cz = camera.position.z, D = this.detail, E = D * (D < .7 ? .55 : 1);                  // phones change to the lighter levels sooner, but see as far
+    const cx = camera.position.x, cz = camera.position.z, D = this.detail, E = D * (D < .7 ? .55 : 1) * this.thrift, hi = this.hi * this.thrift;                  // phones change to the lighter levels sooner, but see as far
+    const P = this.pl ??= new Float64Array(24), cull = this.cull && !!this.sunL, L = this.sunL ?? { x: 0, y: 0, z: 0, rx: 0, rz: 0, ux: 0, uy: 0, uz: 0, cot: 0 }, SX = L.x, SY = L.y, SZ = L.z, RX = L.rx, RZ = L.rz, UX = L.ux, UY = L.uy, UZ = L.uz, CT = L.cot, SR = this.shR + 2, FR = this.shR * 1.45 + 4;
+    this.fr.planes.forEach((p, i) => { P[i * 4] = p.normal.x; P[i * 4 + 1] = p.normal.y; P[i * 4 + 2] = p.normal.z; P[i * 4 + 3] = p.constant; });
     this.seen = 0;
+    this.budget = this.ex !== undefined && Math.hypot(cx - this.ex, cz - this.ez) < 30 ? 3 : 1e9; this.ex = cx; this.ez = cz;      // after a jump everything at once
     for (const c of this.cells) {
       const d = Math.max(0, Math.hypot(Math.max(0, Math.abs(c.x - cx) - CS / 2), Math.max(0, Math.abs(c.z - cz) - CS / 2)));
       if (d > 60 && !this.fr.intersectsBox(c.box)) continue;
@@ -346,19 +391,35 @@ export class World {
         if (!n || d > F[2] * D) continue;
         const k = d > F[1] * E ? (d > F[1] * E * 1.6 && A.models[m].geo[3] ? 3 : 2) : -1;
         if (k > 0) {
-          const b = this.batch(m, k);
+          const b = this.soon(m, k);
           if (!b) continue;
           if (!g.M) { g.M = new Float32Array(n * 16); g.C = new Float32Array(n * 3).fill(1); g.list.forEach((o, i) => { g.M.set(o.mx, i * 16); if (o.c) g.C.set(o.c, i * 3); }); }
           b.many(g.M, g.C, n);
           this.seen += n;
-        } else for (const o of g.list) {
-          const q = Math.hypot(o.x - cx, o.z - cz), l = q - A.models[o.m].reach * (o.s ?? 1) < this.hi * (HI[A.models[o.m].kind] ?? 1) ? this.near1(o.m, q - A.models[o.m].reach * (o.s ?? 1), HI[A.models[o.m].kind] ?? 1) : q < F[0] * E ? 0 : q < F[1] * E ? 1 : 2;
-          if (q > F[2] * D) continue;
-          this.batch(m, l)?.push(o.mx, o.c);
-          if ((l === 0 || l === 'h' || l === 'x') && !A.models[o.m].geo.h && A.models[o.m].geo.in && q - A.models[o.m].reach < 9 + 13 * D) this.batch(m, 'in')?.push(o.mx, o.c);
-          if (A.models[o.m].geo.pane && q - A.models[o.m].reach < 8 + 14 * D) this.batch(m, 'pane')?.push(o.mx, o.c);
-          if (A.models[o.m].doors && (l === 0 || l === 'h' || l === 'x')) this.doors?.draw(o, Math.max(0, q - A.models[o.m].reach), D);
-          if (A.models[o.m].slots && q - A.models[o.m].reach < 24 * D) this.slots(o, camera.position, D);
+          continue;
+        }
+        // this loop meets thousands of things in every picture: numbers lie in one list, nothing is created here
+        const Q = g.S ??= this.sizes(g.list), md = A.models[m], K = md.geo, hk = hi * (HI[md.kind] ?? 1), F0 = F[0] * E, F1 = F[1] * E, F2 = F[2] * D, inn = 9 + 13 * D, pan = 8 + 14 * D, slo = 24 * D;
+        for (let i = 0, a = 0; i < n; i++, a += 8) {
+          const x = Q[a], y = Q[a + 1], z = Q[a + 2], ex = x - cx, ez = z - cz, q = Math.sqrt(ex * ex + ez * ez);
+          if (q > F2) continue;
+          let vis = true, sun = true;
+          if (cull) {
+            const r = Q[a + 3];
+            for (let p = 0; p < 24; p += 4) if (P[p] * x + P[p + 1] * y + P[p + 2] * z + P[p + 3] < -r) { vis = false; break; }
+            const sx = x - SX, sy = y - SY, sz = z - SZ, sr = Q[a + 4], v = sx * RX + sz * RZ, w = sx * UX + sy * UY + sz * UZ, far = Q[a + 5] + FR + Q[a + 6] * CT;
+            sun = v < sr + SR && v > -sr - SR && w < sr + SR && w > -sr - SR && sx * sx + sz * sz < far * far;
+            if (!vis && !sun) continue;
+          }
+          const o = g.list[i], e = q - Q[a + 7];
+          let l = e < hk ? this.near1(m, e, HI[md.kind] ?? 1) : q < F0 ? 0 : q < F1 ? 1 : 2;
+          if (!vis) { if (l === 'h' || l === 'x') l = 0; if (l !== 2) this.soon(m, l, true)?.push(o.mx, o.c); continue; }          // behind the camera, but its shadow may lie in front
+          this.soon(m, l)?.push(o.mx, o.c, !sun);
+          const fine = l === 0 || l === 'h' || l === 'x';
+          if (fine && !K.h && K.in && e < inn) this.soon(m, 'in')?.push(o.mx, o.c);
+          if (K.pane && e < pan) this.soon(m, 'pane')?.push(o.mx, o.c);
+          if (md.doors && fine) this.doors?.draw(o, Math.max(0, e), D, !sun);
+          if (md.slots && e < slo) this.slots(o, camera.position, D);
           this.seen++;
         }
       }
@@ -369,6 +430,9 @@ export class World {
     this.dome.position.copy(camera.position);
   }
 
+  /** Middle, size for the camera, size for the sun, width, height and reach of the things in a list. */
+  sizes(L) { const S = new Float32Array(L.length * 8); L.forEach((o, i) => { const h = o.bh / 2; S.set([o.x, o.y + h, o.z, o.br * 1.42 + h + .5, o.br * 1.42 + h, o.br * 1.42, o.bh, A.models[o.m].reach * (o.s ?? 1)], i * 8); }); return S; }
+
   /** The props that stand in a building. live = chunks that are left of it: what lost its floor or wall is gone. */
   slots(o, c, D, live) {
     const L = o.sl ??= A.models[o.m].slots.map(([m, x, y, z, yaw, s]) => {
@@ -377,10 +441,10 @@ export class World {
     });
     for (const w of L) {
       const q = Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z);
-      if (q > (9 + 17 * w.r) * D || (live && !live.some((k) => [0, 1, 2].every((i) => w.p[i] > k.b[i] - .3 && w.p[i] < k.b[i + 3] + .3)))) continue;
+      if (q > (9 + 17 * w.r) * D || !this.sees(w.x, w.y + w.r, w.z, w.r * 2 + 1.5) || (live && !live.some((k) => [0, 1, 2].every((i) => w.p[i] > k.b[i] - .3 && w.p[i] < k.b[i + 3] + .3)))) continue;
       const g = A.models[w.m].geo;
-      this.batch(w.m, g.h && q < (2.5 + 4 * w.r) * Math.min(1, D) ? 'h' : q < (5 + 7 * w.r) * D ? 0 : q < (7 + 12 * w.r) * D ? 1 : 2)?.push(w.mx);
-      if (g.pane) this.batch(w.m, 'pane').push(w.mx);
+      this.soon(w.m, g.h && q < (2.5 + 4 * w.r) * Math.min(1, D) ? 'h' : q < (5 + 7 * w.r) * D ? 0 : q < (7 + 12 * w.r) * D ? 1 : 2)?.push(w.mx);
+      if (g.pane) this.soon(w.m, 'pane')?.push(w.mx);
     }
   }
 
@@ -403,7 +467,7 @@ export class World {
       }
       if (!g) continue;
       const q = Math.hypot(g.x - cx, g.z - cz);
-      if (q < R) this.batch(g.f ? 'grass1' : 'grass0', q < (this.lush ? 16 : 0) ? 'h' : q < R * .4 ? 0 : 1).push(q > R * .78 ? low(g.m, 1 - .9 * (q / R - .78) / .22) : g.m);      // grows out of the ground instead of popping up
+      if (q < R && this.sees(g.x, g.m[13] + .8, g.z, 1.8)) this.batch(g.f ? 'grass1' : 'grass0', q < (this.lush ? 16 : 0) ? 'h' : q < R * .4 ? 0 : 1).push(q > R * .78 ? low(g.m, 1 - .9 * (q / R - .78) / .22) : g.m);      // grows out of the ground instead of popping up
     }
   }
 
@@ -424,7 +488,7 @@ export class World {
         }
         this.lc.set(k, g);
       }
-      if (g && Math.hypot(g.x - cx, g.z - cz) < R) b.push(g.m, g.c);
+      if (g && Math.hypot(g.x - cx, g.z - cz) < R && this.sees(g.x, g.m[13] + .4, g.z, 2)) b.push(g.m, g.c);
     }
   }
 
@@ -444,6 +508,19 @@ export class World {
       this.nb.set(k, L);
     }
     return this.nb.get(k);
+  }
+
+  /** The few buildings within some metres of a point, for feet and wheels. */
+  close(x, z) {
+    const X = Math.floor(x / 25), Z = Math.floor(z / 25), k = X * 4096 + Z, G = this.cg ??= new Map();
+    let L = G.get(k);
+    if (!L) {
+      if (G.size > 3000) G.clear();
+      const cx = (X + .5) * 25, cz = (Z + .5) * 25;
+      L = this.near(cx, cz).filter((o) => { const m = A.models[o.m], r = Math.hypot(Math.max(-m.min[0], m.max[0]), Math.max(-m.min[2], m.max[2])) + 17.7 + 5; return (o.x - cx) ** 2 + (o.z - cz) ** 2 < r * r; });
+      G.set(k, L);
+    }
+    return L;
   }
 
   /** Trees, poles and furniture whose foot is within r. */

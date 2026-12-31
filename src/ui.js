@@ -89,7 +89,7 @@ export class Ui {
     const g = this.g, p = g.player;
     this.tm = (this.tm ?? 0) - dt;
     this.tags();
-    this.minimap();
+    if ((this.mt = (this.mt ?? 0) - dt) <= 0) { this.mt = touch ? .045 : .03; this.minimap(); }
     if (this.up !== g.upright) { this.up = g.upright; document.body.classList.toggle('turn', this.up); if (this.up) g.input.stop(); }
     if (this.tm > 0) return;
     this.tm = .1;

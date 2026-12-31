@@ -60,7 +60,7 @@ export class Doors {
   /** The door in front of somebody: {o, q, facing}. */
   at(p, reach = 1.7, doorsOnly = false) {
     let best = null, bd = reach;
-    for (const o of this.g.world.near(p.x, p.z)) {
+    for (const o of this.g.world.close(p.x, p.z)) {
       const m = A.models[o.m];
       if (!m.doors) continue;
       const c = Math.cos(o.yaw), t = Math.sin(o.yaw), dx = p.x - o.x, dz = p.z - o.z, u = dx * c - dz * t, v = dx * t + dz * c;
@@ -113,11 +113,11 @@ export class Doors {
     return R;
   }
 
-  draw(o, dist, D) {
+  draw(o, dist, D, far) {
     const W = this.g.world, L = A.models[o.m].doors, M = this.matrices(o), dm = this.g.phys.damaged.get(o), l = dist < 7 * D ? 'h' : dist < 22 * D ? 0 : dist < 45 * D ? 1 : 2;
     for (const q of doorsOf(o.m)) {
       if (dm && !this.stands(q, dm)) continue;
-      for (const i of q.L) { const m = 'leaf_' + L[i][0], c = L[i].c ??= L[i].slice(10, 13); W.batch(m, l)?.push(M[i], c); if (l !== 1 && l !== 2 && A.models[m].geo.pane) W.batch(m, 'pane').push(M[i], c); }
+      for (const i of q.L) { const m = 'leaf_' + L[i][0], c = L[i].c ??= L[i].slice(10, 13); W.batch(m, l)?.push(M[i], c, far); if (l !== 1 && l !== 2 && A.models[m].geo.pane) W.batch(m, 'pane').push(M[i], c); }
     }
   }
 }

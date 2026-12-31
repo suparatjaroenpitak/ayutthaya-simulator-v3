@@ -1,3 +1,4 @@
+import { Pace } from './pace.js';
 import { Coins } from './coins.js';
 import { FLEET } from './fleet.js';
 import '@fontsource/sarabun/thai-400.css';
@@ -116,6 +117,7 @@ class Game {
     this.set = { q, ...LEVEL[q], sens: 1, snd: true, fps: false, blood: true, drv: 'wheel', hold: true, ...store.get(SETKEY) };
     if (!LEVEL[this.set.q]) this.set.q = 'mid';
     if (this.set.rt === undefined) Object.assign(this.set, LEVEL[this.set.q]);
+    this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } });
     this.vehicles = []; this.shots = []; this.timers = []; this.time = 0; this.hour = 8.5; this.day = 1; this.heat = 0; this.on = false; this.paused = false;
   }
 
@@ -143,7 +145,7 @@ class Game {
     this.crowd.maxCars = { low: 12, mid: 24, high: 32, ultra: 36 }[q];
     this.crowd.maxPeds = { low: 18, mid: 42, high: 60, ultra: 70 }[q];
     this.sound.mute(!this.set.snd);
-    this.scale = 1;
+    this.pace.reset(); this.scale = this.world.thrift = 1;
     this.size();
   }
 
@@ -163,6 +165,15 @@ class Game {
     try { await loadDense(q === 'high' ? ALL : SMALL); this.denseOf = q; } catch (e) { console.warn(e); this.denseOf = null; this.loadingDense = false; return; }
     this.loadingDense = false;
     this.apply();
+  }
+
+  /** Build the shaders of everything before the game starts, also those with the head lamps of a car at night. */
+  warm() {
+    const w = this.world, R = this.R, old = R.getRenderTarget(), v = this.lampL.visible, L = [[w.glassMat], [w.clearMat], [w.skinMat]].map(([m]) => { const q = new THREE.InstancedMesh(A.models.man.geo[0], m, 1); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); q.receiveShadow = true; this.scene.add(q); return q; });
+    if (this.post) R.setRenderTarget(this.post.t.scene);
+    for (const on of [true, false]) { this.lampL.visible = on; R.compile(this.scene, this.cam.c); }
+    this.lampL.visible = v; R.setRenderTarget(old);
+    for (const q of L) { this.scene.remove(q); q.dispose(); }
   }
 
   keep(k, v) { this.set[k] = v; store.set(SETKEY, this.set); }
@@ -382,6 +393,7 @@ class Game {
     if (this.on) this.nav.update(dt);
     w.finish();
     this.fx.update(dt, lerp(1, .12, U.uNight.value), this.canvas.height / (2 * Math.tan(c.fov * Math.PI / 360)));
+    if (!this.post) { const m = this.R.shadowMap, half = this.set.q === 'low' || this.set.q === 'mid'; m.autoUpdate = !half; m.needsUpdate = half && (this.odd = !this.odd); }      // light levels: shadows are drawn anew in every second picture
     if (this.post) this.post.render(this.scene, c, w.light); else this.R.render(this.scene, c);
     this.ui.update(dt);
   }
@@ -407,18 +419,19 @@ class Game {
   }
 
   loop() {
-    let last = performance.now(), slow = 0, fast = 0;
+    let last = performance.now();
     const f = (now) => {
       requestAnimationFrame(f);
-      const raw = (now - last) / 1000, dt = Math.min(raw, .05);
+      const raw = (now - last) / 1000;
       last = now;
       if (this.manual) return;
-      if (this.on && !this.paused && !this.upright) { const n = dt > .025 ? 2 : 1; for (let i = 0; i < n; i++) this.step(dt / n); }
+      const dt = this.pace.step(raw);
+      if (this.on && !this.paused && !this.upright) { const n = dt > .035 ? 2 : 1; for (let i = 0; i < n; i++) this.step(dt / n); }
       if (!this.on) { this.cam.yaw += dt * .04; }
       this.render(this.paused ? 0 : dt, dt);
       // keep the frame rate: draw fewer pixels when frames are slow
       if (raw < .5) this.fpsV = this.fpsV ? this.fpsV + (1 / Math.max(raw, .001) - this.fpsV) * .06 : 1 / raw;
-      if (raw < .5) { if (raw > .030) { slow++; fast = 0; } else { fast++; slow = Math.max(0, slow - 1); } if (slow > 50 && this.scale > .55) { this.scale *= .85; slow = 0; this.size(); if (this.scale < .8) this.world.xr *= .6; } if (fast > 900 && this.scale < 1) { this.scale = Math.min(1, this.scale / .85); fast = 0; this.size(); } }
+      if (this.on && !this.paused && !document.hidden) this.pace.tick(raw);
     };
     requestAnimationFrame(f);
   }
@@ -460,6 +473,7 @@ async function main() {
   addEventListener('orientationchange', () => { for (const t of [80, 400, 900]) setTimeout(() => g.size(), t); });      // iPads tell the new size late
   document.addEventListener('visibilitychange', () => { if (document.hidden && g.on && !g.police.stars && !g.player.car) g.save(); });
   g.apply();
+  g.render(.001); g.warm();                                       // the first picture sets sky and lights, which the shaders depend on
   g.ui.title(!!(store.get(KEY) ?? store.get(KEY + '.bak')));
   g.loop();
   g.ready = true;

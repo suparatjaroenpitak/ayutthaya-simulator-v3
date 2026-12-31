@@ -402,34 +402,36 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
 
 /** Draws any number of copies per frame: begin(), push(...), end(). */
 export class Batch {
-  constructor(scene, geo, mat, depth, { skin = false, cap = 64, cast = true } = {}) {
-    Object.assign(this, { scene, geo, mat, depth, skin, cast, n: 0 });
+  constructor(scene, geo, mat, depth, { skin = false, cap = 64, cast = true, only = false } = {}) {      // only: seen by the sun alone
+    Object.assign(this, { scene, geo, mat, depth, skin, cast, only, n: 0, near: 0 });
     this.grow(cap);
   }
 
+  /** Room for more copies. The model itself is shared and never copied, so this is cheap in the middle of a drive. */
   grow(cap) {
-    const old = this.mesh, g = this.geo.clone();
+    const old = this.mesh, buf = (a, s) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s).setUsage(THREE.DynamicDrawUsage); if (a) b.array.set(a.array); return b; };
+    this.cap = cap;
+    if (old) {
+      old.dispatchEvent({ type: 'dispose' });                  // frees the old lists on the GPU, not the model
+      old.instanceMatrix = buf(old.instanceMatrix, 16); old.instanceColor = buf(old.instanceColor, 3);
+      if (this.skin) for (const [k, s] of [['iAnim', 4], ['iCs', 3]]) old.geometry.setAttribute(k, buf(old.geometry.attributes[k], s));
+      return;
+    }
+    const g = new THREE.BufferGeometry();
     for (const k in this.geo.attributes) g.setAttribute(k, this.geo.attributes[k]);
     g.setIndex(this.geo.index);
     g.boundingSphere = this.geo.boundingSphere;
-    const m = new THREE.InstancedMesh(g, this.mat, cap);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
-    if (this.skin) for (const [k, s] of [['iAnim', 4], ['iCs', 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s));
-    if (old) {
-      m.instanceMatrix.array.set(old.instanceMatrix.array);
-      m.instanceColor.array.set(old.instanceColor.array);
-      if (this.skin) for (const k of ['iAnim', 'iCs']) g.attributes[k].array.set(old.geometry.attributes[k].array);
-      this.scene.remove(old);
-      old.dispose();
-    }
-    for (const a of this.attrs(m)) a.setUsage(THREE.DynamicDrawUsage);
+    const m = this.mesh = new THREE.InstancedMesh(g, this.mat, cap);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = buf(null, 3);
+    if (this.skin) for (const [k, s] of [['iAnim', 4], ['iCs', 3]]) g.setAttribute(k, buf(null, s));
     m.frustumCulled = false;
     m.castShadow = this.cast;
     m.receiveShadow = true;
     m.customDepthMaterial = this.depth;
     m.count = 0;
-    this.mesh = m;
-    this.cap = cap;
+    // the copies that can throw a shadow into the picture come first: the shadow pass stops after them
+    m.onBeforeShadow = () => { m.count = this.near; }; m.onAfterShadow = () => { m.count = this.n; };
+    if (this.only) { m.onBeforeRender = () => { m.count = 0; }; m.onAfterRender = () => { m.count = this.n; }; }
     this.scene.add(m);
   }
 
@@ -438,16 +440,20 @@ export class Batch {
     return [m.instanceMatrix, m.instanceColor, ...(this.skin ? [g.iAnim, g.iCs] : [])];
   }
 
-  begin() { this.n = 0; }
+  begin() { this.n = this.near = 0; }
 
   room(k) { if (this.n + k > this.cap) this.grow(Math.max(this.cap * 2, this.n + k)); }
 
-  push(e, c) {                                         // e: 16 numbers, c: colour triple or undefined
+  push(e, c, far = false) {                            // e: 16 numbers, c: colour triple or undefined, far: its shadow cannot be seen
     this.room(1);
-    this.mesh.instanceMatrix.array.set(e, this.n * 16);
-    const a = this.mesh.instanceColor.array, o = this.n * 3;
+    const T = this.mesh.instanceMatrix.array, a = this.mesh.instanceColor.array;
+    let i = this.n;
+    if (!far) { if (this.near < i) { T.copyWithin(i * 16, this.near * 16, this.near * 16 + 16); a.copyWithin(i * 3, this.near * 3, this.near * 3 + 3); i = this.near; } this.near++; }
+    const o = i * 3, t = i * 16;
+    for (let k = 0; k < 16; k++) T[t + k] = e[k];
     if (c) { a[o] = c[0]; a[o + 1] = c[1]; a[o + 2] = c[2]; } else a[o] = a[o + 1] = a[o + 2] = 1;
-    return this.n++;
+    this.n++;
+    return i;
   }
 
   many(M, C, n) {
@@ -459,8 +465,9 @@ export class Batch {
 
   end() {
     this.mesh.count = this.n;
+    this.mesh.castShadow = this.cast && this.near > 0;
     this.mesh.visible = this.n > 0;
     if (!this.n) return;
-    for (const a of this.attrs()) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+    for (const a of this.attrs()) { if (a.updateRanges.length === 1) a.updateRanges[0].count = this.n * a.itemSize; else { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); } a.needsUpdate = true; }
   }
 }

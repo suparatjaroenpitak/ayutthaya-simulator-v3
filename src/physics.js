@@ -55,7 +55,7 @@ export class Physics {
 
   /** Is this point inside the walls of a building ? Under its roof, with walls on three sides at least: shop fronts are open. */
   indoors(x, y, z) {
-    for (const o of this.world.near(x, z)) {
+    for (const o of this.world.close(x, z)) {
       const m = A.models[o.m];
       if (!m.rooms) continue;
       const c = Math.cos(o.yaw), s = Math.sin(o.yaw), dx = x - o.x, dz = z - o.z, u = dx * c - dz * s, v = dx * s + dz * c, h = y - o.y;
@@ -73,7 +73,7 @@ export class Physics {
     const d = deck(x, z);
     if (d > h && d < y + 1.2) h = d;
     const pv = pavement(x, z); if (pv > h && pv <= y + step) h = pv;
-    for (const o of this.world.near(x, z)) {
+    for (const o of this.world.close(x, z)) {
       const c = Math.cos(o.yaw), s = Math.sin(o.yaw), dx = x - o.x, dz = z - o.z, u = dx * c - dz * s, v = dx * s + dz * c, m = A.models[o.m];
       if (u < m.min[0] - .5 || u > m.max[0] + .5 || v < m.min[2] - .5 || v > m.max[2] + .5) continue;
       for (const b of this.boxes(o)) { const top = o.y + b[4]; if (top > h && top <= y + step && u > b[0] - .15 && u < b[3] + .15 && v > b[2] - .15 && v < b[5] + .15) h = top; }
@@ -84,7 +84,7 @@ export class Physics {
   /** Push a circle out of walls. Returns null or {o, nx, nz, depth, x, z}. p is changed. */
   walls(p, r, y0, y1) {
     let hit = null, door = null;
-    for (const o of this.world.near(p.x, p.z)) {
+    for (const o of this.world.close(p.x, p.z)) {
       const m = A.models[o.m], c = Math.cos(o.yaw), s = Math.sin(o.yaw);
       let dx = p.x - o.x, dz = p.z - o.z, u = dx * c - dz * s, v = dx * s + dz * c;
       if (u < m.min[0] - r - .5 || u > m.max[0] + r + .5 || v < m.min[2] - r - .5 || v > m.max[2] + r + .5) continue;
@@ -117,6 +117,7 @@ export class Physics {
     for (let t = 0; t <= far + 60; t += 60) for (const o of this.world.near(ox + dx * Math.min(t, far), oz + dz * Math.min(t, far))) {
       if (seen.has(o)) continue;
       seen.add(o);
+      { const m = A.models[o.m], r = Math.hypot(Math.max(-m.min[0], m.max[0]), Math.max(-m.min[2], m.max[2])), x = o.x - ox, z = o.z - oz, k = dx * dx + dz * dz, q = k ? Math.max(0, Math.min(best, (x * dx + z * dz) / k)) : 0; if ((x - dx * q) ** 2 + (z - dz * q) ** 2 > r * r + .01) continue; }      // passes by far away
       const c = Math.cos(o.yaw), s = Math.sin(o.yaw), px = ox - o.x, pz = oz - o.z, P = [px * c - pz * s, oy - o.y, px * s + pz * c], D = [dx * c - dz * s, dy, dx * s + dz * c], m = A.models[o.m];
       const slab = (lo, hi) => { let a = 0, b = best; for (let i = 0; i < 3; i++) { const q = 1 / (D[i] || 1e-9), t0 = (lo[i] - P[i]) * q, t1 = (hi[i] - P[i]) * q; a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1)); } return a <= b ? a : 1e9; };
       if (slab(m.min, m.max) >= best) continue;

@@ -32,7 +32,7 @@ export class Person {
 
   draw(world, cx, cz, D) {
     const q = Math.hypot(this.x - cx, this.z - cz);
-    if (q > 170 * D) return;
+    if (q > 170 * D || (q > 12 && !world.sees(this.x, this.y + 1, this.z, 1.6) && !world.shades(this.x, this.y, this.z, 1, 1.8))) return;
     const b = world.person(this.kind, q < world.hi * .5 ? 'h' : q < 26 * D ? 0 : 1), i = b.push(mat(this.x, this.y, this.z, this.yaw), this.shirt), g = b.mesh.geometry.attributes;
     g.iAnim.array.set([this.frame(this.last, this.lt), this.frame(this.clip, this.t), this.mix, world.blood ? this.wound ?? 0 : 0], i * 4);
     g.iCs.array.set([pack(this.pants), pack(this.skin), pack(this.hair)], i * 3);
@@ -182,10 +182,12 @@ export class Vehicle {
   draw(world, cx, cz, D) {
     const q = Math.hypot(this.x - cx, this.z - cz);
     if (q > 420 * D) return;
+    const far = !world.shades(this.x, this.y, this.z, this.L * .6, this.m.size[2] ?? 2);
+    if (far && !world.sees(this.x, this.y + 1.2, this.z, this.L * .7 + 1.5)) return;
     const hi = q < world.hi * .8, l = hi ? world.near1(this.kind, q - 2) : q < 38 * D ? 0 : q < 130 * D ? 1 : 2, B = this.body, wl = hi ? world.near1(this.m.wheel ?? this.kind, q - 1) : q < 22 * D ? 0 : q < 70 * D ? 1 : 2, w = this.m.wheel && q < 230 * D ? world.batch(this.m.wheel, wl) : null, w2 = w && this.m.wheel2 ? world.batch(this.m.wheel2, wl) : w;
-    world.batch(this.kind, l)?.push(B, this.dead ? [.05, .05, .05] : this.c);
+    world.batch(this.kind, l)?.push(B, this.dead ? [.05, .05, .05] : this.c, far);
     if (this.m.glass && (hi || l === 0)) world.batch(this.m.glass, l)?.push(B);                 // see-through windows; far cars have dark ones in the body
-    if (w) this.m.wheels.forEach((k, i) => (i > 1 ? w2 : w)?.push(mul(B, this.wheelMat(k))));
+    if (w) this.m.wheels.forEach((k, i) => (i > 1 ? w2 : w)?.push(mul(B, this.wheelMat(k)), undefined, far));
     if (this.cargo && q < 90 * D) this.load(world, B);
   }
 
@@ -278,7 +280,7 @@ export class Crowd {
     for (let k = 0; k < 10; k++) {
       const a = R() * 6.283, d = lerp(near, 95, R()), x0 = px + Math.cos(a) * d, z0 = pz + Math.sin(a) * d;
       let best = null, q = 60;
-      for (const e of ROADS) { if (e.cls !== 'main' && R() < .6) continue; const o = near2(e, x0, z0); if (o.d < q) { q = o.d; best = { e, s: o.s }; } }
+      for (const e of ROADS) { if (e.cls !== 'main' && R() < .6) continue; if (gap(e, x0, z0) >= q) continue; const o = near2(e, x0, z0); if (o.d < q) { q = o.d; best = { e, s: o.s }; } }
       if (!best) continue;
       const side = R() < .5 ? 1 : -1, w = R(), p = new Person(w < .3 ? 'man' : w < .45 ? 'man_cap' : w < .7 ? 'woman' : 'woman_skirt', 0, 0);
       p.walk = { e: best.e, s: best.s, dir: R() < .5 ? 1 : -1, side, off: best.e.w / 2 + 1.1 + R() * 1.7 };
@@ -356,7 +358,7 @@ export class Crowd {
       if (M.sample(M.water, p.x, p.z) < 8) { p.fx = -p.fx; p.fz = -p.fz; p.x += p.fx * .4; p.z += p.fz * .4; }
       p.yaw = turn(p.yaw, Math.atan2(p.fx, p.fz), 9 * dt);
       p.play('Run', 1.35);
-      if (p.wait < 0) { const e = ROADS.map((q) => [near2(q, p.x, p.z), q]).sort((a, b) => a[0].d - b[0].d)[0]; p.state = 'walk'; p.speed ??= 1.3; p.walk = { e: e[1], s: clamp(e[0].s, 9, e[1].L - 9), dir: R() < .5 ? 1 : -1, side: R() < .5 ? 1 : -1, off: e[1].w / 2 + 2 }; p.wait = 0; }
+      if (p.wait < 0) { const n = nearestRoad(p.x, p.z), e = [n, n.e]; p.state = 'walk'; p.speed ??= 1.3; p.walk = { e: e[1], s: clamp(e[0].s, 9, e[1].L - 9), dir: R() < .5 ? 1 : -1, side: R() < .5 ? 1 : -1, off: e[1].w / 2 + 2 }; p.wait = 0; }
     } else if (p.state === 'fall') {
       p.x += p.vx * dt; p.z += p.vz * dt; p.vx *= Math.exp(-3 * dt); p.vz *= Math.exp(-3 * dt);
       g.phys.walls(p, .3, p.y + .3, p.y + 1);
@@ -375,5 +377,7 @@ export class Crowd {
 }
 const near2 = (e, x, z) => { let d = 1e9, s = 0; for (let i = 1; i < e.pts.length; i++) { const [ax, az] = e.pts[i - 1], [bx, bz] = e.pts[i], ux = bx - ax, uz = bz - az, l = ux * ux + uz * uz, t = clamp(((x - ax) * ux + (z - az) * uz) / l, 0, 1), q = Math.hypot(x - ax - ux * t, z - az - uz * t); if (q < d) { d = q; s = e.len[i - 1] + t * Math.sqrt(l); } } return { d, s }; };
 const nearS = (e, x, z) => near2(e, x, z).s;
-export const nearestRoad = (x, z) => ROADS.map((e) => ({ e, ...near2(e, x, z) })).sort((a, b) => a.d - b.d)[0];
+/** At least so far away: distance to the box round a street. */
+const gap = (e, x, z) => { const b = e.box ??= e.pts.reduce((q, [u, v]) => [Math.min(q[0], u), Math.min(q[1], v), Math.max(q[2], u), Math.max(q[3], v)], [1e9, 1e9, -1e9, -1e9]); return Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3])); };
+export const nearestRoad = (x, z) => { let b = { d: 1e9 }, be = null; for (const e of ROADS) { if (gap(e, x, z) >= b.d) continue; const n = near2(e, x, z); if (n.d < b.d) { b = n; be = e; } } return { e: be, d: b.d, s: b.s }; };
 export const turn = (a, b, k) => a + wrap(b - a) * Math.min(1, k);

@@ -51,7 +51,7 @@ const T = {
       for (const k in L) {
         if (from ? !(game.A.models[k].house >= from && game.A.models[k].house <= to) : game.A.models[k].house) continue;
         const m = game.A.models[k], o = { m: k, x: 0, y: 1.5, z: 0, yaw: 0 }, seen = new Map(), key = (a, b, y) => `${Math.round(a / S)},${Math.round(b / S)},${Math.round(y / .1)}`;
-        game.world.near = () => [o];
+        game.world.near = game.world.close = () => [o];
         o.y = game.M.LAND; const X = L[k].x ?? 0, Z = L[k].z ?? 0; o.x = X; o.z = Z;
         m.doors?.forEach((q) => { o.dr ??= { m: k, want: {}, box: [], boxKey: -1 }; }); const G = m.river ? game.M.LAND - 6 : game.M.LAND, q = [[X + (m.river ? m.rooms && ({ h12: 4.6, h13: 1.2, h17: 3.2, h14: -1.1, h15: -1, h16: -3.4, h18: -4.6, h19: -1.6, h20: -3.6, h11: -1.4 })[k] : 0), m.river ? Z - 13 : Z + m.max[2] + 1.2, m.river ? game.M.LAND + .25 : game.M.LAND]], hit = m.rooms.map(() => false);
         while (q.length && seen.size < 900000) {
@@ -71,7 +71,7 @@ const T = {
         out.n += hit.length; out.kinds++;
         hit.forEach((v, n) => { if (!v) out.bad.push([k, ...m.rooms[n]]); });
       }
-      game.world.near = near;
+      game.world.near = near; delete game.world.close;
       return out;
     }, [from, to]);
     ok(!r.bad.length && r.kinds >= (from ? 25 : 14), 'rooms that cannot be reached', r);
@@ -207,7 +207,7 @@ const T = {
     ok(a[0] === 0 && Math.abs(a[1] - (m0 + 100 * a[4]) * .9) <= 10 * a[4] + 1 && a[2] === 0 && !a[3], 'arrest', [m0, ...a]);
   },
   async traffic({ ev }) {
-    const r = await ev(() => { go(640, -188); let v = 0, n = 0, off = 0, stuck = 0; for (let i = 0; i < 12; i++) { game.player.hp = 100; run(4); const V = game.vehicles.filter((c) => c.ai); if (i > 5) for (const c of V) { v += Math.abs(c.v); n++; if (game.near(c.x, c.z).d > 8) off++; if (c.ai.stuck > 20) stuck++; } } return { v: v / n, n, off: off / n, stuck: stuck / n, hp: Math.min(...game.vehicles.map((c) => c.hp)) }; });
+    const r = await ev(() => { go(300, 100); let v = 0, n = 0, off = 0, stuck = 0; for (let i = 0; i < 12; i++) { game.player.hp = 100; run(4); const V = game.vehicles.filter((c) => c.ai); if (i > 5) for (const c of V) { v += Math.abs(c.v); n++; if (game.near(c.x, c.z).d > 8) off++; if (c.ai.stuck > 20) stuck++; } } return { v: v / n, n, off: off / n, stuck: stuck / n, hp: Math.min(...game.vehicles.map((c) => c.hp)) }; });
     ok(r.v > 4 && r.off < .05 && r.stuck < .15, 'traffic jam', r);
   },
   async save({ p, ev }) {
@@ -354,6 +354,24 @@ const T = {
     const b = await play(4, 8); ok(b.q === 8 && !b.log.length && b.debt === 16000, 'gang story, second half', b);
     const c = await ev(() => { const g = game, G = g.gang, q = g.player, f = g.farm.folk.dao; go(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6); g.jobs.action().run(); let n = 0; while (g.ui.talking && n++ < 9) g.ui.nextTalk(); document.querySelector('#panel li button').click(); const S = G.site, o = {}; const s = G.spot(S.o, 0, 14); go(s.x, s.z); run(.3); o.n = G.thugs.length; const m = q.money; q.hp = 0; run(.1); o.lost = g.losing; o.keep = !!G.bounty; g.losing = false; q.hp = 100; for (const t of G.thugs) G.hit(t, 999, { x: 1, z: 0 }); o.pay = q.money - m; o.done = !G.bounty; return o; });
     ok(c.n === 5 && c.lost && c.keep && c.pay >= 2200 && c.pay <= 3800 && c.done, 'bounty', c);
+  },
+  /** No stutter: even time steps, a picture that fits the device, no shader built on the way, nothing drawn that nobody can see. */
+  async smooth({ ev }) {
+    const r = await ev(() => {
+      const g = game, q = g.player, o = {}, C = g.pace.constructor, sim = (f, s) => { const p = new C(() => {}); for (let t = 0; t < s;) { const x = f(p, t); p.tick(x); t += x; } return [p.px, p.work]; };
+      { const p = new C(() => {}); let a = 0, b = 0, most = 0, last = 0; for (let i = 0; i < 600; i++) { const x = i % 7 === 3 ? .033 : .0165, d = p.step(x); a += x; b += d; if (i > 60) most = Math.max(most, Math.abs(d - last)); last = d; } o.clock = [a - b, most]; }
+      o.good = sim(() => 1 / 60, 60); o.pixels = sim((p) => Math.max(1 / 60, .024 * p.px ** 2), 60); o.capped = sim(() => 1 / 30, 20); o.models = sim((p) => .004 + .020 * p.work, 40); o.again = sim((p, t) => (t < 20 ? .024 * p.px ** 2 : 1 / 60), 200);
+      g.crowd.maxCars = g.crowd.maxPeds = 6; const n = g.near(700, -188), e = g.M.along(n.e, n.s); go(e[0], e[1]); g.render(.02); g.render(.02);
+      const keys = () => new Set(g.R.info.programs.map((x) => x.cacheKey)), k0 = keys(), v = new g.Vehicle('tuktuk', q.x + 2, q.z, 0); g.vehicles.push(v); q.enter(v); g.hour = 22; run(.2); g.render(.02); o.lamp = g.lampL.visible; g.explode(q.x + 9, 3, q.z, .5); run(.1); g.render(.02); o.shaders = [...keys()].filter((k) => !k0.has(k)).length; q.leave(); g.hour = 10;
+      g.crowd.maxCars = g.crowd.maxPeds = 0; g.crowd.peds.length = 0; g.vehicles.length = 0; go(e[0], e[1]); run(.1); g.fx.o.forEach((x) => { x.t = x.l; }); g.cam.shakeV = 0;
+      const c = document.createElement('canvas'); c.width = 320; c.height = 180; const x = c.getContext('2d', { willReadFrequently: true }), shot = (cull) => { g.world.cull = cull; for (let i = 0; i < 40; i++) g.world.begin(g.cam.c); let t = 0; g.R.info.autoReset = false; for (let i = 0; i < 4; i++) { g.R.info.reset(); g.render(0); t = Math.max(t, g.R.info.render.triangles); } g.R.info.autoReset = true; x.drawImage(g.canvas, 0, 0, 320, 180); return [x.getImageData(0, 0, 320, 180).data, t]; };
+      shot(false); const A = shot(true), B = shot(false); g.world.cull = true; let d = 0; for (let i = 0; i < A[0].length; i++) if (Math.abs(A[0][i] - B[0][i]) > 8) d++; o.same = d / 57600; o.tris = [A[1], B[1]]; const t = performance.now(); g.save(); o.save = performance.now() - t; return o;
+    });
+    const is = (a, b) => a[0] === b[0] && a[1] === b[1];
+    ok(Math.abs(r.clock[0]) < .06 && r.clock[1] < .004, 'even steps', r.clock);
+    ok(is(r.good, [1, 1]) && r.pixels[0] < 1 && r.pixels[0] >= .72 && r.pixels[1] === 1 && is(r.capped, [1, 1]) && r.models[1] < 1 && r.models[0] === 1 && is(r.again, [1, 1]), 'the picture fits the device', r);
+    ok(r.lamp && r.shaders === 0 && r.same < .003 && r.tris[0] < r.tris[1] * .95 && r.save < 60, 'hitches', r);
+    if (process.env.SHOW) console.log(JSON.stringify(r));
   },
   /** Killing pays a random sum (only what the player did himself), and gold coins lie in the rooms. */
   async money({ ev }) {
