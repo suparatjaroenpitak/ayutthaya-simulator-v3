@@ -1,0 +1,292 @@
+// Loads the packs made by tools/*.py and builds the one material that everything in the city shares.
+import * as THREE from 'three';
+
+export const U = { uNight: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uMetal: { value: [] } };
+export const A = { layers: [], L: {}, models: {}, clips: {}, geo: {} };
+const base = import.meta.env?.BASE_URL ?? './';
+const url = (p) => base + 'assets/' + p;
+
+async function get(p, kind, onBytes) {
+  const r = await fetch(url(p));
+  if (!r.ok) throw new Error(`โหลด ${p} ไม่ได้ (${r.status})`);
+  let d = await r[kind]();
+  if (p.endsWith('.pack')) {                                      // gzip; some servers already unpack it on the way
+    const b = new Uint8Array(d, 0, 2);
+    if (b[0] === 0x1f && b[1] === 0x8b) d = await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  }
+  onBytes?.(p);
+  return d;
+}
+
+async function textureArray(names, suffix, srgb, onStep) {
+  const N = 512, data = new Uint8Array(N * N * 4 * names.length);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  const ims = await Promise.all(names.map((n) => get(`tex/${n}_${suffix}.webp`, 'blob', onStep).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))));
+  ims.forEach((im, i) => {
+    cx.setTransform(1, 0, 0, -1, 0, N);              // v = 1 is the top of the picture
+    cx.clearRect(0, 0, N, N);
+    cx.drawImage(im, 0, 0);
+    const d = cx.getImageData(0, 0, N, N).data, sum = [0, 0, 0, 0];
+    // a canvas forgets the colour of clear texels; give them the average leaf colour or leaves get black rims
+    for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 200) { sum[0] += d[k]; sum[1] += d[k + 1]; sum[2] += d[k + 2]; sum[3]++; }
+    if (sum[3] && sum[3] < N * N) for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 40) for (let c = 0; c < 3; c++) d[k + c] = sum[c] / sum[3];
+    data.set(d, i * N * N * 4);
+  });
+  const t = new THREE.DataArrayTexture(data, N, N, names.length);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  t.onUpdate = () => { t.image.data = null; };       // the GPU has it now
+  return t;
+}
+
+function packGeometry(info, buf, skinned) {
+  const STR = 32, nv = info.vertices, ni = info.indices;
+  const f = new THREE.InterleavedBuffer(new Float32Array(buf, 0, nv * 8), 8);
+  const i8 = new THREE.InterleavedBuffer(new Int8Array(buf, 0, nv * STR), STR);
+  const u8 = new THREE.InterleavedBuffer(new Uint8Array(buf, 0, nv * STR), STR);
+  // one GPU buffer would be enough; three keeps one per typed view, so the small ones are copied out compactly
+  const small = new Uint8Array(nv * 12);
+  const all = new Uint8Array(buf, 0, nv * STR);
+  for (let i = 0; i < nv; i++) small.set(all.subarray(i * STR + 20, i * STR + 32), i * 12);
+  const pos = new Float32Array(nv * 5), src = new Float32Array(buf, 0, nv * 8);
+  for (let i = 0; i < nv; i++) for (let k = 0; k < 5; k++) pos[i * 5 + k] = src[i * 8 + k];
+  void f; void i8; void u8;
+  const P = new THREE.InterleavedBuffer(pos, 5), B = new THREE.InterleavedBuffer(small, 12), Bi = new THREE.InterleavedBuffer(new Int8Array(small.buffer), 12);
+  const at = {
+    position: new THREE.InterleavedBufferAttribute(P, 3, 0), uv: new THREE.InterleavedBufferAttribute(P, 2, 3),
+    normal: new THREE.InterleavedBufferAttribute(Bi, 3, 0, true), aAO: new THREE.InterleavedBufferAttribute(Bi, 1, 3, true),
+    aCol: new THREE.InterleavedBufferAttribute(B, 3, 4, true), aLay: new THREE.InterleavedBufferAttribute(B, 3, 8, false),
+  };
+  const idx = new Uint32Array(buf.slice(nv * STR, nv * STR + ni * 4));
+  if (skinned) {
+    const w = new THREE.InterleavedBuffer(new Uint8Array(buf.slice(nv * STR + ni * 4)), 8);
+    at.aBone = new THREE.InterleavedBufferAttribute(w, 4, 0, false);
+    at.aWeight = new THREE.InterleavedBufferAttribute(w, 4, 4, true);
+  }
+  return { at, idx };
+}
+
+/** Geometry of one [firstVertex, vertices, firstIndex, indices] range (own index, shared vertices). */
+export function rangeGeometry(pack, ranges, bounds) {
+  const n = ranges.reduce((s, r) => s + r[3], 0), ix = new Uint32Array(n);
+  let o = 0;
+  for (const [v0, , i0, c] of ranges) for (let i = 0; i < c; i++) ix[o++] = pack.idx[i0 + i] + v0;
+  const g = new THREE.BufferGeometry();
+  for (const k in pack.at) g.setAttribute(k, pack.at[k]);
+  g.setIndex(new THREE.BufferAttribute(ix, 1));
+  g.boundingSphere = bounds ?? new THREE.Sphere(new THREE.Vector3(), 1e6);
+  return g;
+}
+
+export async function loadAll(progress) {
+  const L = await get('layers.json', 'json');
+  A.layers = L;
+  L.forEach((l, i) => { A.L[l.name] = i; });
+  let done = 0;
+  const packs = ['buildings', 'props', 'trees', 'vehicles', 'people'], total = L.length * 2 + packs.length * 2 + 1;
+  const step = () => progress?.(++done / total);
+  const [c, n, clips, ...ps] = await Promise.all([
+    textureArray(L.map((l) => l.name), 'c', true, step), textureArray(L.map((l) => l.name), 'n', false, step), get('clips.pack', 'arrayBuffer', step),
+    ...packs.map(async (p) => [p, await get(p + '.json', 'json', step), await get(p + '.pack', 'arrayBuffer', step)]),
+  ]);
+  U.uC.value = c;
+  U.uN.value = n;
+  U.uMetal.value = L.map((l) => l.metal);
+  for (const [p, info, buf] of ps) {
+    const pack = packGeometry(info, buf, p === 'people');
+    for (const k in info.models) {
+      const m = info.models[k];
+      m.pack = pack;
+      m.id = k;
+      m.geo = m.lod.map((r) => (r[3] ? rangeGeometry(pack, [r]) : null));
+      A.models[k] = m;
+    }
+    if (p === 'people') {
+      A.clips = info.clips;
+      A.bones = info.bones;
+      A.joints = info.joints;
+      const w = info.bones.length * 3;
+      A.boneData = new Float32Array(clips);
+      const t = new THREE.DataTexture(A.boneData, w, info.frames, THREE.RGBAFormat, THREE.FloatType);
+      t.needsUpdate = true;
+      U.uBones.value = t;
+      A.boneW = w;
+    }
+  }
+}
+
+// ------------------------------------------------------------------ the shared material
+const VHEAD = (skin) => /* glsl */`
+attribute vec3 aCol; attribute vec3 aLay; attribute float aAO;
+varying vec2 vUvA; varying vec3 vTint; varying float vAO; varying vec3 vWorld; flat varying float vLayer; flat varying float vFlag; flat varying float vSeed;
+uniform float uTime; uniform float uLeaf;
+${skin ? `attribute vec4 aBone; attribute vec4 aWeight; attribute vec4 iAnim; attribute vec3 iCs; uniform highp sampler2D uBones;
+mat4 boneAt(float b, float f){ int x = int(b + .5) * 3, y = int(f + .5); return mat4(texelFetch(uBones, ivec2(x, y), 0), texelFetch(uBones, ivec2(x + 1, y), 0), texelFetch(uBones, ivec2(x + 2, y), 0), vec4(0., 0., 0., 1.)); }
+vec3 unpackCol(float c){ vec3 q = floor(mod(vec3(c / 65536., c / 256., c), 256.)) / 255.; return q * q; }
+mat4 skinAt(float f){ return boneAt(aBone.x, f) * aWeight.x + boneAt(aBone.y, f) * aWeight.y + boneAt(aBone.z, f) * aWeight.z + boneAt(aBone.w, f) * aWeight.w; }
+` : ''}`;
+const SKIN = `mat4 skM = transpose(iAnim.z > .999 ? skinAt(iAnim.y) : iAnim.z < .001 ? skinAt(iAnim.x) : skinAt(iAnim.x) * (1. - iAnim.z) + skinAt(iAnim.y) * iAnim.z);`;
+const VPOS = (skin) => /* glsl */`
+#include <begin_vertex>
+vLayer = aLay.x; vFlag = aLay.y; vAO = aAO; vUvA = uv; vTint = aCol;
+${skin ? `transformed = (skM * vec4(transformed, 1.)).xyz;
+if (aLay.z > .5) vTint *= aLay.z < 1.5 ? iC1() : unpackCol(aLay.z < 2.5 ? iCs.x : aLay.z < 3.5 ? iCs.y : iCs.z);` : `
+#ifdef USE_INSTANCING_COLOR
+if (mod(vFlag, 2.) > .5) vTint *= instanceColor;
+#endif`}
+vec3 wp0 = transformed;
+#ifdef USE_INSTANCING
+vSeed = fract(dot(instanceMatrix[3].xz, vec2(.137, .311)));
+#else
+vSeed = .3;
+#endif
+if (uLeaf > .5 && aLay.x >= ${'LEAF0'}. && aLay.x <= ${'LEAF1'}.) {
+  float ph = uTime * 1.6 + vSeed * 40. + transformed.x * .5 + transformed.y * .3;
+  transformed += vec3(sin(ph), .3 * sin(ph * 1.7), cos(ph * .8)) * .018 * min(position.y, 9.) * (.6 + .4 * sin(uTime * .31 + vSeed * 9.));
+}
+vec4 wpA = vec4(transformed, 1.);
+#ifdef USE_INSTANCING
+wpA = instanceMatrix * wpA;
+#endif
+vWorld = (modelMatrix * wpA).xyz;`;
+const FHEAD = /* glsl */`
+uniform highp sampler2DArray uC; uniform highp sampler2DArray uN; uniform float uMetal[NL]; uniform float uNight;
+varying vec2 vUvA; varying vec3 vTint; varying float vAO; varying vec3 vWorld; flat varying float vLayer; flat varying float vFlag; flat varying float vSeed;
+float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }`;
+
+function leafRange(s) {
+  const k = [A.L.Leaf, A.L.Palm, A.L.Grass, A.L.Flower];
+  return s.replace('aLay.x >= LEAF0. && aLay.x <= LEAF1.', '(' + k.map((i) => `abs(aLay.x - ${i}.) < .5`).join(' || ') + ')').replaceAll('iC1()', 'instanceColor');
+}
+
+export function cityMaterial({ skin = false, depth = false } = {}) {
+  const m = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
+  m.side = THREE.DoubleSide;
+  if (depth) m.alphaTest = .4;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uTime: U.uTime, uBones: U.uBones, uLeaf: { value: skin ? 0 : 1 } });
+    s.defines = { ...(s.defines ?? {}), NL: A.layers.length };
+    const D = `#define NL ${A.layers.length}\n`;
+    let v = s.vertexShader.replace('#include <common>', '#include <common>\n' + VHEAD(skin)).replace('#include <begin_vertex>', leafRange(VPOS(skin)));
+    if (skin) {
+      v = depth ? v.replace('#include <begin_vertex>', SKIN + '\n#include <begin_vertex>') : v.replace('#include <beginnormal_vertex>', SKIN + '\n#include <beginnormal_vertex>\nobjectNormal = mat3(skM) * objectNormal;');
+    }
+    s.vertexShader = v;
+    let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD);
+    const isLeaf = '(' + ['Leaf', 'Palm', 'Grass', 'Flower'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
+    if (depth) {
+      f = f.replace('#include <map_fragment>', `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < .4) discard;`);
+    } else {
+      f = f.replace('#include <color_fragment>', '').replace('#include <map_fragment>', /* glsl */`
+        bool leaf = ${isLeaf};
+        vec4 tc = texture(uC, vec3(vUvA, vLayer));
+        if (leaf) { float a = tc.a * (1. + .35 * max(0., length(fwidth(vUvA)) * 512. - 1.)); if (a < .42) discard; }
+        diffuseColor.rgb = tc.rgb * vTint;
+        vec3 tn = texture(uN, vec3(vUvA, vLayer)).xyz;`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(tn.z, .05, 1.);')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = uMetal[int(vLayer + .5)];')
+        .replace('#include <normal_fragment_begin>', /* glsl */`
+          vec3 normal = normalize(vNormal);
+          if (!gl_FrontFacing && !leaf) normal = -normal;
+          vec3 nonPerturbedNormal = normal;`)
+        .replace('#include <normal_fragment_maps>', /* glsl */`
+          if (!leaf) {
+            vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vUvA), s1 = dFdy(vUvA);
+            vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
+            vec3 T = q1p * s0.x + q0p * s1.x, Bt = q1p * s0.y + q0p * s1.y;
+            float dt = max(dot(T, T), dot(Bt, Bt)), sc = dt == 0. ? 0. : inversesqrt(dt);
+            vec2 nm = (tn.xy * 2. - 1.) * (1. - smoothstep(25., 90., vViewPosition.z));
+            normal = normalize(T * sc * nm.x + Bt * sc * nm.y + normal * sqrt(max(.05, 1. - dot(nm, nm))));
+          }`)
+        .replace('#include <emissivemap_fragment>', /* glsl */`
+          if (vFlag > 1.5) {
+            float on = 1.;
+            if (abs(vLayer - ${A.L.Window}.) < .5) on = step(.52, h21(floor(vWorld.xz * .4 + vSeed * 7.) + floor(vWorld.y / 3.2) * 3.1)) * .55;
+            vec3 warm = abs(vLayer - ${A.L.Window}.) < .5 ? vec3(1., .72, .38) * (.25 + tc.rgb) : diffuseColor.rgb;
+            totalEmissiveRadiance += warm * on * uNight * 1.9;
+          }`)
+        .replace('#include <lights_physical_fragment>', /* glsl */`#include <lights_physical_fragment>
+          { float dull = leaf ? 1. : smoothstep(.35, .75, roughnessFactor) * (1. - metalnessFactor); material.specularF90 = mix(1., .12, dull); }   // rough things do not glare against the sun`)
+        .replace('#include <aomap_fragment>', /* glsl */`
+          float aoV = clamp(vAO, 0., 1.);
+          reflectedLight.indirectDiffuse *= aoV; reflectedLight.indirectSpecular *= aoV * aoV;
+          reflectedLight.directDiffuse *= mix(.62, 1., aoV);
+          if (leaf) reflectedLight.indirectDiffuse += diffuseColor.rgb * .12 * (1. - uNight);`);
+    }
+    s.fragmentShader = f;
+  };
+  m.customProgramCacheKey = () => `city-${skin}-${depth}`;
+  return m;
+}
+
+/** Draws any number of copies per frame: begin(), push(...), end(). */
+export class Batch {
+  constructor(scene, geo, mat, depth, { skin = false, cap = 64, cast = true } = {}) {
+    Object.assign(this, { scene, geo, mat, depth, skin, cast, n: 0 });
+    this.grow(cap);
+  }
+
+  grow(cap) {
+    const old = this.mesh, g = this.geo.clone();
+    for (const k in this.geo.attributes) g.setAttribute(k, this.geo.attributes[k]);
+    g.setIndex(this.geo.index);
+    g.boundingSphere = this.geo.boundingSphere;
+    const m = new THREE.InstancedMesh(g, this.mat, cap);
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+    if (this.skin) for (const [k, s] of [['iAnim', 4], ['iCs', 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s));
+    if (old) {
+      m.instanceMatrix.array.set(old.instanceMatrix.array);
+      m.instanceColor.array.set(old.instanceColor.array);
+      if (this.skin) for (const k of ['iAnim', 'iCs']) g.attributes[k].array.set(old.geometry.attributes[k].array);
+      this.scene.remove(old);
+      old.dispose();
+    }
+    for (const a of this.attrs(m)) a.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    m.castShadow = this.cast;
+    m.receiveShadow = true;
+    m.customDepthMaterial = this.depth;
+    m.count = 0;
+    this.mesh = m;
+    this.cap = cap;
+    this.scene.add(m);
+  }
+
+  attrs(m = this.mesh) {
+    const g = m.geometry.attributes;
+    return [m.instanceMatrix, m.instanceColor, ...(this.skin ? [g.iAnim, g.iCs] : [])];
+  }
+
+  begin() { this.n = 0; }
+
+  room(k) { if (this.n + k > this.cap) this.grow(Math.max(this.cap * 2, this.n + k)); }
+
+  push(e, c) {                                         // e: 16 numbers, c: colour triple or undefined
+    this.room(1);
+    this.mesh.instanceMatrix.array.set(e, this.n * 16);
+    const a = this.mesh.instanceColor.array, o = this.n * 3;
+    if (c) { a[o] = c[0]; a[o + 1] = c[1]; a[o + 2] = c[2]; } else a[o] = a[o + 1] = a[o + 2] = 1;
+    return this.n++;
+  }
+
+  many(M, C, n) {
+    this.room(n);
+    this.mesh.instanceMatrix.array.set(M, this.n * 16);
+    this.mesh.instanceColor.array.set(C, this.n * 3);
+    this.n += n;
+  }
+
+  end() {
+    this.mesh.count = this.n;
+    this.mesh.visible = this.n > 0;
+    if (!this.n) return;
+    for (const a of this.attrs()) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+  }
+}

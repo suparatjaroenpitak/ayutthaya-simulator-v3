@@ -1,0 +1,156 @@
+// The player: walking, swimming, driving, tools, needs, crime.
+import { A } from './assets.js';
+import { mul, Person, turn } from './actors.js';
+import * as M from './map.js';
+import { clamp, damp, lin } from './util.js';
+
+export const TOOLS = [
+  { id: 'fist', name: 'มือเปล่า', icon: '✋' }, { id: 'hammer', name: 'ค้อนปอนด์', icon: '🔨' }, { id: 'bomb', name: 'ระเบิดรื้อถอน', icon: '🧨', ammo: true }, { id: 'launcher', name: 'เครื่องยิงจรวด', icon: '🚀', ammo: true },
+];
+const LAY = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0];                  // tool's up axis -> forward in the T-posed hand
+
+export class Player extends Person {
+  constructor(g, x, z) {
+    super('man', x, z, 0);
+    Object.assign(this, { g, car: null, vy: 0, speed: 0, stamina: 100, food: 80, energy: 90, money: 500, tool: 1, ammo: { bomb: 6, launcher: 4 }, busy: 0, down: 0, air: false, isPlayer: true, keep: true });
+    this.shirt = lin(0xc4161c); this.pants = lin(0x2f3f5c); this.skin = lin(0xc68c62); this.hair = lin(0x14100e);
+  }
+
+  get swimming() { return !this.car && M.sample(M.water, this.x, this.z) < 0 && this.y < -.2; }
+
+  update(dt, I) {
+    const g = this.g;
+    this.tick(dt);
+    this.busy = Math.max(0, this.busy - dt);
+    this.food = Math.max(0, this.food - dt * .035);
+    this.energy = Math.max(0, this.energy - dt * .022);
+    if (this.food <= 0 || this.energy <= 0) this.hp = Math.max(5, this.hp - dt * .4); else if (this.food > 35 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * .7);
+    if (this.car) { this.inCar(dt, I); return; }
+    if (this.down > 0) {
+      this.down -= dt;
+      this.x += this.vx * dt; this.z += this.vz * dt; this.vx *= Math.exp(-3 * dt); this.vz *= Math.exp(-3 * dt);
+      g.phys.walls(this, .35, this.y + .4, this.y + 1.4);
+      this.y = damp(this.y, g.phys.floor(this.x, this.z, this.y, .4), 10, dt);
+      if (this.clip === 'Fall' && this.done()) this.play('Lie');
+      return;
+    }
+    const yaw = g.cam.yaw, mx = I.x, mz = I.z, l = Math.hypot(mx, mz), wx = Math.sin(yaw) * mz - Math.cos(yaw) * mx, wz = Math.cos(yaw) * mz + Math.sin(yaw) * mx;
+    const swim = this.swimming, sprint = I.sprint && this.stamina > 2 && l > .3;
+    const want = l < .08 ? 0 : swim ? 2.1 : I.walk ? 1.4 : (sprint ? 6.4 : 3.8) * Math.min(1, l * 1.1) * (this.busy > 0 ? .25 : 1) * (this.energy < 12 ? .7 : 1);
+    this.speed = damp(this.speed, want, 10, dt);
+    this.stamina = clamp(this.stamina + (sprint ? -11 : 9) * dt, 0, 100);
+    if (l > .08) { this.dx = wx / l; this.dz = wz / l; this.yaw = turn(this.yaw, Math.atan2(wx, wz), 11 * dt); }
+    this.x += (this.dx ?? 0) * this.speed * dt; this.z += (this.dz ?? 0) * this.speed * dt;
+    if (TOOLS[this.tool].id === 'launcher' && I.aim) this.yaw = turn(this.yaw, yaw, 14 * dt);
+    g.phys.walls(this, .36, this.y + .52, this.y + 1.7);
+    for (const o of g.world.postsNear(this.x, this.z, .28)) { const m = A.models[o.m]; if (m.radius > .8 && m.kind === 'tree') continue; const dx = this.x - o.x, dz = this.z - o.z, d = Math.hypot(dx, dz) || 1, q = Math.min(m.radius, .75) * (o.s ?? 1) + .28; if (d < q) { this.x = o.x + dx / d * q; this.z = o.z + dz / d * q; } }
+    for (const c of g.vehicles) {
+      if (Math.abs(c.x - this.x) > 7 || Math.abs(c.z - this.z) > 7) continue;
+      const dx = this.x - c.x, dz = this.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), f = dx * s + dz * k, r = dx * k - dz * s, a = c.L / 2 + .3 - Math.abs(f), b = c.W / 2 + .3 - Math.abs(r);
+      if (a <= 0 || b <= 0 || this.y > c.y + 1.3) continue;
+      const v = Math.hypot(c.vx ?? 0, c.vz ?? 0);
+      if (v > 4.5) { this.fall(c.vx * .8, c.vz * .8, v * 2.4); g.sound.hit(this, .7); break; }
+      if (a < b) { const q = Math.sign(f) * a; this.x += s * q; this.z += k * q; } else { const q = Math.sign(r) * b; this.x += k * q; this.z -= s * q; }
+    }
+    this.x = clamp(this.x, -2480, 2480); this.z = clamp(this.z, -2480, 2480);
+    const h = M.sample(M.water, this.x, this.z) < -1.5 && this.y < .5 ? -.72 : g.phys.floor(this.x, this.z, this.y, this.air ? .25 : .58);
+    if (I.jump && !this.air && !swim && this.busy <= 0) { this.vy = 5.4; this.air = true; this.play('Jump', 1.1); this.t = .55; }
+    if (this.air || this.y > h + .35) {
+      this.air = true;
+      this.vy -= 13.5 * dt;
+      this.y += this.vy * dt;
+      if (this.y <= h) { if (this.vy < -11) this.hurt((-this.vy - 11) * 7); this.y = h; this.vy = 0; this.air = false; }
+    } else { this.y = damp(this.y, h, 16, dt); this.vy = 0; }
+    if (this.busy > 0 && ['Swing', 'Throw', 'Wai'].includes(this.clip)) return;
+    if (swim) this.play('Swim', .5 + this.speed * .4);
+    else if (this.air) { if (this.clip !== 'Jump') { this.play('Jump'); this.t = .8; } } else if (TOOLS[this.tool].id === 'launcher' && I.aim && this.speed < .4) this.play('Aim');
+    else if (this.speed > 2) { this.play('Run', this.speed / 3.1); this.stepT = (this.stepT ?? 0) + dt * this.speed; if (this.stepT > 1.5) { this.stepT = 0; g.sound.step(); } } else if (this.speed > .25) this.play('Walk', this.speed / 1.35);
+    else this.play('Idle');
+  }
+
+  inCar(dt, I) {
+    const c = this.car, g = this.g;
+    if (c.dead) { c.v *= Math.exp(-2 * dt); c.drive(dt, 0, 0, true); } else c.drive(dt, I.gas ?? I.z, -I.x, I.jump || I.hand);
+    if (I.horn && !this.hornT) { g.sound.horn(c); this.hornT = .5; g.crowd.peds.forEach((p) => { if (Math.hypot(p.x - c.x, p.z - c.z) < 14 && p.state === 'walk') g.crowd.scare(p, c.x, c.z, 2); }); }
+    this.hornT = Math.max(0, (this.hornT ?? 0) - dt);
+    c.seat(this);
+    if (c.sunk) { this.leave(); g.ui.toast('รถจมน้ำแล้ว ว่ายขึ้นฝั่งก่อน'); }
+  }
+
+  enter(c) {
+    const g = this.g;
+    if (c.driver && c.driver !== this) {                               // someone else's car
+      const p = c.driver, s = Math.cos(c.yaw), k = -Math.sin(c.yaw);
+      p.x = c.x - s * (c.W / 2 + .8); p.z = c.z - k * (c.W / 2 + .8); p.y = c.y; p.state = 'x';
+      g.crowd.peds.push(p);
+      if (c.cop) { p.kind = 'officer'; p.cop = true; }
+      g.crowd.scare(p, c.x, c.z, 9);
+      g.crime(c.kind === 'police' ? 2 : .8, c.x, c.z);
+    } else if (c.kind === 'police') g.crime(1.2, c.x, c.z);
+    c.ai = null; c.cop = false; c.driver = this; c.keep = true;
+    this.car = c;
+    this.air = false;
+    g.cam.yawV = 0;
+    g.onEnter(c);
+  }
+
+  leave() {
+    const c = this.car, g = this.g;
+    if (!c) return;
+    c.driver = null; c.keep = false; this.car = null;
+    if (g.home?.car === c) c.keep = true;
+    const s = Math.cos(c.yaw), k = -Math.sin(c.yaw);
+    for (const sd of [-1, 1]) {
+      const p = { x: c.x + s * sd * (c.W / 2 + .7), z: c.z + k * sd * (c.W / 2 + .7) };
+      const a = p.x, b = p.z;
+      g.phys.walls(p, .36, c.y + .5, c.y + 1.7);
+      if (Math.hypot(a - p.x, b - p.z) < .3 || sd > 0) { this.x = p.x; this.z = p.z; break; }
+    }
+    this.y = c.boat ? Math.max(.3, M.landY(this.x, this.z)) : Math.max(c.y, M.landY(this.x, this.z)) + .05;
+    const v = Math.abs(c.v);
+    this.speed = 0; this.vy = 0;
+    this.play('Idle');
+    if (v > 7) this.fall(c.vx * .8, c.vz * .8, v * 1.5);
+    g.onLeave(c);
+  }
+
+  fall(vx, vz, dmg) { this.vx = vx; this.vz = vz; this.yaw = Math.atan2(-vx, -vz); this.down = 2.6; this.play('Fall', 1.3); this.hurt(dmg); }
+
+  hurt(n) { this.hp = Math.max(0, this.hp - n); if (n > 1) this.g.ui.flash(); }
+
+  attack(I) {
+    if (this.busy > 0 || this.down > 0 || this.car || this.swimming) return;
+    const g = this.g, T = TOOLS[this.tool].id, yaw = g.cam.yaw, dir = g.cam.dir();
+    if (T === 'fist' || T === 'hammer') {
+      this.yaw = yaw; this.busy = .85; this.play('Swing', 1.15); this.t = T === 'fist' ? .15 : 0;
+      g.after(.42, () => {
+        const x = this.x + Math.sin(yaw) * 1.25, z = this.z + Math.cos(yaw) * 1.25, y = this.y + 1.05 + clamp(dir.y, -.5, .7), h = T === 'hammer';
+        for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < 1.1 && Math.abs(p.y - this.y) < 1.5) { g.crowd.knock(p, Math.sin(yaw) * 4, Math.cos(yaw) * 4); g.sound.hit(p, .5); g.crime(p.cop ? 1.3 : .6, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
+        for (const c of g.vehicles) if (Math.hypot(c.x - x, c.z - z) < c.W * .5 + 1) { c.damage(g, h ? 16 : 2, x, z); if (h) g.crime(.25, x, z); }
+        const o = g.phys.near?.(x, z), n = g.destroy.hit(x, y, z, h ? 1.1 : .5, h ? 1.05 : .12, null);
+        if (n || g.touchWall(x, y, z)) { g.sound.hit(this, h ? .8 : .3); if (h) { g.fx.dust(x, y, z, .8, 6); g.shake(.12, this); } }
+        if (h) for (const q of g.world.postsNear(x, z, .5)) if ((A.models[q.m].mass ?? 99) < 200) g.destroy.topple(q, Math.sin(yaw) * 5, Math.cos(yaw) * 5);
+        void o;
+      });
+    } else if (this.ammo[T] <= 0) { g.ui.toast('กระสุนหมด ซื้อเพิ่มได้ที่โกดังหรือร้านสะดวกซื้อ'); this.busy = .5; } else if (T === 'bomb') {
+      this.yaw = yaw; this.busy = .95; this.play('Throw', 1.2); this.ammo.bomb--;
+      g.after(.5, () => g.shoot('bomb', this.x + Math.sin(yaw) * .5, this.y + 1.7, this.z + Math.cos(yaw) * .5, dir.x * 13, dir.y * 13 + 4.6, dir.z * 13));
+    } else {
+      this.yaw = yaw; this.busy = 1.1; this.play('Aim'); this.ammo.launcher--;
+      const o = [this.x - Math.cos(yaw) * .25 + Math.sin(yaw) * .7, this.y + 1.5, this.z + Math.sin(yaw) * .25 + Math.cos(yaw) * .7], a = g.cam.aim(), l = Math.hypot(a.x - o[0], a.y - o[1], a.z - o[2]) || 1;
+      g.shoot('rocket', ...o, (a.x - o[0]) / l * 46, (a.y - o[1]) / l * 46, (a.z - o[2]) / l * 46);
+      g.sound.burst(2400, 300, .5, .5);
+    }
+  }
+
+  tools(world) {
+    if (this.car || this.down > 0 || this.swimming) return;
+    const T = TOOLS[this.tool].id;
+    if (T === 'fist' || (T === 'bomb' && this.busy > .2 && this.busy < .55)) return;
+    const J = A.joints[T === 'launcher' ? 'spine_05' : 'hand_r'];
+    if (T === 'launcher') {
+      const aim = this.clip === 'Aim', a = aim ? 0 : -1.1, c = Math.cos(a), s = Math.sin(a);
+      world.batch('launcher', 0).push(this.held('spine_05', mul([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, J[0] - .22, J[1] + (aim ? .17 : .02), J[2] + (aim ? .12 : -.2), 1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])));
+    } else world.batch(T, 0).push(this.held('hand_r', [...LAY, J[0] - .10, J[1] - .035, J[2] + .02, 1]));
+  }
+}

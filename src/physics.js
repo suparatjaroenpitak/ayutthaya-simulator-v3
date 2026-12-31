@@ -1,0 +1,89 @@
+// Ground height, walls and pushing things out of walls.
+import { A } from './assets.js';
+import * as M from './map.js';
+import { clamp } from './util.js';
+
+const bgrid = new Map(), BK = 100;
+for (const e of M.bridges) for (let s = 0; s <= e.L; s += 20) { const [x, z] = M.along(e, s); for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const k = (Math.floor(x / BK) + i) + ',' + (Math.floor(z / BK) + j); if (!bgrid.has(k)) bgrid.set(k, new Set()); bgrid.get(k).add(e); } }
+
+/** Nearest point of a road: {s, d (signed, + = right)} */
+export function onRoad(e, x, z) {
+  let best = 1e9, s = 0, d = 0;
+  for (let i = 1; i < e.pts.length; i++) {
+    const [ax, az] = e.pts[i - 1], [bx, bz] = e.pts[i], ux = bx - ax, uz = bz - az, l = Math.hypot(ux, uz), t = clamp(((x - ax) * ux + (z - az) * uz) / (l * l), 0, 1), px = x - ax - ux * t, pz = z - az - uz * t, q = px * px + pz * pz;
+    if (q < best) { best = q; s = e.len[i - 1] + t * l; d = (pz * ux - px * uz) / l; }
+  }
+  return { s, d, q: Math.sqrt(best) };
+}
+/** Deck of a bridge at x, z (or -99). */
+export function deck(x, z) {
+  let y = -99;
+  const g = bgrid.get(Math.floor(x / BK) + ',' + Math.floor(z / BK));
+  if (g) for (const e of g) { const p = onRoad(e, x, z); if (p.q < e.w / 2 + .9) { const l = M.lift(e, p.s); if (l > .05) y = Math.max(y, M.LAND + l + .05); } }
+  return y;
+}
+
+export class Physics {
+  constructor(world) { this.world = world; this.damaged = new Map(); }
+
+  /** Collision boxes of a building: intact list, or what is left of it. */
+  boxes(o) { return this.damaged.get(o)?.boxes ?? A.models[o.m].col; }
+
+  /** Height under the feet. y = current height, step = how high one can step up. */
+  floor(x, z, y, step = .5) {
+    let h = M.landY(x, z);
+    const d = deck(x, z);
+    if (d > h && d < y + 1.2) h = d;
+    for (const o of this.world.near(x, z)) {
+      const c = Math.cos(o.yaw), s = Math.sin(o.yaw), dx = x - o.x, dz = z - o.z, u = dx * c - dz * s, v = dx * s + dz * c, m = A.models[o.m];
+      if (u < m.min[0] - .5 || u > m.max[0] + .5 || v < m.min[2] - .5 || v > m.max[2] + .5) continue;
+      for (const b of this.boxes(o)) { const top = o.y + b[4]; if (top > h && top <= y + step && u > b[0] - .15 && u < b[3] + .15 && v > b[2] - .15 && v < b[5] + .15) h = top; }
+    }
+    return h;
+  }
+
+  /** Push a circle out of walls. Returns null or {o, nx, nz, depth, x, z}. p is changed. */
+  walls(p, r, y0, y1) {
+    let hit = null;
+    for (const o of this.world.near(p.x, p.z)) {
+      const m = A.models[o.m], c = Math.cos(o.yaw), s = Math.sin(o.yaw);
+      let dx = p.x - o.x, dz = p.z - o.z, u = dx * c - dz * s, v = dx * s + dz * c;
+      if (u < m.min[0] - r - .5 || u > m.max[0] + r + .5 || v < m.min[2] - r - .5 || v > m.max[2] + r + .5) continue;
+      for (const b of this.boxes(o)) {
+        if (o.y + b[4] <= y0 || o.y + b[1] >= y1) continue;
+        const qx = clamp(u, b[0], b[3]), qz = clamp(v, b[2], b[5]);
+        let nx = u - qx, nz = v - qz, d = Math.hypot(nx, nz);
+        if (d >= r) continue;
+        if (d < 1e-5) {                                         // centre inside: leave by the nearest side
+          const e = [u - b[0], b[3] - u, v - b[2], b[5] - v], k = e.indexOf(Math.min(...e));
+          nx = [-1, 1, 0, 0][k]; nz = [0, 0, -1, 1][k]; d = -e[k];
+        } else { nx /= d; nz /= d; }
+        const q = r - d;
+        u += nx * q; v += nz * q;
+        const wx = nx * c + nz * s, wz = -nx * s + nz * c;
+        if (!hit || q > hit.depth) hit = { o, nx: wx, nz: wz, depth: q };
+      }
+      p.x = o.x + u * c + v * s;
+      p.z = o.z - u * s + v * c;
+    }
+    if (hit) { hit.x = p.x - hit.nx * r; hit.z = p.z - hit.nz * r; }
+    return hit;
+  }
+
+  /** First thing a straight shot meets: {t, o} */
+  ray(ox, oy, oz, dx, dy, dz, far) {
+    let best = far, obj = null;
+    const seen = new Set();
+    for (let t = 0; t <= far + 60; t += 60) for (const o of this.world.near(ox + dx * Math.min(t, far), oz + dz * Math.min(t, far))) {
+      if (seen.has(o)) continue;
+      seen.add(o);
+      const c = Math.cos(o.yaw), s = Math.sin(o.yaw), px = ox - o.x, pz = oz - o.z, P = [px * c - pz * s, oy - o.y, px * s + pz * c], D = [dx * c - dz * s, dy, dx * s + dz * c], m = A.models[o.m];
+      const slab = (lo, hi) => { let a = 0, b = best; for (let i = 0; i < 3; i++) { const q = 1 / (D[i] || 1e-9), t0 = (lo[i] - P[i]) * q, t1 = (hi[i] - P[i]) * q; a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1)); } return a <= b ? a : 1e9; };
+      if (slab(m.min, m.max) >= best) continue;
+      const dm = this.damaged.get(o), L = dm ? dm.live() : A.models[o.m].chunks.map((q) => q.slice(4));
+      for (const b of L) { const h = slab(b, b.slice(3)); if (h < best) { best = h; obj = o; } }
+    }
+    if (dy < 0) { const t = (M.LAND - oy) / dy; if (t > 0 && t < best && M.sample(M.water, ox + dx * t, oz + dz * t) > 8) { best = t; obj = null; } const w = -oy / dy; if (w > 0 && w < best) { best = w; obj = null; } }
+    return { t: best, o: obj };
+  }
+}

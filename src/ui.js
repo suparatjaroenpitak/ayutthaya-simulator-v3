@@ -1,0 +1,149 @@
+// Screen: status, maps, menus, touch controls.
+import * as M from './map.js';
+import { TOOLS } from './player.js';
+
+const $ = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
+export const touch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
+
+export class Ui {
+  constructor(g) {
+    this.g = g;
+    const r = this.r = document.getElementById('ui');
+    r.innerHTML = `
+    <div id="hud" class="hide">
+      <div id="mini"><canvas width="220" height="220"></canvas><div id="place"></div></div>
+      <div id="bars">${[['hp', 'เลือด'], ['food', 'อิ่ม'], ['energy', 'แรง']].map(([k, n]) => `<div class="bar ${k}"><i></i><span>${n}</span></div>`).join('')}</div>
+      <div id="top"><div id="money"></div><div id="clock"></div><div id="stars" aria-label="ระดับตำรวจ"></div></div>
+      <div id="tools"></div><div id="speed" class="hide"><b></b><small>กม./ชม.</small><div class="bar car"><i></i></div></div>
+      <div id="job" class="hide"></div><div id="act" class="hide"></div><div id="cross" class="hide"></div><div id="cap" class="hide"><span>กำลังถูกจับ</span><i></i></div>
+      <div id="toast"></div><div id="big"></div>
+      <div id="pad" class="hide"><div id="stick"><i></i></div>
+        <button data-k="fire" class="b1">${'ตี/ยิง'}</button><button data-k="jump" class="b2">โดด</button><button data-k="car" class="b3">รถ</button><button data-k="act" class="b4">ทำ</button><button data-k="tool" class="b5">อาวุธ</button><button data-k="sprint" class="b6">วิ่ง</button>
+      </div>
+      <div id="tbtn" class="hide"><button data-k="map">แผนที่</button><button data-k="menu">เมนู</button></div>
+    </div>
+    <div id="red"></div><div id="black"></div><div id="panel" class="hide"></div>
+    <div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังสร้างเมือง…</small></div>`;
+    this.q = (s) => r.querySelector(s);
+    this.mini = this.q('#mini canvas').getContext('2d');
+    this.queue = [];
+    if (touch) { this.q('#pad').classList.remove('hide'); this.q('#tbtn').classList.remove('hide'); document.body.classList.add('touch'); }
+  }
+
+  progress(f, t) { this.q('#load .pb i').style.width = `${Math.round(f * 100)}%`; if (t) this.q('#load small').textContent = t; }
+
+  title(hasSave) {
+    const L = this.q('#load');
+    L.classList.add('ready');
+    L.querySelector('small').innerHTML = `${hasSave ? '<button data-a="go">เล่นต่อ</button>' : ''}<button data-a="new">${hasSave ? 'เริ่มใหม่' : 'เริ่มเล่น'}</button>`;
+    L.onclick = (e) => { const a = e.target.dataset.a; if (!a) return; L.remove(); this.q('#hud').classList.remove('hide'); this.g.begin(a === 'go'); };
+  }
+
+  drawMap() {                                                     // whole map once, 1 px = 2.5 m
+    const N = 2000, c = document.createElement('canvas'), x = c.getContext('2d'), k = N / 5000, P = (v) => (v + 2500) * k;
+    c.width = c.height = N;
+    const im = x.createImageData(N / 4, N / 4);
+    for (let j = 0; j < N / 4; j++) for (let i = 0; i < N / 4; i++) { const wx = (i + .5) * 10 - 2500, wz = (j + .5) * 10 - 2500, w = M.sample(M.water, wx, wz), f = w < 0 ? 0 : M.FIELD(wx, wz), o = (j * N / 4 + i) * 4, a = w < 0 ? [78, 122, 140] : f > .5 ? [150, 172, 92] : M.inIsland(wx, wz) ? [205, 200, 176] : [170, 186, 130]; im.data.set([...a, 255], o); }
+    const t = document.createElement('canvas'); t.width = t.height = N / 4; t.getContext('2d').putImageData(im, 0, 0);
+    x.imageSmoothingEnabled = true; x.drawImage(t, 0, 0, N, N);
+    for (const l of M.landmarks) { x.fillStyle = l.city ? '#c3b7a2' : '#b9925a'; x.fillRect(P(l.x - l.w / 2), P(l.z - l.d / 2), l.w * k, l.d * k); }
+    x.strokeStyle = '#6b5a50'; x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.moveTo(P(M.RAIL_X), 0); x.lineTo(P(M.RAIL_X), N); x.stroke(); x.setLineDash([]);
+    for (const [w, col] of [[2.5, '#8a8272'], [0, '#f7f3e6']]) for (const e of M.edges) { x.strokeStyle = col; x.lineWidth = (e.cls === 'soi' ? 5 : 12) * k + w; x.lineCap = 'round'; x.beginPath(); e.pts.forEach((p, i) => (i ? x.lineTo(P(p[0]), P(p[1])) : x.moveTo(P(p[0]), P(p[1])))); x.stroke(); }
+    x.fillStyle = '#9b8c78';
+    for (const o of M.items) if (M.isBuilding(o.m) && o.m !== 'ruinwall') x.fillRect(P(o.x) - 1.6, P(o.z) - 1.6, 3.2, 3.2);
+    this.map = c;
+  }
+
+  icons() {
+    const g = this.g, J = g.jobs, L = [{ x: J.home.x, z: J.home.z, c: '#2b7a3f', t: 'บ้าน' }];
+    if (J.mark) L.push({ x: J.mark.x, z: J.mark.z, c: '#f2b705', t: 'งาน', big: true, edge: true });
+    if (g.way) L.push({ ...g.way, c: '#b03aa0', t: 'หมุด', big: true, edge: true });
+    for (const c of g.police.cars) if (g.police.stars) L.push({ x: c.x, z: c.z, c: '#2350e8', t: '' });
+    return L;
+  }
+
+  minimap() {
+    const x = this.mini, g = this.g, p = g.player, R = 110, z = p.car ? .34 : .62, k = 2000 / 5000, a = g.cam.yaw;
+    x.save(); x.clearRect(0, 0, 220, 220); x.beginPath(); x.arc(R, R, R - 3, 0, 7); x.clip(); x.fillStyle = '#4e7a8c'; x.fillRect(0, 0, 220, 220);
+    x.translate(R, R); x.rotate(Math.PI + a); x.scale(z / k, z / k); x.drawImage(this.map, -(p.x + 2500) * k, -(p.z + 2500) * k); x.restore();
+    const put = (wx, wz, edge) => { const dx = wx - p.x, dz = wz - p.z, c = Math.cos(a), s = Math.sin(a); let u = (-dx * c + dz * s) * z, v = -(dx * s + dz * c) * z; const l = Math.hypot(u, v); if (l > R - 12) { if (!edge) return null; u *= (R - 12) / l; v *= (R - 12) / l; } return [R + u, R + v]; };
+    for (const i of this.icons()) { const q = put(i.x, i.z, i.edge); if (!q) continue; x.fillStyle = i.c; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(q[0], q[1], i.big ? 8 : 5.5, 0, 7); x.fill(); x.stroke(); }
+    x.save(); x.translate(R, R); x.rotate(-(p.yaw - a)); x.fillStyle = '#c4161c'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -10); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fill(); x.stroke(); x.restore();
+    x.strokeStyle = 'rgba(20,20,20,.75)'; x.lineWidth = 4; x.beginPath(); x.arc(R, R, R - 3, 0, 7); x.stroke();
+  }
+
+  update(dt) {
+    const g = this.g, p = g.player;
+    this.tm = (this.tm ?? 0) - dt;
+    this.minimap();
+    if (this.tm > 0) return;
+    this.tm = .1;
+    const set = (s, v) => { const e = this.q(s); if (e._v !== v) { e._v = v; e.innerHTML = v; } }, show = (s, v) => this.q(s).classList.toggle('hide', !v);
+    for (const k of ['hp', 'food', 'energy']) this.q(`.bar.${k} i`).style.width = `${p[k]}%`;
+    set('#money', `฿${Math.round(p.money).toLocaleString('th-TH')}`);
+    set('#clock', `วันที่ ${g.day} · ${String(Math.floor(g.hour)).padStart(2, '0')}:${String(Math.floor(g.hour % 1 * 60)).padStart(2, '0')}`);
+    const S = g.police.stars; set('#stars', S ? '★'.repeat(S) + '<s>' + '★'.repeat(5 - S) + '</s>' : '');
+    set('#place', M.place(p.x, p.z));
+    set('#tools', p.car ? '' : TOOLS.map((t, i) => `<div class="${i === p.tool ? 'on' : ''}"><kbd>${i + 1}</kbd>${t.name}${t.ammo ? ` <b>${p.ammo[t.id]}</b>` : ''}</div>`).join(''));
+    show('#speed', p.car); if (p.car) { set('#speed b', Math.round(Math.abs(p.car.v) * 3.6)); this.q('#speed .bar i').style.width = `${p.car.hp}%`; }
+    show('#cross', !p.car && ['bomb', 'launcher'].includes(TOOLS[p.tool].id));
+    const j = g.jobs.status; show('#job', j); set('#job', j);
+    const near = g.nearCar(), a = g.jobs.action(), H = [];
+    if (p.car) H.push(`<kbd>F</kbd>ลงจากรถ`); else if (near && p.down <= 0) H.push(`<kbd>F</kbd>ขึ้น${{ boat: 'เรือ', motorbike: 'มอเตอร์ไซค์', tuktuk: 'ตุ๊กตุ๊ก' }[near.kind] ?? 'รถ'}`);
+    if (a) H.push(`<kbd>E</kbd>${a.label}`);
+    if (g.jobs.job && p.car) H.push('<kbd>X</kbd>เลิกงาน');
+    show('#act', H.length); set('#act', H.map((h) => `<span>${h}</span>`).join(''));
+    show('#cap', g.police.arrest > .02); this.q('#cap i').style.width = `${g.police.arrest * 100}%`;
+    if (this.panelMap) this.fullMap();
+  }
+
+  toast(t) { const e = $(`<p></p>`); e.textContent = t; const b = this.q('#toast'); if ([...b.children].some((c) => c.textContent === t)) return; b.append(e); setTimeout(() => e.remove(), 3600); while (b.children.length > 3) b.firstChild.remove(); }
+
+  big(a, b) { const e = this.q('#big'); e.innerHTML = `<b></b><span></span>`; e.firstChild.textContent = a; e.lastChild.textContent = b; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
+
+  flash() { const e = this.q('#red'); e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
+
+  fade(fn) { const e = this.q('#black'); e.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => e.classList.remove('on'), 350); }, 650); }
+
+  open(html) { const p = this.q('#panel'); p.innerHTML = `<div class="box">${html}</div>`; p.classList.remove('hide'); this.g.paused = true; document.exitPointerLock?.(); return p; }
+
+  close() { this.q('#panel').classList.add('hide'); this.q('#panel').innerHTML = ''; this.panelMap = null; this.g.paused = false; this.g.input.lock(); }
+
+  get isOpen() { return !this.q('#panel').classList.contains('hide'); }
+
+  shop(name, items) {
+    const p = this.open(`<h2>${name}</h2>${items.map(([n, c], i) => `<button data-i="${i}"><span>${n}</span><b>฿${c}</b></button>`).join('')}<button class="x">ออกจากร้าน</button>`);
+    p.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('x')) { this.close(); return; } const [n, c, f] = items[+b.dataset.i]; if (this.g.jobs.pay(c)) { f(); this.toast(`ซื้อ ${n} แล้ว`); } };
+  }
+
+  menu() {
+    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['1–4 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน ซื้อของ รับงาน'], ['H', 'แตร'], ['M', 'แผนที่'], ['X', 'เลิกงาน']];
+    const p = this.open(`<h2>เมนู</h2><div class="cols"><div><h3>งานในเมือง</h3><p>ขึ้น<b>ตุ๊กตุ๊ก</b>แล้วกด E เพื่อรับผู้โดยสาร</p><p>ขึ้น<b>มอเตอร์ไซค์</b>แล้วกด E เพื่อส่งอาหาร</p><p>ขึ้น<b>รถบรรทุก</b>แล้วกด E เพื่อรับงานรื้อถอน</p><p>ค้นพบสถานที่ ${J.seen.size}/${M.landmarks.length} · พังไปแล้ว ${g.destroy.total.toLocaleString('th-TH')} ชิ้น</p>
+      <h3>ตั้งค่า</h3><label>รายละเอียดภาพ <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option><option value="high">สูง</option></select></label><label>ความไวกล้อง <input data-s="sens" type="range" min=".3" max="2.5" step=".1"></label><label>เสียง <input data-s="snd" type="checkbox"></label></div>
+      <div><h3>ปุ่มควบคุม</h3><table>${keys.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table></div></div>
+      <button data-a="back">กลับเข้าเกม</button><button data-a="save">บันทึกเกม</button><button data-a="fix">ซ่อมทุกอาคาร</button><button data-a="home">กลับบ้าน</button>`);
+    const s = g.set; p.querySelector('[data-s=q]').value = s.q; p.querySelector('[data-s=sens]').value = s.sens; p.querySelector('[data-s=snd]').checked = s.snd;
+    p.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; s[k] = k === 'snd' ? e.target.checked : k === 'sens' ? +e.target.value : e.target.value; g.apply(); };
+    p.onclick = (e) => { const a = e.target.dataset?.a; if (!a) return; if (a === 'save') { g.save(); this.toast('บันทึกแล้ว'); return; } if (a === 'fix') { g.destroy.repairAll(); this.toast('อาคารทุกหลังกลับมาเหมือนเดิม'); } if (a === 'home') g.goHome(); this.close(); };
+  }
+
+  bigMap() {
+    const p = this.open(`<h2>แผนที่อยุธยา <small>แตะเพื่อปักหมุด</small></h2><canvas id="fm" width="1000" height="1000"></canvas><button data-a="x">ปิดแผนที่</button>`);
+    p.querySelector('.box').classList.add('mapbox');
+    this.panelMap = p.querySelector('#fm');
+    this.panelMap.onclick = (e) => { const r = this.panelMap.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 5000 - 2500, z = (e.clientY - r.top) / r.height * 5000 - 2500; this.g.way = this.g.way && Math.hypot(this.g.way.x - x, this.g.way.z - z) < 120 ? null : { x, z }; this.fullMap(); };
+    p.onclick = (e) => { if (e.target.dataset?.a === 'x') this.close(); };
+    this.fullMap();
+  }
+
+  fullMap() {
+    const x = this.panelMap.getContext('2d'), P = (v) => (v + 2500) / 5, g = this.g, p = g.player;
+    x.drawImage(this.map, 0, 0, 1000, 1000);
+    const px = Math.min(30, Math.max(16, 11.5 * 1000 / (this.panelMap.clientWidth || 700)));
+    x.font = `700 ${px}px Sarabun, sans-serif`; x.textAlign = 'center'; x.lineJoin = 'round';
+    const T = (t, a, b) => { a = Math.min(1000 - x.measureText(t).width / 2 - 6, Math.max(x.measureText(t).width / 2 + 6, a)); x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.9)'; x.strokeText(t, a, b); x.fillStyle = '#2a211a'; x.fillText(t, a, b); };
+    for (const l of M.landmarks) { x.fillStyle = g.jobs.seen.has(l.id) ? '#a8231c' : '#7b7368'; x.beginPath(); x.arc(P(l.x), P(l.z), 5, 0, 7); x.fill(); T(l.name, P(l.x), P(l.z) + ({ bophit: 24, police: 22, school: 22 }[l.id] ?? -10)); }
+    for (const i of this.icons()) { x.fillStyle = i.c; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(P(i.x), P(i.z), 8, 0, 7); x.fill(); x.stroke(); if (i.t) T(i.t, P(i.x), P(i.z) + 26); }
+    x.save(); x.translate(P(p.x), P(p.z)); x.rotate(Math.PI - p.yaw); x.fillStyle = '#c4161c'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, -14); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.stroke(); x.restore();
+  }
+}

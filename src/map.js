@@ -1,0 +1,322 @@
+// The 5 x 5 km map: a simplified Ayutthaya island (rivers, street grid, landmarks near their real relative places, 0.8 : 1).
+// x = east, z = south, metres. Built from a fixed seed, so every visit gives the same city.
+import { A } from './assets.js';
+import { clamp, hash2, lerp, noise2, rng, smooth } from './util.js';
+
+export const HALF = 2500, LAND = 2.2, GRID = 8, GN = 641;     // terrain samples every 8 m over 5120 m
+const G0 = -2560, r = rng(1350);                              // 1350: the year the city was founded
+
+// ---------------------------------------------------------------- rivers
+const ringCtl = [[1200, -560], [760, -650], [300, -565], [-200, -525], [-650, -545], [-1100, -620], [-1560, -520], [-1820, -350], [-1850, 0], [-1800, 400], [-1830, 800], [-1730, 1110], [-1350, 1130], [-900, 930], [-300, 880], [300, 915], [800, 900], [1130, 760], [1215, 450], [1150, 100], [1220, -250]];
+const arms = [
+  { w: 58, p: [[-1820, -350], [-2000, -850], [-1760, -1450], [-1900, -2050], [-1800, -2700]] },
+  { w: 42, p: [[1200, -560], [1060, -1050], [1160, -1650], [900, -2150], [960, -2700]] },
+  { w: 62, p: [[1130, 760], [1170, 1200], [960, 1800], [1060, 2700]] },
+];
+const cr = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+function spline(P, closed, step = 14) {
+  const out = [], n = P.length, at = (i) => (closed ? P[(i + n) % n] : P[clamp(i, 0, n - 1)]);
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], k = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / step);
+    for (let j = 0; j < k; j++) out.push([cr(a[0], b[0], c[0], d[0], j / k), cr(a[1], b[1], c[1], d[1], j / k)]);
+  }
+  if (!closed) out.push(P[n - 1]);
+  return out;
+}
+export const ring = spline(ringCtl, true);
+const ringW = ring.map(([x, z]) => (z < -430 && x > -1500 && x < 1120 ? 24 : x > 1050 && z < 700 ? 40 : 56));
+for (let k = 0; k < 6; k++) { const q = ringW.slice(); ringW.forEach((_, i) => { ringW[i] = (q[i] + q[(i + 1) % q.length] + q.at(i - 1)) / 3; }); }
+export const rivers = [{ pts: ring, w: ringW, closed: true }, ...arms.map((a) => { const pts = spline(a.p, false); return { pts, w: pts.map(() => a.w), closed: false }; })];
+const LAKE = { x: -240, z: 0, a: 110, b: 135 };               // Bueng Phra Ram
+
+export const water = new Float32Array(GN * GN).fill(400);     // distance to the bank, < 0 in the water
+export const roadD = new Float32Array(GN * GN).fill(200);
+function stamp(field, x0, z0, x1, z1, w0, w1, reach) {
+  const m = reach + Math.max(w0, w1), i0 = Math.max(0, Math.floor((Math.min(x0, x1) - m - G0) / GRID)), i1 = Math.min(GN - 1, Math.ceil((Math.max(x0, x1) + m - G0) / GRID));
+  const j0 = Math.max(0, Math.floor((Math.min(z0, z1) - m - G0) / GRID)), j1 = Math.min(GN - 1, Math.ceil((Math.max(z0, z1) + m - G0) / GRID));
+  const dx = x1 - x0, dz = z1 - z0, l = dx * dx + dz * dz || 1;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = G0 + i * GRID, z = G0 + j * GRID, t = clamp(((x - x0) * dx + (z - z0) * dz) / l, 0, 1);
+    const d = Math.hypot(x - x0 - dx * t, z - z0 - dz * t) - lerp(w0, w1, t);
+    if (d < field[j * GN + i]) field[j * GN + i] = d;
+  }
+}
+for (const q of rivers) for (let i = 0; i < q.pts.length - (q.closed ? 0 : 1); i++) { const a = q.pts[i], j = (i + 1) % q.pts.length, b = q.pts[j]; stamp(water, a[0], a[1], b[0], b[1], q.w[i], q.w[j], 200); }
+for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+  const x = G0 + i * GRID - LAKE.x, z = G0 + j * GRID - LAKE.z, k = Math.hypot(x / LAKE.a, z / LAKE.b), d = (k - 1) * 110;
+  const island = Math.hypot(x / 38, (z + 25) / 26) - 1;       // small island with a pavilion
+  water[j * GN + i] = Math.min(water[j * GN + i], Math.max(d, -island * 30));
+}
+export function sample(f, x, z) {
+  const u = clamp((x - G0) / GRID, 0, GN - 1.001), v = clamp((z - G0) / GRID, 0, GN - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * GN + i;
+  return lerp(lerp(f[o], f[o + 1], a), lerp(f[o + GN], f[o + GN + 1], a), b);
+}
+const inRing = (x, z) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+
+// ---------------------------------------------------------------- roads
+export const nodes = [], edges = [];
+const nodeAt = new Map();
+function node(x, z) { const k = Math.round(x) + ',' + Math.round(z); if (!nodeAt.has(k)) { nodeAt.set(k, nodes.length); nodes.push({ x, z, e: [], id: nodes.length }); } return nodeAt.get(k); }
+function edge(a, b, pts, w, cls) {
+  if (a === b) return;
+  const len = [0];
+  for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const e = { id: edges.length, a, b, pts, len, L: len.at(-1), w, cls };
+  edges.push(e);
+  if (cls !== 'soi') { nodes[a].e.push(e.id); nodes[b].e.push(e.id); }
+  return e;
+}
+export function along(e, s) {                                 // -> [x, z, dirX, dirZ]
+  s = clamp(s, 0, e.L);
+  let i = 1;
+  while (i < e.len.length - 1 && e.len[i] < s) i++;
+  const a = e.pts[i - 1], b = e.pts[i], l = e.len[i] - e.len[i - 1] || 1, t = (s - e.len[i - 1]) / l;
+  return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), (b[0] - a[0]) / l, (b[1] - a[1]) / l];
+}
+const XI = [-1480, -1040, -420, -60, 260, 620, 960], ZI = [-400, -200, 190, 420, 680];
+{ // island: grid cut by U Thong Road, which follows the inside of the river
+  const inner = ring.map((p, i) => {
+    const a = ring[(i + 3) % ring.length], b = ring.at(i - 3), l = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    let nx = -(a[1] - b[1]) / l, nz = (a[0] - b[0]) / l;
+    if (!inRing(p[0] + nx * 20, p[1] + nz * 20)) { nx = -nx; nz = -nz; }
+    const o = ringW[i] + 46;
+    return [p[0] + nx * o, p[1] + nz * o];
+  }).filter((p) => sample(water, p[0], p[1]) > 34);
+  const hits = [];                                            // where grid lines meet the ring road
+  const cross = (ax, v) => { const q = []; inner.forEach((p, i) => { const n = inner[(i + 1) % inner.length]; if ((p[ax] - v) * (n[ax] - v) <= 0 && p[ax] !== n[ax]) { const t = (v - p[ax]) / (n[ax] - p[ax]), h = { i, t, p: [lerp(p[0], n[0], t), lerp(p[1], n[1], t)] }; hits.push(h); q.push(h); } }); return q.map((h) => h.p[1 - ax]).sort((a, b) => a - b); };
+  const spanX = XI.map((x) => cross(0, x)), spanZ = ZI.map((z) => cross(1, z));
+  XI.forEach((x, i) => {
+    const s = spanX[i], lo = s[0], hi = s.at(-1), zs = [lo, ...ZI.filter((z, k) => z > lo + 60 && z < hi - 60 && x > spanZ[k][0] + 60 && x < spanZ[k].at(-1) - 60), hi];
+    for (let k = 1; k < zs.length; k++) edge(node(x, zs[k - 1]), node(x, zs[k]), [[x, zs[k - 1]], [x, zs[k]]], 11, 'main');
+  });
+  ZI.forEach((z, i) => {
+    const s = spanZ[i], lo = s[0], hi = s.at(-1), xs = [lo, ...XI.filter((x, k) => x > lo + 60 && x < hi - 60 && z > spanX[k][0] + 60 && z < spanX[k].at(-1) - 60), hi];
+    for (let k = 1; k < xs.length; k++) edge(node(xs[k - 1], z), node(xs[k], z), [[xs[k - 1], z], [xs[k], z]], z === 190 ? 13 : 11, 'main');
+  });
+  const used = hits.filter((h) => nodeAt.has(Math.round(h.p[0]) + ',' + Math.round(h.p[1]))).sort((a, b) => a.i + a.t - b.i - b.t);
+  used.forEach((h, k) => {
+    const n = used[(k + 1) % used.length], pts = [h.p];
+    let i = (h.i + 1) % inner.length;
+    while (i !== (n.i + 1) % inner.length) { pts.push(inner[i]); i = (i + 1) % inner.length; }
+    pts.push(n.p);
+    const q = pts.filter((p, j) => j === 0 || j === pts.length - 1 || (Math.hypot(p[0] - h.p[0], p[1] - h.p[1]) > 9 && Math.hypot(p[0] - n.p[0], p[1] - n.p[1]) > 9));
+    edge(node(...h.p), node(...n.p), q, 11, 'main');
+  });
+}
+{ // outside: country roads and bridges
+  const zs = [-1800, -1150, 190, 1450, 2050], xw = -2330, xs = [1640, 2020], ringN = (x, up) => nodes.filter((n) => n.x === x && n.z > -900 && n.z < 1200).sort((a, b) => (up ? a.z - b.z : b.z - a.z))[0];
+  const line = (fixed, vals, vertical, w = 11) => { for (let k = 1; k < vals.length; k++) { const a = vertical ? [fixed, vals[k - 1]] : [vals[k - 1], fixed], b = vertical ? [fixed, vals[k]] : [vals[k], fixed]; edge(node(...a), node(...b), [a, b], w, 'out'); } };
+  line(xw, [-1800, -1150, 190, 1450, 2050], true);
+  for (const x of xs) line(x, zs, true);
+  for (const x of [-420, 620]) { line(x, [-1800, -1150, ringN(x, true).z], true); line(x, [ringN(x, false).z, 1450, 2050], true); }
+  for (const z of [-1800, -1150, 1450, 2050]) line(z, [xw, -420, 620, ...xs], false);
+  const rz = nodes.filter((n) => n.z === 190).sort((a, b) => a.x - b.x);
+  const west = rz.find((n) => n.x > -1800 && n.x < 1300), east = rz.filter((n) => n.x > -1800 && n.x < 1300).at(-1);
+  line(190, [xw, west.x], false, 13);
+  line(190, [east.x, ...xs], false, 13);
+}
+// height of a road above the land where it crosses water
+export const bridges = [];
+for (const e of edges) {
+  e.prof = null;
+  const S = [];
+  for (let s = 0; s <= e.L; s += 4) { const [x, z] = along(e, s); S.push(sample(water, x, z) < 6); }
+  if (!S.some(Boolean)) continue;
+  const n = S.length, y = new Float32Array(n + 1), wet = S.flatMap((v, i) => (v ? [i] : []));
+  for (let i = 0; i <= n; i++) { let d = 1e9; for (const w of wet) d = Math.min(d, Math.abs(w - i)); const lim = Math.min(i, n - i) * 4; y[i] = 4.6 * smooth(0, 1, Math.min(1 - (d * 4 - 6) / 52, lim / 40)); }
+  e.prof = y;
+  bridges.push(e);
+}
+export const lift = (e, s) => { if (!e.prof) return 0; const u = clamp(s / 4, 0, e.prof.length - 1.001), i = Math.floor(u); return lerp(e.prof[i], e.prof[i + 1], u - i); };
+for (const e of edges) for (let i = 1; i < e.pts.length; i++) stamp(roadD, ...e.pts[i - 1], ...e.pts[i], e.w / 2, e.w / 2, 90);
+
+// ---------------------------------------------------------------- landmarks: [model, dx, dz, yaw]
+export const landmarks = [
+  { id: 'sanphet', name: 'วัดพระศรีสรรเพชญ์', x: -730, z: -40, w: 210, d: 150, items: [['chedi', -52, 0, 0], ['chedi', 0, 0, 0], ['chedi', 52, 0, 0], ['wihan', 88, 0, 0], ['chedi_s', -26, -34, 0], ['chedi_s', 26, -34, 0], ['chedi_s', -26, 34, 0], ['chedi_s', 26, 34, 0], ['chedi_b', -84, 30, 0], ['chedi_b', -84, -30, 0]] },
+  { id: 'bophit', name: 'วิหารพระมงคลบพิตร', x: -700, z: 118, w: 90, d: 66, live: true, items: [['bophit', 0, 0, 0]] },
+  { id: 'mahathat', name: 'วัดมหาธาตุ', x: 100, z: -10, w: 180, d: 190, items: [['prang_b', 0, 0, 0], ['wihan', 52, 0, 0], ['wihan', -50, 0, Math.PI], ['prang_s', 26, 34, 0], ['prang_s', -26, 34, 0], ['prang_s', 26, -34, 0], ['prang_s', -26, -34, 0], ['chedi_b', 60, 52, 0], ['chedi_s', -60, 54, 0], ['chedi_b', -62, -52, 0], ['chedi_s', 58, -56, 0]] },
+  { id: 'ratburana', name: 'วัดราชบูรณะ', x: 110, z: -300, w: 170, d: 120, items: [['prang', 0, 0, 0], ['wihan', 50, 0, 0], ['chedi_s', 24, 28, 0], ['chedi_s', -24, 28, 0], ['chedi_s', 24, -28, 0], ['chedi_s', -24, -28, 0], ['wihan', -48, 0, Math.PI]] },
+  { id: 'phraram', name: 'วัดพระราม', x: -480 + 230 - 0, z: 300, w: 130, d: 120, items: [['prang', 0, 0, 0], ['wihan', 42, 0, 0], ['chedi_b', -34, 28, 0], ['chedi_s', -34, -28, 0]] },
+  { id: 'lokaya', name: 'วัดโลกยสุธาราม', x: -1260, z: 0, w: 150, d: 120, items: [['prang_b', -36, 0, 0], ['wihan', 22, 0, 0], ['ruinwall', 0, 40, 0], ['ruinwall', 22, 40, 0], ['chedi_b', -36, 38, 0]] },
+  { id: 'chaiwat', name: 'วัดไชยวัฒนาราม', x: -2090, z: 960, w: 160, d: 150, items: [['prang', 0, 0, 0], ['prang_s', 30, 30, 0], ['prang_s', -30, 30, 0], ['prang_s', 30, -30, 0], ['prang_s', -30, -30, 0], ['chedi_s', 48, 0, 0], ['chedi_s', -48, 0, 0], ['chedi_s', 0, 48, 0], ['chedi_s', 0, -48, 0], ['chedi_s', 48, 48, 0], ['chedi_s', -48, 48, 0], ['chedi_s', 48, -48, 0], ['chedi_s', -48, -48, 0]] },
+  { id: 'yaichai', name: 'วัดใหญ่ชัยมงคล', x: 2220, z: 860, w: 150, d: 150, live: true, items: [['chedi_white', -10, 0, 0], ['ubosot', 48, 0, 0], ['chedi_s', 26, 48, 0], ['chedi_s', 26, -48, 0], ['chedi_s', -50, 48, 0], ['chedi_s', -50, -48, 0]] },
+  { id: 'phanan', name: 'วัดพนัญเชิง', x: 1390, z: 830, w: 130, d: 100, live: true, items: [['bophit', 0, 0, Math.PI], ['ubosot', 0, -36, Math.PI], ['chedi_s', 38, 34, 0]] },
+  { id: 'phukhao', name: 'เจดีย์ภูเขาทอง', x: -2170, z: -1250, w: 110, d: 110, items: [['chedi_white', 0, 0, 0]] },
+  { id: 'naphramen', name: 'วัดหน้าพระเมรุ', x: -640, z: -700, w: 90, d: 70, live: true, items: [['ubosot', 0, 0, 0], ['chedi_s', 30, 22, 0], ['chedi_s', 30, -22, 0]] },
+  { id: 'market', name: 'ตลาดเจ้าพรหม', x: 790, z: -300, w: 110, d: 90, city: true, items: [['market', -20, 0, 0], ['market', 24, 0, 0]] },
+  { id: 'station', name: 'สถานีรถไฟอยุธยา', x: 1422, z: -115, w: 60, d: 70, city: true, items: [['station', 0, 0, Math.PI / 2]] },
+  { id: 'police', name: 'สถานีตำรวจ', x: 440, z: 305, w: 70, d: 60, city: true, items: [['policestation', 0, 6, 0]] },
+  { id: 'school', name: 'โรงเรียนกรุงเก่า', x: 440, z: 550, w: 120, d: 90, city: true, items: [['school', 0, 14, 0]] },
+];
+export const RAIL_X = 1470;
+export const lm = Object.fromEntries(landmarks.map((l) => [l.id, l]));
+
+// ---------------------------------------------------------------- occupancy grid (2.5 m)
+const ON = 2048, OC = 2.5, occ = new Uint8Array(ON * ON);
+const cell = (v) => Math.floor((v + 2560) / OC);
+function boxCells(x, z, w, d, yaw, fn) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), R = (Math.abs(c) * w + Math.abs(s) * d) / 2, Q = (Math.abs(s) * w + Math.abs(c) * d) / 2;
+  for (let j = cell(z - Q); j <= cell(z + Q); j++) for (let i = cell(x - R); i <= cell(x + R); i++) {
+    const px = (i + .5) * OC - 2560 - x, pz = (j + .5) * OC - 2560 - z;
+    if (Math.abs(px * c - pz * s) <= w / 2 + 1 && Math.abs(px * s + pz * c) <= d / 2 + 1 && fn(j * ON + i, i, j) === false) return false;
+  }
+  return true;
+}
+const mark = (x, z, w, d, yaw = 0, v = 1) => boxCells(x, z, w, d, yaw, (o, i, j) => { if (i >= 0 && j >= 0 && i < ON && j < ON) occ[o] = v; });
+const free = (x, z, w, d, yaw = 0) => Math.abs(x) < HALF - 30 && Math.abs(z) < HALF - 30 && boxCells(x, z, w, d, yaw, (o, i, j) => i >= 0 && j >= 0 && i < ON && j < ON && !occ[o]);
+for (let j = 0; j < ON; j++) for (let i = 0; i < ON; i++) { const x = (i + .5) * OC - 2560, z = (j + .5) * OC - 2560; if (sample(water, x, z) < 15) occ[j * ON + i] = 2; }
+
+export const items = [];                                       // {m, x, y, z, yaw, c}
+const put = (m, x, z, yaw = 0, c, y = LAND) => { const o = { m, x, y, z, yaw, c, i: items.length }; items.push(o); return o; };
+
+// small lanes that open up the big blocks
+const landHit = (x, z, m) => landmarks.some((l) => Math.abs(x - l.x) < l.w / 2 + m && Math.abs(z - l.z) < l.d / 2 + m);
+const ZN = [...ZI], sois = [];
+for (let i = 1; i < XI.length; i++) for (let k = 1; k < ZN.length; k++) {
+  const x0 = XI[i - 1], x1 = XI[i], z0 = ZN[k - 1], z1 = ZN[k], n = Math.round((x1 - x0) / 95);
+  for (let q = 1; q < n; q++) {
+    const x = lerp(x0, x1, q / n);
+    let ok = true;
+    for (let z = z0; z <= z1; z += 10) if (sample(water, x, z) < 26 || landHit(x, z, 14)) ok = false;
+    if (ok) sois.push(edge(-1, -2 - sois.length, [[x, z0], [x, z1]], 6, 'soi'));
+  }
+}
+for (const e of edges) for (let s = 0; s <= e.L; s += 2.5) { const [x, z, dx, dz] = along(e, s); mark(x, z, e.w + (e.cls === 'main' ? 5 : 2), 4, Math.atan2(dx, dz), 3); if (e.cls === 'soi') stamp(roadD, x, z, x + .1, z, 3, 3, 40); }
+for (let z = -2500; z < 2500; z += 5) mark(RAIL_X, z, 9, 6, 0, 3);
+for (const l of landmarks) {
+  mark(l.x, l.z, l.w, l.d, 0, 4);
+  for (const [m, dx, dz, yaw] of l.items) { const o = put(m, l.x + dx, l.z + dz, yaw); o.lm = l.id; }
+}
+
+// ---------------------------------------------------------------- buildings along the streets
+export const paved = [];                                       // ground plates
+const PAINT = [0xf2ead8, 0xe8d3a8, 0xcfe0dc, 0xf0c9b0, 0xd8dcc0, 0xf4f1ea, 0xbcd3e6, 0xe6b7a0, 0xd6c6dc, 0xf3dc8f].map((h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255].map((v) => .3 + .7 * v ** 2.2));
+const ROOF = [[1, .75, .6], [.7, .9, 1], [1, 1, 1], [.75, 1, .7], [.9, .55, .5]];
+const S = (m) => A.models[m].size;
+export const density = (x, z) => (inRing(x, z) ? (x > 180 ? 1 : x > -500 ? .62 : .45) : Math.hypot(x - 1500, z) < 700 ? .5 : .16);
+function choose(x, z, cls) {
+  const isl = inRing(x, z), q = r();
+  if (isl && x > 180 && z < 700) return cls === 'soi' ? (q < .3 ? 'modern' : q < .6 ? 'woodhouse' : q < .72 ? 'thai' : 'shopwood') : q < .42 ? 'shop3' : q < .66 ? 'shop4' : q < .8 ? 'shopwood' : q < .86 ? 'store' : q < .9 ? 'office' : 'modern';
+  if (isl) return q < .24 ? 'thai' : q < .5 ? 'woodhouse' : q < .76 ? 'modern' : q < .9 ? 'shopwood' : q < .95 ? 'store' : 'sala';
+  if (x > 1250 && x < 2350 && Math.abs(z) < 900) return q < .25 ? 'warehouse' : q < .45 ? 'shop3' : q < .6 ? 'woodhouse' : q < .8 ? 'modern' : q < .87 ? 'gas' : 'store';
+  return q < .36 ? 'thai' : q < .66 ? 'woodhouse' : q < .86 ? 'modern' : q < .93 ? 'warehouse' : q < .96 ? 'gas' : 'sala';
+}
+const order = [...edges].sort((a, b) => (a.cls === 'soi') - (b.cls === 'soi'));
+for (const e of order) {
+  for (const side of [-1, 1]) {
+    let s = 14 + r() * 6;
+    while (s < e.L - 14) {
+      const [x, z, dx, dz] = along(e, s), den = density(x, z) * (e.cls === 'soi' ? 1.1 : 1);
+      if (r() > den + .12) { s += 14 + r() * 26; continue; }
+      const m = choose(x, z, e.cls), [w, d] = S(m), shop = m.startsWith('shop') || m === 'store' || m === 'office' || m === 'gas';
+      const sc = s + w / 2, [cx, cz, ux, uz] = along(e, sc);
+      const nx = -uz * side, nz = ux * side, off = e.w / 2 + (e.cls === 'main' ? 3.6 : 2) + (shop ? .8 : 5 + r() * 5) + d / 2;
+      const px = cx + nx * off, pz = cz + nz * off, yaw = Math.atan2(-nx, -nz);
+      void dx; void dz;
+      if (e.prof && lift(e, sc) + lift(e, sc - w / 2) + lift(e, sc + w / 2) > .3) { s += 12; continue; }
+      if (free(px, pz, w - 1.5, d - 1.5, yaw)) {
+        mark(px, pz, w, d, yaw, 5);
+        put(m, px, pz, yaw, /Corrug|ware|wood/.test(m) && m !== 'shopwood' ? r.pick([...ROOF, ...PAINT]) : r.pick(PAINT));
+        if (e.cls !== 'soi' || r() < .3) paved.push([px, pz, w + (shop ? .4 : 5), d + (shop ? 3 : 9), yaw, shop ? 1 : 0]);
+        s += w + (shop ? .6 + (r() < .18 ? 9 : 0) : 5 + r() * 12);
+      } else s += 7;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- ground
+const HN = new Float32Array(GN * GN);
+export const FIELD = (x, z) => (inRing(x, z) ? 0 : smooth(60, 120, sample(roadD, x, z)) * smooth(24, 60, sample(water, x, z)) * (noise2(x / 420 + 9, z / 420) > .36 ? 1 : 0));
+for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+  const x = G0 + i * GRID, z = G0 + j * GRID, w = water[j * GN + i];
+  let h = LAND;
+  if (w < 13) h = w > 0 ? lerp(-.9, LAND, smooth(0, 13, w)) : lerp(-.9, -5, smooth(0, 28, -w));
+  if (roadD[j * GN + i] > 40 && w > 30 && !landHit(x, z, 20) && !occ[clamp(cell(z), 0, ON - 1) * ON + clamp(cell(x), 0, ON - 1)]) h -= .35 * smooth(40, 90, roadD[j * GN + i]) * noise2(x / 60, z / 60);
+  HN[j * GN + i] = h;
+}
+export const heightField = HN;
+export const landY = (x, z) => sample(HN, x, z);
+/** Weights of grass, dirt, rice field, paving at a point. */
+export function groundMix(x, z) {
+  const w = sample(water, x, z), rd = sample(roadD, x, z), n = noise2(x / 23, z / 23), n2 = noise2(x / 90 + 50, z / 90);
+  let dirt = smooth(10, 0, rd) * .8 + smooth(18, 4, w) * .8 + smooth(.62, .8, n) * .7, pav = 0;
+  const pad = FIELD(x, z), den = density(x, z);
+  if (den > .9) { dirt += .35; pav = smooth(.3, .7, n2) * .8 * smooth(40, 5, rd); }
+  for (const l of landmarks) { const a = Math.abs(x - l.x) - l.w / 2, b = Math.abs(z - l.z) - l.d / 2, k = Math.max(a, b); if (k < 6) { if (l.city || l.live) pav = Math.max(pav, smooth(6, -4, k)); else dirt = Math.max(dirt * .5, smooth(.45, .75, n) * .8); } }
+  dirt = clamp(dirt, 0, 1) * (1 - pav);
+  const p = pad * (1 - dirt) * (1 - pav);
+  return [Math.max(0, 1 - dirt - pav - p), dirt, p, pav];
+}
+
+// ---------------------------------------------------------------- trees and street furniture
+const tree = (m, x, z, k = 1) => { const o = put(m, x, z, r() * 6.28, [lerp(.8, 1.1, r()), lerp(.85, 1.1, r()), lerp(.75, 1, r())], landY(x, z) - .05); o.s = k * lerp(.8, 1.2, r()); return o; };
+export const parked = [], stalls = [], piers = [];
+for (const e of edges) {
+  if (e.cls === 'soi') { for (let s = 20; s < e.L - 15; s += 45) if (r() < .35) { const [x, z, dx, dz] = along(e, s); parked.push([x - dz * 2.1, z + dx * 2.1, Math.atan2(dx, dz)]); } continue; }
+  const main = e.cls === 'main', off = e.w / 2 + (main ? 2.6 : 2.2);
+  for (let s = 22, k = 0; s < e.L - 18; s += 30, k++) {
+    const [x, z, dx, dz] = along(e, s), sd = k % 2 ? 1 : -1, nx = -dz * sd, nz = dx * sd, yaw = Math.atan2(-nx, -nz);
+    if (lift(e, s) > .1) continue;
+    if (main || k % 3 === 0) put('lamp', x + nx * (e.w / 2 + .7), z + nz * (e.w / 2 + .7), yaw);
+    if (k % 2 === 0) { const q = put('powerpole', x + dz * off, z - dx * off, Math.atan2(dx, dz)); q.line = e.id; }
+    const f = r();
+    const px = x + nx * (off + .3) + dx * 9, pz = z + nz * (off + .3) + dz * 9, ox = (px + 2560) / OC | 0, oz = (pz + 2560) / OC | 0;
+    if (main && occ[oz * ON + ox] !== 5) {
+      if (f < .26) tree(r.pick(['mango', 'bougainvillea', 'flametree']), px, pz, .75);
+      else if (f < .34) put('bench', px, pz, yaw + Math.PI);
+      else if (f < .44) put('bin', px, pz, yaw);
+      else if (f < .58) { const c = put(r() < .5 ? 'cart0' : 'cart1', px, pz, yaw); stalls.push(c); } else if (f < .72 && density(x, z) > .5) parked.push([x + nx * (e.w / 2 - 1.1) + dx * 9, z + nz * (e.w / 2 - 1.1) + dz * 9, Math.atan2(dx, dz) + (sd < 0 ? 0 : Math.PI)]);
+    }
+  }
+}
+for (const n of nodes) if (n.e.length > 3 && Math.abs(n.x) < 1300 && Math.abs(n.z) < 1000) { n.light = true; for (const [a, b, y] of [[1, 1, 0], [-1, -1, Math.PI], [1, -1, Math.PI / 2], [-1, 1, -Math.PI / 2]]) { const o = put('trafficlight', n.x + a * 7.6, n.z + b * 7.6, y); o.node = n.id; } }
+for (const l of landmarks) {
+  for (let i = 0; i < (l.city ? 6 : 26); i++) { const e = r() < .5, x = l.x + (e ? (r() < .5 ? -1 : 1) * (l.w / 2 - 3 - r() * 8) : (r() - .5) * l.w), z = l.z + (e ? (r() - .5) * l.d : (r() < .5 ? -1 : 1) * (l.d / 2 - 3 - r() * 8)); if (!l.items.some(([m, dx, dz]) => Math.hypot(x - l.x - dx, z - l.z - dz) < Math.max(...S(m).slice(0, 2)) / 2 + 3)) tree(r.pick(l.live ? ['bodhi', 'bougainvillea', 'mango'] : ['raintree', 'bodhi', 'sugarpalm', 'raintree']), x, z, .85); }
+  if (!l.city && !l.live) for (const s of [-1, 1]) for (let x = -l.w / 2 + 9; x < l.w / 2 - 8; x += 18) if (r() < .55) { const o = put('ruinwall', l.x + x, l.z + s * (l.d / 2 - 1), 0); o.lm = l.id; }
+}
+for (let k = 0; k < 15500; k++) {                              // clusters, then loose trees by zone
+  const x = (r() - .5) * 4950, z = (r() - .5) * 4950, w = sample(water, x, z), rd = sample(roadD, x, z);
+  if (w < 9 || rd < 5.5 || Math.abs(x - RAIL_X) < 8) continue;
+  const o = occ[cell(z) * ON + cell(x)], cl = noise2(x / 130 + 7, z / 130 + 3), f = FIELD(x, z);
+  if (o === 5 || o === 4 || o === 3) continue;
+  if (f > .5 && r() > (cl > .7 ? .5 : .06)) continue;
+  if (cl < .38 && r() < .6) continue;
+  const river = w < 34, q = r();
+  const m = f > .5 ? (q < .7 ? 'sugarpalm' : 'mango') : river ? (q < .45 ? 'coconut' : q < .7 ? 'banana' : 'bush') : inRing(x, z) ? (q < .22 ? 'raintree' : q < .5 ? 'mango' : q < .62 ? 'coconut' : q < .72 ? 'banana' : q < .8 ? 'flametree' : q < .88 ? 'bougainvillea' : 'bush') : (q < .14 ? 'raintree' : q < .4 ? 'mango' : q < .58 ? 'banana' : q < .74 ? 'coconut' : q < .84 ? 'sugarpalm' : 'bush');
+  const big = m === 'raintree' ? 11 : m === 'bush' ? 1.5 : 4;
+  if (!free(x, z, big, big)) continue;
+  mark(x, z, big * .5, big * .5, 0, 6);
+  tree(m, x, z);
+}
+for (let k = 0; k < 900; k++) { const x = (r() - .5) * 4900, z = (r() - .5) * 4900; if (FIELD(x, z) > .9 && r() < .5 && free(x, z, 4, 4)) put('haystack', x, z, r() * 6, undefined, landY(x, z) - .05); }
+for (let k = 0; k < 110; k++) { const a = r() * 6.28, q = .5 + r() * .42, x = LAKE.x + Math.cos(a) * LAKE.a * q, z = LAKE.z + Math.sin(a) * LAKE.b * q; if (sample(water, x, z) < -4) put('lotus', x, z, a, undefined, 0); }
+put('sala', LAKE.x, LAKE.z - 25, 0, undefined, landY(LAKE.x, LAKE.z - 25));
+for (const o of items.filter((q) => ['thai', 'modern', 'woodhouse'].includes(q.m))) if (r() < .3) { const c = Math.cos(o.yaw), s = Math.sin(o.yaw), dx = 6.5, dz = 6; put('spirithouse', o.x + dx * c + dz * s, o.z - dx * s + dz * c, o.yaw); }
+// piers with boats, every ~400 m along the island bank
+for (let i = 20; i < ring.length; i += 34) {
+  const p = ring[i], a = ring[(i + 2) % ring.length], b = ring[i - 2], l = Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let nx = -(a[1] - b[1]) / l, nz = (a[0] - b[0]) / l;
+  if (!inRing(p[0] + nx * 20, p[1] + nz * 20)) { nx = -nx; nz = -nz; }
+  const o = ringW[i] - 2, x = p[0] + nx * o, z = p[1] + nz * o;
+  if (Math.abs(sample(water, x, z)) > 9 || sample(roadD, x, z) < 6) continue;
+  put('pier', x, z, Math.atan2(nx, nz), undefined, .55);
+  piers.push({ x, z, yaw: Math.atan2(nx, nz), bx: x - nx * 9, bz: z - nz * 9, byaw: Math.atan2(a[0] - b[0], a[1] - b[1]) });
+}
+for (let z = -2490; z < 2490; z += 12) if (sample(roadD, RAIL_X, z) > 4) put('rail', RAIL_X, z, 0, undefined, LAND + .02);
+for (const e of bridges) for (let s = 6; s < e.L - 4; s += 12) {
+  const y = lift(e, s);
+  if (y < .12) continue;
+  const [x, z, dx, dz] = along(e, s), o = put('bridge', x, z, Math.atan2(dx, dz), undefined, LAND + y);
+  o.pitch = -Math.atan2(lift(e, s + 6) - lift(e, s - 6), 12);
+  o.wide = (e.w + 1.6) / 11.4;
+  if (y > 3.5 && Math.round(s / 12) % 2 === 0) put('bridgepier', x, z, Math.atan2(dx, dz), undefined, LAND + y);
+}
+export const inIsland = inRing;
+export const isBuilding = (m) => ['building', 'temple', 'ruin'].includes(A.models[m].kind);
+export function place(x, z) {
+  for (const l of landmarks) if (Math.abs(x - l.x) < l.w / 2 + 20 && Math.abs(z - l.z) < l.d / 2 + 20) return l.name;
+  if (sample(water, x, z) < 0) return x > 900 && z < 700 ? 'แม่น้ำป่าสัก' : z < -430 && x > -1500 ? 'คลองเมือง' : Math.hypot(x - LAKE.x, z - LAKE.z) < 150 ? 'บึงพระราม' : 'แม่น้ำเจ้าพระยา';
+  if (inRing(x, z)) return x > 180 ? 'ย่านตัวเมืองเก่า' : x > -500 ? 'อุทยานประวัติศาสตร์' : 'ฝั่งตะวันตกของเกาะเมือง';
+  return z < -500 ? 'ทุ่งนาทางเหนือ' : z > 900 ? 'ฝั่งใต้นอกเกาะเมือง' : x > 1000 ? 'ย่านสถานีรถไฟ' : 'ทุ่งนาฝั่งตะวันตก';
+}
+export { hash2 };

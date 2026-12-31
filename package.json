@@ -1,0 +1,24 @@
+{
+  "name": "ayutthaya-open-world",
+  "version": "1.0.0",
+  "description": "เกมโอเพนเวิลด์เมืองอยุธยา 5 x 5 กม. บนเบราว์เซอร์",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node tests/run.cjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource/sarabun": "^6.0.2",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

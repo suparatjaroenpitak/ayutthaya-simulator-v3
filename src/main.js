@@ -1,0 +1,353 @@
+import '@fontsource/sarabun/thai-400.css';
+import '@fontsource/sarabun/latin-400.css';
+import '@fontsource/sarabun/thai-700.css';
+import '@fontsource/sarabun/latin-700.css';
+import * as THREE from 'three';
+import { A, loadAll, U } from './assets.js';
+import { clamp, damp, lerp, mat, wrap } from './util.js';
+
+const KEY = 'krungkao-save', SETKEY = 'krungkao-settings';
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { const old = localStorage.getItem(k); if (old) localStorage.setItem(k + '.bak', old); localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
+
+class Input {
+  constructor(g, touch) {
+    this.g = g; this.k = {}; this.stick = [0, 0]; this.tb = {}; this.touch = touch;
+    const cv = g.canvas;
+    addEventListener('keydown', (e) => { if (e.repeat) return; this.k[e.code] = true; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); g.key(e.code); });
+    addEventListener('keyup', (e) => { this.k[e.code] = false; });
+    addEventListener('blur', () => { this.k = {}; this.fire = this.aim = false; });
+    addEventListener('contextmenu', (e) => e.preventDefault());
+    cv.addEventListener('mousedown', (e) => { if (touch || !g.on) return; g.sound.start(); if (!document.pointerLockElement) { this.lock(); if (!this.free) return; } if (e.button === 0) this.fire = true; if (e.button === 2) this.aim = true; });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.fire = false; if (e.button === 2) this.aim = false; });
+    addEventListener('mousemove', (e) => { if (document.pointerLockElement === cv || (this.free && e.buttons)) g.cam.turn(e.movementX, e.movementY); });
+    addEventListener('wheel', (e) => { if (g.on && !g.paused) g.tool(Math.sign(e.deltaY)); }, { passive: true });
+    if (touch) this.pads();
+  }
+
+  lock() { if (this.touch || !this.g.on) return; const p = this.g.canvas.requestPointerLock?.(); p?.catch?.(() => { this.free = true; }); if (!this.g.canvas.requestPointerLock) this.free = true; }
+
+  pads() {
+    const g = this.g, st = document.querySelector('#stick'), dot = st.firstChild;
+    let id = null, look = null;
+    const mv = (t) => { const r = st.getBoundingClientRect(), x = (t.clientX - r.left - r.width / 2) / (r.width / 2), y = (t.clientY - r.top - r.height / 2) / (r.height / 2), l = Math.max(1, Math.hypot(x, y)); this.stick = [x / l, -y / l]; dot.style.transform = `translate(${x / l * 40}px,${y / l * 40}px)`; };
+    st.addEventListener('pointerdown', (e) => { id = e.pointerId; st.setPointerCapture(id); mv(e); });
+    st.addEventListener('pointermove', (e) => { if (e.pointerId === id) mv(e); });
+    for (const n of ['pointerup', 'pointercancel']) st.addEventListener(n, () => { id = null; this.stick = [0, 0]; dot.style.transform = ''; });
+    g.canvas.addEventListener('pointerdown', (e) => { look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+    addEventListener('pointermove', (e) => { if (look && e.pointerId === look.id) { g.cam.turn((e.clientX - look.x) * 2.2, (e.clientY - look.y) * 2.2); look.x = e.clientX; look.y = e.clientY; } });
+    addEventListener('pointerup', (e) => { if (look?.id === e.pointerId) look = null; });
+    document.querySelectorAll('[data-k]').forEach((b) => {
+      const k = b.dataset.k;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); g.sound.start(); this.tb[k] = true; const m = { car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape' }[k]; if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
+      for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { this.tb[k] = false; });
+    });
+  }
+
+  read() {
+    const k = this.k, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + this.stick[0], z = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + this.stick[1];
+    return { x: clamp(x, -1, 1), z: clamp(z, -1, 1), sprint: k.ShiftLeft || k.ShiftRight || this.run, walk: k.AltLeft || k.ControlLeft, jump: k.Space || this.tb.jump, horn: k.KeyH, fire: this.fire || this.tb.fire, aim: this.aim || this.touch || (this.g.player.tool === 3) };
+  }
+}
+
+class Cam {
+  constructor(g) { this.g = g; this.c = new THREE.PerspectiveCamera(62, 1, .2, 5200); this.yaw = 0; this.pitch = .16; this.d = 4.4; this.shakeV = 0; this.idle = 9; this.pos = new THREE.Vector3(); }
+
+  turn(dx, dy) { const s = .0023 * this.g.set.sens; this.yaw = wrap(this.yaw - dx * s); this.pitch = clamp(this.pitch + dy * s, -.75, 1.25); this.idle = 0; }
+
+  dir() { const p = this.pitch - .05; return { x: Math.sin(this.yaw) * Math.cos(p), y: -Math.sin(p), z: Math.cos(this.yaw) * Math.cos(p) }; }
+
+  aim() { const c = this.c, f = new THREE.Vector3(); c.getWorldDirection(f); const h = this.g.phys.ray(c.position.x, c.position.y, c.position.z, f.x, f.y, f.z, 260), t = Math.max(h.t, 6); return c.position.clone().addScaledVector(f, t); }
+
+  update(dt) {
+    const g = this.g, p = g.player, car = p.car;
+    this.idle += dt;
+    if (car && this.idle > 1.1 && Math.abs(car.v) > 2) { this.yaw = wrap(this.yaw + wrap(car.yaw + (car.v < -1 ? Math.PI : 0) - this.yaw) * (1 - Math.exp(-2.6 * dt))); this.pitch = damp(this.pitch, .2, 2, dt); }
+    const far = car ? { truck: 11.5, boat: 10, van: 8.2, motorbike: 5 }[car.kind] ?? 7 : p.tool === 3 ? 3.1 : 4.3, up = car ? (car.kind === 'truck' ? 2.8 : 1.6) : p.swimming ? 1.2 : 1.55;
+    const sx = car || p.tool < 2 ? 0 : .55, ty = damp(this.ty ?? p.y + up, (car ? car.y : p.y) + up, 14, dt), tx = (car ?? p).x - Math.cos(this.yaw) * sx, tz = (car ?? p).z + Math.sin(this.yaw) * sx;
+    this.ty = Math.abs(ty - p.y) > 6 ? p.y + up : ty;
+    const cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;
+    const h = g.phys.ray(tx, this.ty, tz, dx, dy, dz, far + .4), want = clamp(h.t - .35, .6, far);
+    this.d = want < this.d ? want : damp(this.d, want, 5, dt);
+    this.shakeV *= Math.exp(-5 * dt);
+    const s = this.shakeV, r = () => (Math.random() - .5) * s;
+    this.c.position.set(tx + dx * this.d + r(), Math.max(this.ty + dy * this.d + r(), M.landY(tx + dx * this.d, tz + dz * this.d) + .3, .35), tz + dz * this.d + r());
+    this.c.lookAt(tx, this.ty, tz);
+    const fov = 62 + (car ? clamp(Math.abs(car.v) - 8, 0, 26) * .45 : 0);
+    if (Math.abs(fov - this.c.fov) > .05) { this.c.fov = damp(this.c.fov, fov, 4, dt); this.c.updateProjectionMatrix(); }
+    this.c.updateMatrixWorld();
+  }
+}
+
+let M;
+class Game {
+  constructor() {
+    this.canvas = document.getElementById('view');
+    this.set = { q: matchMedia('(pointer: coarse)').matches ? 'low' : 'mid', sens: 1, snd: true, ...store.get(SETKEY) };
+    this.vehicles = []; this.shots = []; this.timers = []; this.time = 0; this.hour = 8.5; this.day = 1; this.heat = 0; this.on = false; this.paused = false;
+  }
+
+  size() {
+    const q = { low: .75, mid: 1, high: 2 }[this.set.q], R = this.R, w = innerWidth, h = innerHeight;
+    R.setPixelRatio(Math.min(devicePixelRatio, q) * (this.scale ?? 1));
+    R.setSize(w, h, false);
+    this.cam.c.aspect = w / h; this.cam.c.updateProjectionMatrix();
+  }
+
+  apply() {
+    store.set(SETKEY, this.set);
+    const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, high: 3072 }[q];
+    this.world.detail = { low: .62, mid: 1, high: 1.45 }[q];
+    this.world.setShadow({ low: 42, mid: 70, high: 95 }[q]);
+    if (sh.mapSize.x !== n) { sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; }
+    this.crowd.maxCars = { low: 14, mid: 24, high: 32 }[q];
+    this.crowd.maxPeds = { low: 22, mid: 42, high: 60 }[q];
+    this.sound.mute(!this.set.snd);
+    this.scale = 1;
+    this.size();
+  }
+
+  begin(cont) {
+    this.on = true;
+    this.sound.start();
+    const S = cont ? store.get(KEY) ?? store.get(KEY + '.bak') : null;
+    if (S?.version === 1) this.restore(S); else { const h = this.jobs.home, p = this.player; p.x = h.x + Math.sin(h.o.yaw) * 3; p.z = h.z + Math.cos(h.o.yaw) * 3; p.yaw = this.cam.yaw = h.o.yaw; }
+    this.homeCar();
+    this.input.lock();
+    if (!S) for (const [t, m] of [[1, 'ยินดีต้อนรับสู่กรุงเก่า ตุ๊กตุ๊กของคุณจอดอยู่ใกล้ ๆ'], [6, 'ขึ้นรถแล้วใช้งานเพื่อเริ่มงาน หรือออกสำรวจเมืองตามใจ'], [12, 'อาคารทุกหลังพังได้ แต่ระวังตำรวจ']]) this.after(t, () => this.ui.toast(m));
+  }
+
+  homeCar() {
+    const h = this.jobs.home, n = this.near(h.x, h.z), p = M.along(n.e, clamp(n.s, 12, n.e.L - 12)), o = n.e.cls === 'soi' ? 1.6 : n.e.w / 2 - 1;
+    const sd = Math.sign((h.x - p[0]) * p[3] - (h.z - p[1]) * p[2]) || 1, yaw = Math.atan2(p[2], p[3]) + (sd > 0 ? 0 : Math.PI);
+    ['tuktuk', 'motorbike', 'truck'].forEach((k, i) => { const s = clamp(n.s + (1 - i) * 9 * sd, 10, n.e.L - 10), q = M.along(n.e, s), c = new this.Vehicle(k, q[0] + q[3] * o * sd, q[1] - q[2] * o * sd, yaw, i === 2 ? [1, 1, 1] : undefined); c.keep = true; this.vehicles.push(c); });
+  }
+
+  after(t, f) { this.timers.push([this.time + t, f]); }
+
+  key(c) {
+    if (!this.on) return;
+    if (c === 'Escape' || c === 'KeyP') { if (this.ui.isOpen) this.ui.close(); else this.ui.menu(); return; }
+    if (c === 'KeyM') { if (this.ui.panelMap) this.ui.close(); else if (!this.ui.isOpen) this.ui.bigMap(); return; }
+    if (this.paused) return;
+    const p = this.player;
+    if (c === 'KeyF' && p.down <= 0) { if (p.car) p.leave(); else { const v = this.nearCar(); if (v) p.enter(v); } }
+    if (c === 'KeyE') this.jobs.action()?.run();
+    if (c === 'KeyX') this.jobs.stop('เลิกงานแล้ว');
+    const n = +c.slice(5);
+    if (c.startsWith('Digit') && n >= 1 && n <= 4) p.tool = n - 1;
+  }
+
+  tool(d) { this.player.tool = (this.player.tool + d + 4) % 4; }
+
+  nearCar() { const p = this.player; if (p.car) return null; let b = null, q = 1e9; for (const c of this.vehicles) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) - c.L / 2; if (d < 2.4 && d < q && !c.dead && !c.sunk && Math.abs(c.y - p.y) < 3) { q = d; b = c; } } return b; }
+
+  onEnter(c) { if (c.kind === 'boat') this.ui.toast('เรือหางยาว: ล่องรอบเกาะเมืองได้เลย'); }
+
+  onLeave() { /* jobs time out by themselves */ }
+
+  shake(k, at) { const d = Math.hypot(at.x - this.player.x, at.z - this.player.z); this.cam.shakeV = Math.min(1.1, this.cam.shakeV + k / (1 + d / 14)); }
+
+  hurt(n) { this.player.hurt(n); }
+
+  crime(k, x, z) {
+    const w = this.crowd.peds.some((p) => p.state !== 'lie' && Math.hypot(p.x - x, p.z - z) < 60) || this.police.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 90);
+    this.heat = Math.min(5.4, this.heat + k * (w ? 1 : .35));
+    if (this.police.stars) this.police.quiet = 0;
+  }
+
+  /** A blow landed on something solid. */
+  touchWall(x, y, z) { return !!this.phys.walls({ x, z }, .5, y - .3, y + .3); }
+
+  onDestroyed(n, D, by, x, y, z) {
+    this.sound.crumble({ x, z }, n);
+    this.fx.dust(x, y, z, Math.min(5, 1 + n * .3), Math.min(16, 4 + n));
+    if (by !== 'player') return;
+    const j = this.jobs.job;
+    for (const d of D) if (!(j?.k === 'demo' && j.o === d.o)) { this.crime((d.o.lm ? .07 : .028) * n, x, z); if (d.o.lm && !this.warned) { this.warned = true; this.ui.toast('ทำลายโบราณสถาน: ตำรวจให้ความสำคัญเป็นพิเศษ'); } }
+    this.crowd.panic(x, z, 32);
+  }
+
+  debrisLanded(p, big, v) {
+    if (big > .7) this.sound.hit(p, clamp(big / 4, .1, .6));
+    if (Math.hypot(p.x - this.player.x, p.z - this.player.z) < big * .8 + .3 && Math.abs(p.y - this.player.y) < 2 && !this.player.car && v.y < -3) { this.player.fall(0, 0, big * 9); }
+    for (const q of this.crowd.peds) if (Math.hypot(p.x - q.x, p.z - q.z) < big * .8 + .3) this.crowd.knock(q, 0, 0);
+  }
+
+  shoot(k, x, y, z, vx, vy, vz) { this.shots.push({ k, x, y, z, vx, vy, vz, t: 0, r: 0 }); }
+
+  explode(x, y, z, k = 1, by = 'player') {
+    this.fx.boom(x, y, z, k); this.sound.boom({ x, z }); this.shake(.9 * k, { x, z });
+    this.destroy.hit(x, y, z, 4.6 * k, 2.6 * k, null, by);
+    for (const o of [...this.world.postsNear(x, z, 4.2 * k)]) { const d = Math.hypot(o.x - x, o.z - z) || 1; this.destroy.topple(o, (o.x - x) / d * 6, (o.z - z) / d * 6); }
+    for (const p of this.crowd.peds) { const d = Math.hypot(p.x - x, p.z - z) || 1; if (d < 6.5 * k) { p.state = 'x'; this.crowd.knock(p, (p.x - x) / d * 7, (p.z - z) / d * 7); if (by === 'player') this.crime(.5, x, z); } }
+    this.police.knock(x, z);
+    for (const c of this.vehicles) { const d = Math.hypot(c.x - x, c.z - z) || 1; if (d < 7 * k) { const f = (1 - d / (7 * k)); c.damage(this, 90 * f * k, c.x, c.z); c.v += f * 5 * (Math.sin(c.yaw) * (c.x - x) + Math.cos(c.yaw) * (c.z - z)) / d; c.slip += f * 6 * (Math.cos(c.yaw) * (c.x - x) - Math.sin(c.yaw) * (c.z - z)) / d; c.idle = 0; if (!c.boat) c.vy = 3 * f; } }
+    const p = this.player, d = Math.hypot(p.x - x, p.y + 1 - y, p.z - z) || 1;
+    if (d < 6 * k && !p.car) p.fall((p.x - x) / d * 7, (p.z - z) / d * 7, 65 * (1 - d / (6 * k)));
+    if (by === 'player') this.crime(.35, x, z);
+    this.crowd.panic(x, z, 70);
+  }
+
+  updateShots(dt) {
+    for (const s of this.shots) {
+      s.t += dt; s.r += dt * 9;
+      const l = Math.hypot(s.vx, s.vy, s.vz) * dt, h = this.phys.ray(s.x, s.y, s.z, s.vx * dt / l, s.vy * dt / l, s.vz * dt / l, l + .1);
+      let hit = h.t < l;
+      if (s.k === 'rocket') for (const c of this.vehicles) if (c !== this.player.car && Math.hypot(c.x - s.x, c.z - s.z) < c.L * .42 && Math.abs(s.y - c.y - .8) < 1.2 && s.t > .05) hit = true;
+      if (s.k === 'bomb') {
+        if (hit) { const g = s.y - M.LAND < .5 || !h.o; s.x += s.vx * dt * .5 * (g ? 1 : -1); s.z += s.vz * dt * .5 * (g ? 1 : -1); s.vx *= g ? .5 : -.25; s.vz *= g ? .5 : -.25; s.vy = Math.abs(s.vy) * .28; hit = false; } else { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; }
+        s.vy -= 13 * dt;
+        const f = M.landY(s.x, s.z) + .1; if (s.y < f) { s.y = f; s.vy = Math.abs(s.vy) * .25; s.vx *= .6; s.vz *= .6; }
+        if (Math.random() < dt * 30) this.fx.sparks(s.x, s.y + .3, s.z, 1);
+        if (s.t > 2.6) { s.end = true; this.explode(s.x, s.y + .5, s.z, 1); }
+      } else {
+        const k = Math.min(1, h.t / l); s.x += s.vx * dt * k; s.y += s.vy * dt * k; s.z += s.vz * dt * k;
+        this.fx.add(s.x, s.y, s.z, 0, .3, 0, .35, 1.2, 1.1, .75, .73, .7, .5);
+        if (hit || s.t > 6) { s.end = true; this.explode(s.x, Math.max(s.y, .3), s.z, 1.12); }
+      }
+    }
+    this.shots = this.shots.filter((s) => !s.end);
+  }
+
+  busted() { this.lose('ถูกจับแล้ว', M.lm.police, .15); }
+
+  lose(t, at, cut) {
+    if (this.losing) return;
+    this.losing = true;
+    this.sound.bad();
+    this.ui.big(t, at === M.lm.police ? 'เสียค่าปรับ 15% ของเงินที่มี' : 'ฟื้นที่บ้าน เสียค่ารักษา 10%');
+    this.ui.fade(() => { const p = this.player; if (p.car) { p.car.driver = null; p.car.keep = false; p.car = null; } this.jobs.stop(); p.money = Math.floor(p.money * (1 - cut)); p.hp = 100; p.food = Math.max(p.food, 40); p.energy = Math.max(p.energy, 40); p.down = 0; p.speed = 0; p.vy = 0; this.heat = 0; this.police.clear(); if (at === M.lm.police) { p.x = at.x; p.z = at.z - 16; } else { p.x = this.jobs.home.x; p.z = this.jobs.home.z; } p.y = M.LAND + .3; p.play('Idle'); this.losing = false; this.save(); });
+  }
+
+  goHome() { const p = this.player, h = this.jobs.home; if (p.car) p.leave(); p.down = 0; p.x = h.x; p.z = h.z; p.y = M.LAND + .1; p.speed = 0; }
+
+  save() {
+    const p = this.player, r = (v) => Math.round(v * 10) / 10;
+    return store.set(KEY, { version: 1, day: this.day, hour: r(this.hour), heat: r(this.heat), player: { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), hp: r(p.hp), food: r(p.food), energy: r(p.energy), money: Math.round(p.money), tool: p.tool, ammo: p.ammo }, seen: [...this.jobs.seen], stats: this.jobs.stats, total: this.destroy.total, damage: this.destroy.save() });
+  }
+
+  restore(S) {
+    const { x, y, z, ...o } = S.player, p = this.player;
+    Object.assign(p, o, { x, z, y: Math.max(y, M.landY(x, z)) });
+    this.day = S.day; this.hour = S.hour; this.heat = Math.min(1, S.heat);
+    this.jobs.seen = new Set(S.seen); this.jobs.stats = S.stats; this.destroy.load(S.damage); this.destroy.total = S.total;
+    this.cam.yaw = p.yaw;
+  }
+
+  step(dt) {
+    this.time += dt;
+    this.hour += dt / 60;                                         // one game day = 24 minutes
+    if (this.hour >= 24) { this.hour -= 24; this.day++; }
+    for (const t of this.timers) if (t[0] <= this.time) { t[2] = true; t[1](); }
+    this.timers = this.timers.filter((t) => !t[2]);
+    const I = this.I = this.input.read(), p = this.player;
+    if (I.fire && !p.car) p.attack(I);
+    p.update(dt, I);
+    this.crowd.update(dt);
+    this.police.update(dt);
+    for (const c of [...this.vehicles]) {
+      if (c.ai && !c.cop) this.crowd.drive(c, dt); else if (!c.driver && !c.cop) { if (c.idle < 1) c.drive(dt, 0, 0, true); }
+      if (c.driver || c.idle < 1 || c.boat || c.dead) c.move(dt, this);
+      if (c.hp < 30 && !c.dead && Math.random() < dt * 12) this.fx.add(c.x + Math.sin(c.yaw) * c.L * .38, c.y + 1, c.z + Math.cos(c.yaw) * c.L * .38, 0, 1.4, 0, .5, 1, 1.6, .2, .2, .2, .4);
+      if (c.dead > 0) { c.dead -= dt; if (Math.random() < dt * 40) this.fx.add(c.x, c.y + .9, c.z, (Math.random() - .5), 2.5, (Math.random() - .5), .7, 1, .6, 4, 1.4, .3, .7); if (c.dead <= 0) { c.dead = -1; if (p.car === c) p.leave(); if (c.driver) { const q = c.driver; c.driver = null; q.x = c.x + 2; q.z = c.z; q.y = c.y; q.state = 'x'; if (q.kind !== 'officer') { this.crowd.peds.push(q); this.crowd.scare(q, c.x, c.z); } } c.ai = null; this.explode(c.x, c.y + .8, c.z, .8, 'npc'); } }
+      if (c.dead === -1) { c.wreck = (c.wreck ?? 0) + dt; if (c.wreck > 40 && Math.hypot(c.x - p.x, c.z - p.z) > 40) this.vehicles.splice(this.vehicles.indexOf(c), 1); }
+    }
+    this.jobs.update(dt);
+    this.updateShots(dt);
+    this.destroy.update(dt, this.vehicles.filter((c) => Math.abs(c.v) > 1 && Math.hypot(c.x - p.x, c.z - p.z) < 60).slice(0, 8));
+    if (this.way && Math.hypot(this.way.x - p.x, this.way.z - p.z) < 14) { this.way = null; this.ui.toast('ถึงหมุดแล้ว'); }
+    if (p.hp <= 0) this.lose('สลบไปแล้ว', null, .1);
+    if ((this.saveT = (this.saveT ?? 45) - dt) < 0) { this.saveT = 45; if (!p.car && !this.police.stars) this.save(); }
+    this.sound.ear = p;
+    const cop = this.police.stars ? Math.max(0, ...this.police.cars.map((c) => this.sound.dist(c))) : 0;
+    this.sound.update(p.car, cop, this.time);
+  }
+
+  render(dt) {
+    U.uTime.value = this.time;
+    this.cam.update(dt);
+    const w = this.world, c = this.cam.c, cx = c.position.x, cz = c.position.z, D = w.detail, p = this.player;
+    w.time(this.hour, p);
+    w.begin(c);
+    for (const v of this.vehicles) { v.draw(w, cx, cz, D); if (v.driver && v.driver !== p) { v.seat(v.driver); v.driver.tick(dt); if (Math.hypot(v.x - cx, v.z - cz) < 80) v.driver.draw(w, cx, cz, D); } }
+    for (const q of this.crowd.peds) q.draw(w, cx, cz, D);
+    for (const q of this.police.men) q.draw(w, cx, cz, D);
+    const r = this.jobs.job?.p; if (r?.state === 'ride') r.draw(w, cx, cz, D);
+    if (this.cam.d > .9) p.draw(w, cx, cz, D);
+    p.tools(w);
+    for (const s of this.shots) w.batch(s.k, 0).push(s.k === 'rocket' ? (() => { const l = Math.hypot(s.vx, s.vz) || 1, yaw = Math.atan2(s.vx, s.vz), pt = -Math.atan2(s.vy, l), m = mat(s.x, s.y, s.z, yaw), a = Math.cos(pt), b = Math.sin(pt); return [m[0], 0, m[2], 0, m[8] * b, a, m[10] * b, 0, m[8] * a, -b, m[10] * a, 0, s.x, s.y, s.z, 1]; })() : mat(s.x, s.y, s.z, s.r));
+    this.marker(dt);
+    w.finish();
+    this.fx.update(dt, lerp(1, .12, U.uNight.value), this.canvas.height / (2 * Math.tan(c.fov * Math.PI / 360)));
+    this.R.render(this.scene, c);
+    this.ui.update(dt);
+  }
+
+  marker() {
+    const m = this.jobs.mark ?? null, g = this.ringM, h = this.jobs.home;
+    g.visible = !!m;
+    if (m) { g.position.set(m.x, M.LAND + .1, m.z); g.scale.set(m.r, m.big ? 40 : 7, m.r); g.material.opacity = .32 + .12 * Math.sin(this.time * 3); }
+    this.homeM.position.set(h.x, M.LAND + .1, h.z);
+    this.homeM.material.opacity = .25 + .1 * Math.sin(this.time * 2);
+    const night = U.uNight.value;                                   // the nearest street lamps really light the street
+    if ((this.lampT = (this.lampT ?? 0) - 1) < 0) {
+      this.lampT = 12;
+      const p = this.player, L = night > .3 ? [...this.world.postsNear(p.x, p.z, 45)].filter((o) => o.m === 'lamp').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)) : [];
+      this.street.forEach((q, i) => { const o = L[i]; q.intensity = o ? 170 * night : 0; if (o) q.position.set(o.x + Math.sin(o.yaw) * 1.5, M.LAND + 6, o.z + Math.cos(o.yaw) * 1.5); });
+    }
+    const l = this.lampL, c = this.player.car, n = U.uNight.value;
+    l.visible = !!c && n > .35;
+    if (l.visible) { l.position.set(c.x + Math.sin(c.yaw) * c.L * .5, c.y + 1, c.z + Math.cos(c.yaw) * c.L * .5); l.target.position.set(c.x + Math.sin(c.yaw) * 24, c.y - .6, c.z + Math.cos(c.yaw) * 24); }
+  }
+
+  loop() {
+    let last = performance.now(), slow = 0, fast = 0;
+    const f = (now) => {
+      requestAnimationFrame(f);
+      const raw = (now - last) / 1000, dt = Math.min(raw, .05);
+      last = now;
+      if (this.manual) return;
+      if (this.on && !this.paused) { const n = dt > .025 ? 2 : 1; for (let i = 0; i < n; i++) this.step(dt / n); }
+      if (!this.on) { this.cam.yaw += dt * .04; }
+      this.render(this.paused ? 0 : dt);
+      // keep the frame rate: draw fewer pixels when frames are slow
+      if (raw < .5) { if (raw > .030) { slow++; fast = 0; } else { fast++; slow = Math.max(0, slow - 1); } if (slow > 50 && this.scale > .55) { this.scale *= .85; slow = 0; this.size(); } if (fast > 900 && this.scale < 1) { this.scale = Math.min(1, this.scale / .85); fast = 0; this.size(); } }
+    };
+    requestAnimationFrame(f);
+  }
+}
+
+async function main() {
+  const g = window.game = new Game();
+  let R;
+  try { R = g.R = new THREE.WebGLRenderer({ canvas: g.canvas, antialias: g.set.q !== 'low', powerPreference: 'high-performance' }); } catch { document.getElementById('ui').innerHTML = '<div id="load"><h1>เปิดเกมไม่ได้</h1><p>เบราว์เซอร์นี้ไม่รองรับ WebGL 2 ลองใช้ Chrome, Edge หรือ Safari รุ่นใหม่</p></div>'; return; }
+  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
+  // map.js needs the model sizes, so the packs come first
+  const load = document.getElementById('ui');
+  load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
+  try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
+  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js')]);
+  M = g.M = map;
+  await D.Destroy.init();
+  g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad;
+  g.ui = new Ui.Ui(g); g.ui.progress(.9);
+  await new Promise((r) => setTimeout(r, 30));
+  g.scene = new THREE.Scene();
+  g.world = new W.World(g.scene, R);
+  g.phys = new P.Physics(g.world); g.destroy = new D.Destroy(g); g.fx = new Fx.Fx(g.scene); g.sound = new So.Sound(); g.cam = new Cam(g); g.crowd = new Ac.Crowd(g); g.police = new Po.Police(g); g.jobs = new J.Jobs(g);
+  g.player = new Pl.Player(g, M.lm.sanphet.x + 60, M.lm.sanphet.z + 60);
+  g.input = new Input(g, Ui.touch);
+  const cyl = (c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false, fog: false })); g.scene.add(m); return m; };
+  g.ringM = cyl(0xf2b705); g.homeM = cyl(0x35a35a); g.homeM.scale.set(1.4, .5, 1.4);
+  g.lampL = new THREE.SpotLight(0xfff0cf, 260, 60, .55, .6, 1.4); g.scene.add(g.lampL, g.lampL.target);
+  g.street = Array.from({ length: g.set.q === 'low' ? 0 : 4 }, () => { const l = new THREE.PointLight(0xffc27a, 0, 26, 1.7); g.scene.add(l); return l; });
+  g.ui.drawMap();
+  g.cam.yaw = 2.4; g.cam.pitch = .12;
+  addEventListener('resize', () => g.size());
+  g.apply();
+  g.ui.title(!!(store.get(KEY) ?? store.get(KEY + '.bak')));
+  g.loop();
+  g.ready = true;
+}
+main();
+void A;
