@@ -6,11 +6,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node tests/run.cjs"
+    "test": "node tests/run.cjs",
+    "test:online": "node tests/online.cjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@fontsource/sarabun": "^6.0.2",
+    "firebase": "^13.5.1",
     "three": "^0.188.0"
   },
   "devDependencies": {

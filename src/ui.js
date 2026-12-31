@@ -25,7 +25,7 @@ export class Ui {
         <button data-k="fire" class="b1">${'ตี/ยิง'}</button><button data-k="jump" class="b2">โดด</button><button data-k="car" class="b3">รถ</button><button data-k="act" class="b4">ทำ</button><button data-k="tool" class="b5">อาวุธ</button><button data-k="sprint" class="b6">วิ่ง</button><button data-k="seed" class="b7">พันธุ์</button>
         <button data-k="gas" class="g1">เร่ง</button><button data-k="brake" class="g2">เบรก<small>ถอย</small></button><button data-k="left" class="g3" aria-label="เลี้ยวซ้าย">◀</button><button data-k="right" class="g4" aria-label="เลี้ยวขวา">▶</button>
       </div>
-      <div id="tbtn" class="hide"><button data-k="map">แผนที่</button><button data-k="menu">เมนู</button><button data-k="full">เต็มจอ</button></div>
+      <div id="tbtn" class="hide"><button data-k="map">แผนที่</button><button data-k="menu">เมนู</button><button data-k="full">เต็มจอ</button><button data-k="say">ทัก</button></div>
     </div>
     <div id="red"></div><div id="black"></div><div id="panel" class="hide"></div><div id="talk" class="hide" role="dialog"><b></b><p></p><small></small></div>
     <div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังสร้างเมือง…</small></div>`;
@@ -41,8 +41,8 @@ export class Ui {
   title(hasSave) {
     const L = this.q('#load');
     L.classList.add('ready');
-    L.querySelector('small').innerHTML = `${hasSave ? '<button data-a="go">เล่นต่อ</button>' : ''}<button data-a="new">${hasSave ? 'เริ่มใหม่' : 'เริ่มเล่น'}</button>`;
-    L.onclick = (e) => { const a = e.target.dataset.a; if (!a) return; L.remove(); this.q('#hud').classList.remove('hide'); this.g.begin(a === 'go'); };
+    L.querySelector('small').innerHTML = `${hasSave ? '<button data-a="go">เล่นต่อ</button>' : ''}<button data-a="new">${hasSave ? 'เริ่มใหม่' : 'เริ่มเล่น'}</button><button data-a="net">เล่นออนไลน์</button>`;
+    L.onclick = (e) => { const a = e.target.dataset.a; if (!a) return; const start = (cont) => { L.remove(); this.q('#hud').classList.remove('hide'); this.g.begin(cont); }; if (a === 'net') this.g.online.panel(() => start(hasSave)); else start(a === 'go'); };
   }
 
   drawMap() {                                                     // whole map once, 1 px = 2.5 m
@@ -66,6 +66,7 @@ export class Ui {
     if (g.farm.order) L.push({ x: g.farm.order.x, z: g.farm.order.z, c: '#e2711d', t: 'ส่งของ', big: true, edge: true });
     if (J.mark) L.push({ x: J.mark.x, z: J.mark.z, c: '#f2b705', t: 'งาน', big: true, edge: true });
     if (g.way) L.push({ ...g.way, c: '#b03aa0', t: 'หมุด', big: true, edge: true });
+    L.push(...g.online.icons());
     for (const c of g.police.cars) if (g.police.stars) L.push({ x: c.x, z: c.z, c: '#2350e8', t: '' });
     return L;
   }
@@ -172,17 +173,17 @@ export class Ui {
   }
 
   menu() {
-    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['1–4 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['X', 'เลิกงาน']];
+    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['1–4 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['X', 'เลิกงาน'], ['T', 'ทักทาย (ออนไลน์)']];
     const p = this.open(`<h2>เมนู</h2><div class="cols"><div><h3>ไร่นา</h3><p>${g.farm.quest ? `บทที่ ${g.farm.q + 1} จาก 15 · ${g.farm.quest.t}` : 'จบเนื้อเรื่องแล้ว ทำไร่ต่อได้ตามใจ'}</p><p>ฐานะ <b>${g.farm.rank}</b> · ทรัพย์สินสุทธิ ${baht(g.farm.wealth)} · หนี้ ${baht(g.farm.debt)}</p><h3>งานเสริมในเมือง</h3><p>ขึ้น<b>ตุ๊กตุ๊ก</b>แล้วกด E เพื่อรับผู้โดยสาร</p><p>ขึ้น<b>มอเตอร์ไซค์</b>แล้วกด E เพื่อส่งอาหาร</p><p>ขึ้น<b>รถบรรทุก</b> (ซื้อที่โกดัง) แล้วกด E เพื่อรับงานรื้อถอน</p><p>ค้นพบสถานที่ ${J.seen.size}/${M.landmarks.filter((l) => !l.farm).length} · พังไปแล้ว ${g.destroy.total.toLocaleString('th-TH')} ชิ้น</p>
       </div><div><h3>ภาพ</h3><label>รายละเอียด <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option><option value="high">สูง</option><option value="ultra">อัลตรา (โหลดเพิ่ม ~60 MB)</option></select></label><label>Ray tracing บนจอ <select data-s="rt"><option value="off">ปิด</option><option value="on">เปิด</option><option value="max">สูงสุด</option></select></label><label>อัปสเกลตามเวลา <select data-s="up"><option value="off">ปิด</option><option value="native">ความละเอียดเต็ม</option><option value="quality">คุณภาพ 67%</option><option value="balanced">สมดุล 58%</option><option value="performance">ลื่น 50%</option></select></label><label>แสดงเฟรมต่อวินาที <input data-s="fps" type="checkbox"></label><small>เกมคำนวณแสงสะท้อน เงา และการอัปสเกลเอง ใช้ได้กับการ์ดจอทุกยี่ห้อ ไม่ใช่ NVIDIA RTX / DLSS เพราะเบราว์เซอร์เรียกใช้สองอย่างนั้นไม่ได้</small>
       ${g.input.touch ? `<h3>ขับรถบนจอสัมผัส</h3><label>พวงมาลัย <select data-s="drv"><option value="wheel">แถบเลื่อน</option><option value="keys">ปุ่มซ้าย–ขวา</option></select></label><label>ช่วยประคองรถตามถนน <input data-s="hold" type="checkbox"></label>` : ''}
       <h3>ตั้งค่าอื่น</h3><label>ความไวกล้อง <input data-s="sens" type="range" min=".3" max="2.5" step=".1"></label><label>เสียง <input data-s="snd" type="checkbox"></label></div>
       <div class="keys"><h3>ปุ่มควบคุม</h3><table>${keys.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table></div></div>
-      <button data-a="back">กลับเข้าเกม</button><button data-a="save">บันทึกเกม</button><button data-a="fix">ซ่อมทุกอาคาร</button><button data-a="home">กลับบ้าน</button><button data-a="full">เต็มจอ</button>`);
+      <button data-a="back">กลับเข้าเกม</button><button data-a="net">${g.online.on ? `ออนไลน์: เมือง ${g.online.room}` : 'เล่นออนไลน์'}</button><button data-a="save">บันทึกเกม</button><button data-a="fix">ซ่อมทุกอาคาร</button><button data-a="home">กลับบ้าน</button><button data-a="full">เต็มจอ</button>`);
     p.querySelector('.box').classList.add('menu');
     const s = g.set, fill = () => { for (const k of ['q', 'rt', 'up']) p.querySelector(`[data-s=${k}]`).value = s[k]; }; fill(); p.querySelector('[data-s=fps]').checked = s.fps; p.querySelector('[data-s=sens]').value = s.sens; p.querySelector('[data-s=snd]').checked = s.snd; if (g.input.touch) { p.querySelector('[data-s=drv]').value = s.drv; p.querySelector('[data-s=hold]').checked = s.hold; }
     p.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; s[k] = k === 'snd' || k === 'fps' || k === 'hold' ? e.target.checked : k === 'sens' ? +e.target.value : e.target.value; if (k === 'q') { Object.assign(s, LEVEL[s.q]); fill(); } g.apply(); };
-    p.onclick = (e) => { const a = e.target.dataset?.a; if (!a) return; if (a === 'save') { g.save(); this.toast('บันทึกแล้ว'); return; } if (a === 'fix') { g.destroy.repairAll(); this.toast('อาคารทุกหลังกลับมาเหมือนเดิม'); } if (a === 'home') g.goHome(); if (a === 'full') g.fullscreen(); this.close(); };
+    p.onclick = (e) => { const a = e.target.dataset?.a; if (!a) return; if (a === 'net') { g.online.panel(); return; } if (a === 'save') { g.save(); this.toast('บันทึกแล้ว'); return; } if (a === 'fix') { g.destroy.repairAll(); this.toast('อาคารทุกหลังกลับมาเหมือนเดิม'); } if (a === 'home') g.goHome(); if (a === 'full') g.fullscreen(); this.close(); };
   }
 
   bigMap() {

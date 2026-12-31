@@ -26,7 +26,7 @@ class Input {
   constructor(g, touch) {
     this.g = g; this.k = {}; this.stick = [0, 0]; this.tb = {}; this.touch = touch;
     const cv = g.canvas;
-    addEventListener('keydown', (e) => { if (e.repeat) return; if (g.ui.talking) { if (['KeyE', 'Space', 'Enter', 'KeyF'].includes(e.code)) { e.preventDefault(); g.ui.nextTalk(); } return; } this.k[e.code] = true; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); g.key(e.code); });
+    addEventListener('keydown', (e) => { if (e.repeat || (e.target.matches?.('input[type=text]') && e.code !== 'Escape')) return; if (g.ui.talking) { if (['KeyE', 'Space', 'Enter', 'KeyF'].includes(e.code)) { e.preventDefault(); g.ui.nextTalk(); } return; } this.k[e.code] = true; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); g.key(e.code); });
     addEventListener('keyup', (e) => { this.k[e.code] = false; });
     addEventListener('blur', () => { this.k = {}; this.fire = this.aim = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());
@@ -57,7 +57,7 @@ class Input {
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (look?.id === e.pointerId) look = null; });
     document.querySelectorAll('[data-k]').forEach((b) => {
       const k = b.dataset.k;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); g.sound.start(); this.tb[k] = true; const m = { car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyQ' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); g.sound.start(); this.tb[k] = true; const m = { car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyQ', say: 'KeyT' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
       for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { this.tb[k] = false; });
     });
   }
@@ -148,6 +148,8 @@ class Game {
     this.loadingUltra = false;
   }
 
+  keep(k, v) { this.set[k] = v; store.set(SETKEY, this.set); }
+
   fullscreen() { const d = document, e = d.documentElement; if (d.fullscreenElement) d.exitFullscreen(); else (e.requestFullscreen ?? e.webkitRequestFullscreen)?.call(e)?.catch?.(() => {}); }
 
   begin(cont) {
@@ -168,6 +170,8 @@ class Game {
   key(c) {
     if (!this.on) return;
     if (c === 'Escape' || c === 'KeyP') { if (this.ui.isOpen) this.ui.close(); else this.ui.menu(); return; }
+    if (c === 'KeyT' && !this.ui.isOpen) { this.online.toggleSay(); return; }
+    if (c.startsWith('Digit') && !this.online.elSay.classList.contains('hide')) { this.online.say((+c.slice(5) + 9) % 10); return; }
     if (c === 'KeyM') { if (this.ui.panelMap) this.ui.close(); else if (!this.ui.isOpen) this.ui.bigMap(); return; }
     if (this.paused) return;
     const p = this.player;
@@ -309,7 +313,8 @@ class Game {
     this.sound.update(p.car, cop, this.time, this.weather.rain);
   }
 
-  render(dt) {
+  render(dt, real = dt) {
+    this.online.update(real);
     U.uTime.value = this.time;
     this.cam.update(dt);
     const w = this.world, c = this.cam.c, cx = c.position.x, cz = c.position.z, D = w.detail, p = this.player;
@@ -319,6 +324,7 @@ class Game {
     for (const v of this.vehicles) { v.draw(w, cx, cz, D); if (v.driver && v.driver !== p) { v.seat(v.driver); v.driver.tick(dt); if (Math.hypot(v.x - cx, v.z - cz) < 80) v.driver.draw(w, cx, cz, D); } }
     for (const q of this.crowd.peds) q.draw(w, cx, cz, D);
     for (const q of this.police.men) q.draw(w, cx, cz, D);
+    this.online.draw(w, cx, cz, D);
     this.farm.draw(w, cx, cz);
     const r = this.jobs.job?.p; if (r?.state === 'ride') r.draw(w, cx, cz, D);
     if (this.cam.d > .9) p.draw(w, cx, cz, D);
@@ -357,7 +363,7 @@ class Game {
       if (this.manual) return;
       if (this.on && !this.paused) { const n = dt > .025 ? 2 : 1; for (let i = 0; i < n; i++) this.step(dt / n); }
       if (!this.on) { this.cam.yaw += dt * .04; }
-      this.render(this.paused ? 0 : dt);
+      this.render(this.paused ? 0 : dt, dt);
       // keep the frame rate: draw fewer pixels when frames are slow
       if (raw < .5) this.fpsV = this.fpsV ? this.fpsV + (1 / Math.max(raw, .001) - this.fpsV) * .06 : 1 / raw;
       if (raw < .5) { if (raw > .030) { slow++; fast = 0; } else { fast++; slow = Math.max(0, slow - 1); } if (slow > 50 && this.scale > .55) { this.scale *= .85; slow = 0; this.size(); } if (fast > 900 && this.scale < 1) { this.scale = Math.min(1, this.scale / .85); fast = 0; this.size(); } }
@@ -375,7 +381,7 @@ async function main() {
   const load = document.getElementById('ui');
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
   try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low'); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
-  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js')]);
+  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js')]);
   M = g.M = map;
   await D.Destroy.init();
   g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad;
@@ -387,6 +393,7 @@ async function main() {
   g.player = new Pl.Player(g, M.lm.sanphet.x + 60, M.lm.sanphet.z + 60);
   g.farm = new Fa.Farm(g);
   g.input = new Input(g, Ui.touch);
+  g.online = new On.Online(g);
   const fade = new THREE.DataTexture(new Uint8Array(Array.from({ length: 64 }, (_, i) => { const v = Math.round(255 * (1 - (i >> 2) / 15) ** 1.6); return i % 4 < 3 ? v : 255; })), 1, 16);
   fade.magFilter = THREE.LinearFilter; fade.needsUpdate = true;
   const cyl = (c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: c, alphaMap: fade, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false, fog: false })); g.scene.add(m); return m; };
