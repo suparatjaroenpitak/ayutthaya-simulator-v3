@@ -143,7 +143,7 @@ export class World {
     L.position.set(fx, focus.y, fz).addScaledVector(d, 200);
     this.hemi.color.setRGB(lerp(.34, .75, day), lerp(.42, .86, day), lerp(.66, 1, day));
     this.hemi.groundColor.setRGB(lerp(.24, .46, day), lerp(.22, .42, day), lerp(.24, .33, day));
-    this.hemi.intensity = lerp(1.15, .85, day);
+    this.hemi.intensity = lerp(1.15, .85, day) * (1 + .7 * U.uIn.value);
     if (Math.abs(h - this.envHour) + Math.abs(rn - (this.envRain ?? 0)) * 2 > .4) {
       this.envHour = h; this.envRain = rn;
       const p = this.dome.parent;
@@ -301,7 +301,7 @@ export class World {
 
   batch(m, l) {
     const k = m + l;
-    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass'; this.batches[k] = g ? new Batch(this.scene, g, pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && !pane, cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
+    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass'; this.batches[k] = g ? new Batch(this.scene, g, pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane, cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
     return this.batches[k];
   }
 
@@ -330,6 +330,7 @@ export class World {
           const q = Math.hypot(o.x - cx, o.z - cz), l = q - A.models[o.m].reach * (o.s ?? 1) < this.hi * (HI[A.models[o.m].kind] ?? 1) ? 'h' : q < F[0] * E ? 0 : q < F[1] * E ? 1 : 2;
           if (q > F[2] * D) continue;
           this.batch(m, l)?.push(o.mx, o.c);
+          if ((l === 0 || l === 'h') && !A.models[o.m].geo.h && A.models[o.m].geo.in && q - A.models[o.m].reach < 9 + 13 * D) this.batch(m, 'in').push(o.mx, o.c);
           this.seen++;
         }
       }

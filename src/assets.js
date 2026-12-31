@@ -1,7 +1,7 @@
 // Loads the packs made by tools/*.py and builds the one material that everything in the city shares.
 import * as THREE from 'three';
 
-export const U = { uNight: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uMetal: { value: [] }, uRel: { value: [] }, uTile: { value: [] }, uPom: { value: 0 }, uWet: { value: 0 }, uDith: { value: -1 } };
+export const U = { uNight: { value: 0 }, uIn: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uMetal: { value: [] }, uRel: { value: [] }, uTile: { value: [] }, uPom: { value: 0 }, uWet: { value: 0 }, uDith: { value: -1 } };
 export const A = { layers: [], L: {}, models: {}, clips: {}, geo: {}, ultra: false };
 const base = import.meta.env?.BASE_URL ?? './';
 // A second output for the screen-space passes: view normal (octahedral), roughness, reflectance. Transparent things leave it alone.
@@ -126,6 +126,7 @@ export async function loadAll(progress, small = false) {
       m.reach = Math.max(m.size?.[0] ?? 1, m.size?.[1] ?? 1) / 2;
       m.id = k;
       m.geo = m.lod.map((r) => (r[3] ? rangeGeometry(pack, [r]) : null));
+      if (m.in) m.geo.in = rangeGeometry(pack, [m.in]);              // furniture and stairs, drawn only near the building
       A.models[k] = m;
     }
     if (p === 'people') {
@@ -199,7 +200,7 @@ wpA = instanceMatrix * wpA;
 #endif
 vWorld = (modelMatrix * wpA).xyz;`;
 const FHEAD = /* glsl */`
-uniform highp sampler2DArray uC; uniform highp sampler2DArray uN; uniform float uMetal[NL]; uniform float uRel[NL]; uniform float uTile[NL]; uniform float uNight, uPom, uWet, uDith;
+uniform highp sampler2DArray uC; uniform highp sampler2DArray uN; uniform float uMetal[NL]; uniform float uRel[NL]; uniform float uTile[NL]; uniform float uNight, uIn, uPom, uWet, uDith;
 // Leaves far away: the averaged alpha would turn them into solid plates, so the edge is scattered (and smoothed again by the temporal pass)
 float cut(vec2 uv){ float k = clamp(log2(max(1., length(fwidth(uv)) * (512. + 512. * uPom))) * .4, 0., 1.); return mix(.42, uDith < 0. ? .60 : .34 + .62 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + uDith, vec2(.06711056, .00583715)))), k); }
 varying vec2 vUvA; varying vec3 vTint; varying float vAO; varying vec3 vWorld; flat varying float vLayer; flat varying float vFlag; flat varying float vSeed;
@@ -216,7 +217,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
   if (glass) { m.transparent = true; m.depthWrite = false; }
   if (depth) m.alphaTest = .4;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uRel: U.uRel, uTile: U.uTile, uPom: U.uPom, uDith: U.uDith, uWet: U.uWet, uTime: U.uTime, uBones: U.uBones, uLeaf: { value: skin ? 0 : 1 } });
+    Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uIn: U.uIn, uRel: U.uRel, uTile: U.uTile, uPom: U.uPom, uDith: U.uDith, uWet: U.uWet, uTime: U.uTime, uBones: U.uBones, uLeaf: { value: skin ? 0 : 1 } });
     s.defines = { ...(s.defines ?? {}), NL: A.layers.length };
     const D = `#define NL ${A.layers.length}\n`;
     let v = s.vertexShader.replace('#include <common>', '#include <common>\n' + VHEAD(skin)).replace('#include <begin_vertex>', leafRange(VPOS(skin)));
@@ -272,7 +273,8 @@ export function cityMaterial({ skin = false, depth = false, glass = false } = {}
             float on = 1.;
             if (abs(vLayer - ${A.L.Window}.) < .5) on = step(.52, h21(floor(vWorld.xz * .4 + vSeed * 7.) + floor(vWorld.y / 3.2) * 3.1)) * .55;
             vec3 warm = abs(vLayer - ${A.L.Window}.) < .5 ? vec3(1., .72, .38) * (.25 + tc.rgb) : diffuseColor.rgb;
-            totalEmissiveRadiance += warm * on * uNight * 1.9;
+            if (on > .5 && uIn > uNight) warm = mix(vec3(.8, .92, 1.) * (.3 + tc.rgb), diffuseColor.rgb, step(.9, on));   // seen from inside by day: daylight in the panes
+            totalEmissiveRadiance += warm * max(on * uNight, uIn * (abs(vLayer - ${A.L.Window}.) < .5 ? .5 * (1. - uNight) : .8)) * 1.9;
           }`)
         .replace('#include <lights_physical_fragment>', /* glsl */`#include <lights_physical_fragment>
           { float dull = leaf ? 1. : smoothstep(.35, .75, roughnessFactor) * (1. - metalnessFactor); material.specularF90 = mix(1., .12, dull); }   // rough things do not glare against the sun`)

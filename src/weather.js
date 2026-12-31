@@ -32,5 +32,5 @@ export class Weather {
     this.wet = Math.min(1, Math.max(this.rain, (this.wet ?? 0) - dt * .012));
   }
 
-  draw(cam) { this.m.visible = this.rain > .01; this.u.uC.value.copy(cam.position); this.u.uA.value = this.rain; this.u.uL.value = 1 - .7 * U.uNight.value; U.uWet.value = this.wet ?? 0; this.g.world.rain = this.rain; }
+  draw(cam) { this.m.visible = this.rain > .01 && !this.g.hall; this.u.uC.value.copy(cam.position); this.u.uA.value = this.rain; this.u.uL.value = 1 - .7 * U.uNight.value; U.uWet.value = this.wet ?? 0; this.g.world.rain = this.rain; }
 }

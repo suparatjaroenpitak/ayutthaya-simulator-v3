@@ -39,7 +39,7 @@ export class Destroy {
     let d = P.damaged.get(o);
     if (d) return d;
     const L = chunksOf(o.m), m = A.models[o.m];
-    d = { o, alive: new Uint8Array(L.length).fill(1), hp: L.map((c) => 1), boxes: [], left: L.length, L };
+    d = { o, alive: new Uint8Array(L.length).fill(1), hp: L.map((c) => 1), boxes: [], tops: [], left: L.length, L };
     d.live = () => L.filter((c) => d.alive[c.i]).map((c) => c.b);
     P.damaged.set(o, d);
     this.g.world.remove(o);
@@ -64,12 +64,13 @@ export class Destroy {
     d.mesh.visible = live.length > 0;
     d.left = live.length;
     // a wall box stays while a standing chunk still overlaps a good part of it; big boxes are cut to the chunks
-    const out = [];
-    for (const b of col) for (const c of live) {
+    const cut = (list) => { const out = []; for (const b of list) for (const c of live) {
       const q = [0, 1, 2].map((k) => [Math.max(b[k], c.b[k]), Math.min(b[k + 3], c.b[k + 3])]);
       if (q.every(([lo, hi]) => hi - lo > .03)) out.push([q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1]]);
-    }
-    d.boxes = out;
+    } return out; };
+    d.boxes = cut(col);
+    d.tops = cut(m.top ?? []);
+    d.solid = null;
   }
 
   /** Damage in a sphere. power 1 breaks ordinary walls at the centre. Returns number of chunks knocked loose. */
@@ -197,10 +198,11 @@ export class Destroy {
   }
 
   /** Which chunks are gone, for the save file. */
-  save() { return [...this.g.phys.damaged.values()].filter((d) => d.left < d.L.length).map((d) => [d.o.i, [...d.alive].map((v, i) => (v ? -1 : i)).filter((i) => i >= 0)]); }
+  save() { return [...this.g.phys.damaged.values()].filter((d) => d.left < d.L.length).map((d) => [d.o.i, [...d.alive].map((v, i) => (v ? -1 : i)).filter((i) => i >= 0), d.L.length]); }
 
   load(S) {
-    for (const [i, gone] of S ?? []) { const o = M.items[i]; if (!o || !A.models[o.m].chunks) continue; const d = this.state(o); for (const k of gone) if (k < d.alive.length) d.alive[k] = 0; this.rebuild(d); }
+    for (const [i, gone, n] of S ?? []) { const o = M.items[i], c = o && A.models[o.m].chunks; if (!c || (n ? n !== c.length : A.models[o.m].rooms)) continue;    // saved before this model got its rooms: it stands again
+      const d = this.state(o); for (const k of gone) if (k < d.alive.length) d.alive[k] = 0; this.rebuild(d); }
   }
 
   repairAll() { for (const d of this.g.phys.damaged.values()) { this.g.scene.remove(d.mesh); this.g.world.insert(d.o); } this.g.phys.damaged.clear();

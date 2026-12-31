@@ -39,6 +39,39 @@ const T = {
     });
     ok(r.yard === 20 && !r.bad.length && r.job?.includes('สองแถว') && r.heat === 0 && r.seen.length >= 12 && !r.seen.includes('formula'), 'vehicles', r);
   },
+  /** Walks (in small steps, with the real collision) from the street into every room of every kind of building. */
+  async rooms({ ev }) {
+    const r = await ev(() => {
+      const out = { bad: [], n: 0, kinds: 0 }, S = .12, near = game.world.near, L = {};
+      for (const o of game.M.items) if (game.A.models[o.m].rooms) L[o.m] ??= o;
+      for (const k in game.A.models) if (game.A.models[k].rooms) L[k] ??= { m: k };
+      for (const k in L) {
+        const m = game.A.models[k], o = { m: k, x: 0, y: 1.5, z: 0, yaw: 0 }, seen = new Map(), key = (a, b, y) => `${Math.round(a / S)},${Math.round(b / S)},${Math.round(y / .1)}`;
+        game.world.near = () => [o];
+        o.y = game.M.LAND; const X = L[k].x ?? 0, Z = L[k].z ?? 0; o.x = X; o.z = Z;
+        const q = [[X, Z + m.max[2] + 1.2, game.M.LAND]], hit = m.rooms.map(() => false);
+        while (q.length && seen.size < 900000) {
+          const [x, z, y] = q.pop();
+          for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const p = { x: x + i * S, z: z + j * S };
+            if (p.x < X + m.min[0] - 2 || p.x > X + m.max[0] + 2 || p.z < Z + m.min[2] - 2 || p.z > Z + m.max[2] + 2) continue;
+            game.phys.walls(p, .36, y + .52, y + 1.7);
+            const h = Math.max(game.M.LAND, ...m.col.filter((b) => p.x - X > b[0] - .15 && p.x - X < b[3] + .15 && p.z - Z > b[2] - .15 && p.z - Z < b[5] + .15 && o.y + b[4] <= y + .58).map((b) => o.y + b[4]));
+            if (h < y - .7) continue;                                   // no jumping down: the stairs must work
+            const c = key(p.x, p.z, h);
+            if (seen.has(c)) continue;
+            seen.set(c, 1); q.push([p.x, p.z, h]);
+            m.rooms.forEach((a, n) => { if (!hit[n] && Math.abs(h - o.y - a[1]) < .3 && Math.hypot(p.x - X - a[0], p.z - Z - a[2]) < .7) hit[n] = true; });
+          }
+        }
+        out.n += hit.length; out.kinds++;
+        hit.forEach((v, n) => { if (!v) out.bad.push([k, ...m.rooms[n]]); });
+      }
+      game.world.near = near;
+      return out;
+    });
+    ok(!r.bad.length && r.kinds >= 17, 'rooms that cannot be reached', r);
+  },
   async destroy({ ev }) {
     const r = await ev(() => { game.police.spawn = () => {}; const seen = {}, bad = []; for (const o of game.M.items) { if (!game.M.isBuilding(o.m) || seen[o.m]) continue; seen[o.m] = 1; const s = game.M; void s; game.player.hp = 100; game.player.down = 0; const L = game.destroy.state(o), n0 = L.left; if (game.destroy.unsupported(L).length) bad.push([o.m, 'falls by itself']); for (let i = 0; i < 40 && L.left > n0 * .3; i++) { const a = i * 2.4, k = L.L.filter((c) => L.alive[c.i])[0]; if (!k) break; const c = Math.cos(o.yaw), q = Math.sin(o.yaw); void a; game.destroy.hit(o.x + k.c[0] * c + k.c[2] * q, o.y + k.c[1], o.z - k.c[0] * q + k.c[2] * c, 4.6, 2.6); } if (L.left > n0 * .3) bad.push([o.m, L.left, n0]); } run(3); return { kinds: Object.keys(seen).length, bad, bodies: game.destroy.bodies.length }; });
     ok(r.kinds >= 24 && !r.bad.length && r.bodies <= 170, 'some buildings cannot be destroyed', r);

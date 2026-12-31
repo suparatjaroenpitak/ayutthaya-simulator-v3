@@ -29,6 +29,27 @@ export class Physics {
   /** Collision boxes of a building: intact list, or what is left of it. */
   boxes(o) { return this.damaged.get(o)?.boxes ?? A.models[o.m].col; }
 
+  /** What stops a look or a shot. Buildings can be entered, so their walls, floors and roofs count, not their outline. */
+  solids(o) {
+    const m = A.models[o.m], d = this.damaged.get(o);
+    if (!m.top) return d ? d.live() : (m.sol ??= m.chunks.map((q) => q.slice(4)));
+    return d ? (d.solid ??= [...d.boxes, ...d.tops]) : (m.sol ??= [...m.col, ...m.top]);
+  }
+
+  /** Is this point inside the walls of a building ? Under its roof, with walls on three sides at least: shop fronts are open. */
+  indoors(x, y, z) {
+    for (const o of this.world.near(x, z)) {
+      const m = A.models[o.m];
+      if (!m.rooms) continue;
+      const c = Math.cos(o.yaw), s = Math.sin(o.yaw), dx = x - o.x, dz = z - o.z, u = dx * c - dz * s, v = dx * s + dz * c, h = y - o.y;
+      if (u < m.min[0] || u > m.max[0] || v < m.min[2] || v > m.max[2]) continue;
+      const M = m.hall ??= m.col.filter((b) => b[4] - b[1] > 1.8 && Math.max(b[3] - b[0], b[5] - b[2]) > .8);   // walls: some on each of the four sides
+      if (!this.solids(o).some((b) => b[1] > h && u > b[0] && u < b[3] && v > b[2] && v < b[5])) continue;                     // open sky
+      if ([[0, 1], [0, -1], [1, 1], [1, -1]].filter(([a, g]) => M.some((b) => h > b[1] - .3 && h < b[4] && (a ? u > b[0] - 1.6 && u < b[3] + 1.6 && (g > 0 ? b[2] > v : b[5] < v) : v > b[2] - 1.6 && v < b[5] + 1.6 && (g > 0 ? b[0] > u : b[3] < u)))).length > 2) return o;
+    }
+    return null;
+  }
+
   /** Height under the feet. y = current height, step = how high one can step up. */
   floor(x, z, y, step = .5) {
     let h = M.landY(x, z);
@@ -80,8 +101,7 @@ export class Physics {
       const c = Math.cos(o.yaw), s = Math.sin(o.yaw), px = ox - o.x, pz = oz - o.z, P = [px * c - pz * s, oy - o.y, px * s + pz * c], D = [dx * c - dz * s, dy, dx * s + dz * c], m = A.models[o.m];
       const slab = (lo, hi) => { let a = 0, b = best; for (let i = 0; i < 3; i++) { const q = 1 / (D[i] || 1e-9), t0 = (lo[i] - P[i]) * q, t1 = (hi[i] - P[i]) * q; a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1)); } return a <= b ? a : 1e9; };
       if (slab(m.min, m.max) >= best) continue;
-      const dm = this.damaged.get(o), L = dm ? dm.live() : A.models[o.m].chunks.map((q) => q.slice(4));
-      for (const b of L) { const h = slab(b, b.slice(3)); if (h < best) { best = h; obj = o; } }
+      for (const b of this.solids(o)) { const h = slab(b, b.slice(3)); if (h < best) { best = h; obj = o; } }
     }
     if (dy < 0) { const t = (M.LAND - oy) / dy; if (t > 0 && t < best && M.sample(M.water, ox + dx * t, oz + dz * t) > 8) { best = t; obj = null; } const w = -oy / dy; if (w > 0 && w < best) { best = w; obj = null; } }
     return { t: best, o: obj };

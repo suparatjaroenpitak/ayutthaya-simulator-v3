@@ -318,6 +318,10 @@ class Game {
     U.uTime.value = this.time;
     this.cam.update(dt);
     const w = this.world, c = this.cam.c, cx = c.position.x, cz = c.position.z, D = w.detail, p = this.player;
+    // indoors: the eye gets used to the dark, the ceiling lamps are on
+    const cc = c.position, hall = !p.car && this.phys.indoors(p.x, p.y + 1, p.z);
+    U.uIn.value = clamp(U.uIn.value + ((this.hall = !!hall && !!this.phys.indoors(cc.x, cc.y, cc.z)) ? 1 : -1) * dt * 2.5, 0, 1);
+    this.R.toneMappingExposure = 1.05 * (1 + .55 * U.uIn.value);
     this.weather.draw(c);
     w.time(this.hour, p);
     w.begin(c);
@@ -347,7 +351,9 @@ class Game {
     if ((this.lampT = (this.lampT ?? 0) - 1) < 0) {
       this.lampT = 12;
       const p = this.player, L = night > .3 ? [...this.world.postsNear(p.x, p.z, 45)].filter((o) => o.m === 'lamp').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)) : [];
+      if (U.uIn.value > 0) this.lampT = 0;
       this.street.forEach((q, i) => { const o = L[i]; q.intensity = o ? 170 * night : 0; if (o) q.position.set(o.x + Math.sin(o.yaw) * 1.5, M.LAND + 6, o.z + Math.cos(o.yaw) * 1.5); });
+      if (U.uIn.value > 0 && this.street[0]) { const q = this.street[0]; q.intensity = 16 * U.uIn.value; q.position.set(p.x + Math.sin(this.cam.yaw) * .8, p.y + 2.35, p.z + Math.cos(this.cam.yaw) * .8); }
     }
     const l = this.lampL, c = this.player.car, n = U.uNight.value;
     l.visible = !!c && n > .35;
@@ -382,7 +388,7 @@ async function main() {
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
   try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low'); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
   const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js')]);
-  M = g.M = map;
+  M = g.M = map; g.A = A;
   await D.Destroy.init();
   g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad;
   g.ui = new Ui.Ui(g); g.ui.progress(.9);

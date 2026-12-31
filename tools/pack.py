@@ -11,6 +11,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from im3d import geo
 import ultra
+import interiors
 
 KEEP = ("puff", "smooth", "uvraw", "slot", "fine")
 LAYERS = {l["name"]: i for i, l in enumerate(json.loads((paths.OUT / "layers.json").read_text()))}
@@ -258,6 +259,34 @@ def boxes(geos):
     return [[round(float(v), 2) for v in b] for b in out]
 
 
+def roofs(geos):
+    """Sloping roofs have no walking collision; for the camera and for shots they are a staircase of boxes."""
+    out = []
+    for g in geos:
+        a, b = g.bounds()
+        if g.col or hasattr(g, "puff") or np.sort(b - a)[1] < 1.2:
+            continue
+        best = None
+        for ax in (0, 1):
+            q, n = [], 5
+            for i in range(n):
+                lo, hi = Vector(a), Vector(a)
+                lo[ax], hi[ax] = a[ax] + (b[ax] - a[ax]) * i / n, a[ax] + (b[ax] - a[ax]) * (i + 1) / n
+                no = Vector(np.eye(3)[ax])
+                m = side(g.bm, lo, no, True)
+                k = side(m, hi, no, False)
+                P = np.array([v.co for v in k.verts])
+                m.free()
+                k.free()
+                if len(P):
+                    q.append((P.min(0), P.max(0)))
+            t = sum(v[2] - u[2] for u, v in q)
+            if best is None or t < best[0]:
+                best = (t, q)
+        out += [[round(float(v), 2) for v in (u[0], u[2], -w[1], w[0], w[2], -u[1])] for u, w in best[1]]
+    return out
+
+
 def cell_centre(geos):
     q = np.array([g.bounds() for g in geos])
     a, b = q[:, 0].min(0), q[:, 1].max(0)
@@ -287,6 +316,7 @@ class Pack:
             ultra.install(s.ns, hd)
             s.ns["R"] = np.random.default_rng(sum(map(ord, name)))
             ultra.RH = np.random.default_rng(len(name))
+            interiors.ROOMS.clear()
             geos = geos()
         return flat(geos)
 
@@ -295,28 +325,41 @@ class Pack:
         if s.k % s.shard[1] != s.shard[0] or (s.only and name not in s.only):
             return
         geos0 = s._make(name, geos, False)
+        rooms = [[round(x, 2), round(z, 2), round(-y, 2)] for x, y, z in interiors.ROOMS]
         s.v, s.i, s.nv, s.ni = [], [], 0, 0
-        planes = planes_of(geos0, chunk, len(name)) if chunk else None
+        planes = planes_of([g for g in geos0 if not getattr(g, "inside", False)], chunk, len(name)) if chunk else None
         e = s._ultra(name, geos0, s._make(name, geos, True), planes, reach) if s.hd else s._base(name, geos0, kind, planes, l1, l2, lods, reach, meta)
+        if rooms and not s.hd:
+            e["rooms"] = rooms
+        if s.hd:
+            for g in geos0:
+                if g.bm.is_valid:
+                    g.bm.free()
         s.out.append((s.k, name, e, np.concatenate(s.v), np.concatenate(s.i)))
-        print(f"{name:16s} tris {[r[3] // 3 for r in e['lod']]} chunks {len(e.get('chunks', []))} {e.get('size', '')}", flush=True)
+        print(f"{name:16s} tris {[r[3] // 3 for r in e['lod']]} inside {e.get('in', [0] * 4)[3] // 3} boxes {len(e.get('col', []))} chunks {len(e.get('chunks', []))} {e.get('size', '')}", flush=True)
 
     def _base(s, name, geos, kind, planes, l1, l2, lods, reach, meta):
-        B = np.array([g.bounds() for g in geos])
+        shell_ = [g for g in geos if not getattr(g, "inside", False)]           # closed doors included: for the far levels
+        inner, geos = [g for g in geos if getattr(g, "inside", False)], [g for g in geos if not getattr(g, "ghost", False)]
+        B = np.array([g.bounds() for g in shell_])
         lo, hi = B[:, 0].min(0), B[:, 1].max(0)
         bvh = tree_of(geos)
         lods = [flat(x) for x in lods()] if callable(lods) else lods
-        lv = [geos, *(lods if lods else [lod(geos, *l1), lod(geos, *l2)])]
+        lv = [[g for g in geos if g not in inner] if inner else geos, *(lods if lods else [lod(shell_, *l1), lod(shell_, *l2)])]
         if kind in ("building", "temple", "ruin"):                # seen from several hundred metres: only what makes the outline
             m = min(1.3, .09 * float(max(hi - lo)))
-            big = [g for g in geos if np.sort(np.subtract(*g.bounds()[::-1]))[1] > m]
-            q, tri = lod(big or geos, 0, .12), lambda G: sum(len(f.verts) - 2 for g in flat(G) for f in g.bm.faces)
+            big = [g for g in shell_ if np.sort(np.subtract(*g.bounds()[::-1]))[1] > m]
+            q, tri = lod(big or shell_, 0, .12), lambda G: sum(len(f.verts) - 2 for g in flat(G) for f in g.bm.faces)
             if tri(q) < .8 * tri(lv[2]):
                 lv.append(q)
         e = {"kind": kind, "size": [round(float(x), 3) for x in (hi - lo)], "min": [round(float(x), 3) for x in (lo[0], lo[2], -hi[1])],
              "max": [round(float(x), 3) for x in (hi[0], hi[2], -lo[1])], "lod": [s._put(flat(g), bvh if i == 0 or not lods else tree_of(flat(g)), reach) for i, g in enumerate(lv)], **meta}
         if kind in ("building", "temple", "ruin"):
             e["col"] = boxes(geos)
+            if kind != "ruin":
+                e["top"] = roofs([g for g in geos if g not in inner])
+        if inner:
+            e["in"] = s._put(inner, bvh, reach)
         if planes is not None:
             cells = fracture(geos, planes)
             e["chunks"] = []
@@ -330,22 +373,30 @@ class Pack:
     def _ultra(s, name, base, geos, planes, reach):
         """One vertex block; the index list is sorted by fracture chunk (same numbering as the base model), so the whole model
         and every broken state are ranges of the same data. Big faces are really cut, fine relief is shared out by triangle."""
+        base, geos = ([g for g in q if not getattr(g, "ghost", False)] for q in (base, geos))
         bvh = tree_of(geos)
         if planes is None:
             return {"lod": [s._put(geos, bvh, reach)]}
-        ref = fracture(base, planes)
+        def cut(gs):                                             # one part at a time: thousands of open meshes do not fit in memory
+            for g in gs:
+                cells = fracture([g], planes)
+                g.bm.free()
+                yield cells
+                for q in cells.values():
+                    for x in q:
+                        x.bm.free()
+        ref = {k for c in cut(base) for k in c}
         keys = sorted(ref)
-        cen = np.array([cell_centre(ref[k]) for k in keys])
         near = lambda k: keys.index(k) if k in ref else int(np.argmin(((np.array(k) - keys) ** 2).sum(1)))  # noqa: E731
-        coarse = fracture([g for g in geos if not getattr(g, "fine", False)], planes)
         V, I, C, n = [], [], [], 0
-        for k in coarse:
-            v, i = soup(coarse[k], bvh, reach)
-            V.append(v)
-            I.append(i + n)
-            C.append(np.full(len(i) // 3, near(k)))
-            n += len(v)
-        fine = [g for g in geos if getattr(g, "fine", False)]
+        coarse, fine = [g for g in geos if not getattr(g, "fine", False)], [g for g in geos if getattr(g, "fine", False)]
+        for cells in cut(coarse):
+            for k, q in cells.items():
+                v, i = soup(q, bvh, reach)
+                V.append(v)
+                I.append(i + n)
+                C.append(np.full(len(i) // 3, near(k)))
+                n += len(v)
         if fine:
             v, i = soup(fine, bvh, reach)
             p = np.stack([v["p"][:, 0], -v["p"][:, 2], v["p"][:, 1]], 1)[i].reshape(-1, 3, 3).mean(1)
@@ -357,7 +408,8 @@ class Pack:
             I.append(i + n)
             C.append(np.array([near(tuple(int(x) for x in q)) for q in u])[inv.ravel()])
         V, I, C = np.concatenate(V), np.concatenate(I).reshape(-1, 3), np.concatenate(C)
-        del cen
+        for g in fine:
+            g.bm.free()
         o = np.argsort(C, kind="stable")
         r = s._arr(V, I[o].ravel().astype(np.uint32))
         cnt = np.bincount(C, minlength=len(keys))
@@ -380,15 +432,17 @@ def run(part, fn, ns, argv):
         fn(P)
         tmp(k).write_bytes(pickle.dumps(P.out))
         return
-    ps = [subprocess.Popen([sys.executable, *sys.argv, f"--shard={k}"]) for k in range(4)]
-    if any([p.wait() for p in ps]):
+    bad = 0
+    for ks in ((0, 1), (2, 3)) if hd else (range(4),):               # the ultra models need several GB each
+        bad += sum(p.wait() != 0 for p in [subprocess.Popen([sys.executable, *sys.argv, f"--shard={k}"]) for k in ks])
+    if bad:
         sys.exit(f"{part}: a build process failed")
     res = sorted((x for k in range(4) for x in pickle.loads(tmp(k).read_bytes())), key=lambda x: x[0])
     for k in range(4):
         tmp(k).unlink()
     V, I, M, nv, ni = [], [], {}, 0, 0
     for _, name, e, v, i in res:
-        for r in e["lod"] + e.get("chunks", []):
+        for r in e["lod"] + e.get("chunks", []) + ([e["in"]] if "in" in e else []):
             r[0] += nv
             r[2] += ni
         M[name] = e

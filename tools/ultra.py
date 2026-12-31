@@ -9,6 +9,7 @@ from mathutils import Vector, noise
 from im3d import geo
 import architecture_kit as ak
 import hard_surface_kit as hk
+import interiors as it
 
 RH = np.random.default_rng(99)          # extra detail has its own dice: the base model must break in the same places
 
@@ -189,17 +190,12 @@ def wall(ns):
                         out += [g.move(c + s * (w / 2 + .09) + (0 if s > 0 else 0), y - .05, z).nocol() for g in ak.shutter_leaf(w / 2 - .02, h, .035, "PaintedWood#7a4a2a", "Steel", 7, s) if g.mat != "Steel"]
                 elif h > 1.1 and w < 1.7:                                            # iron bars
                     out += [geo.cylinder(.009, h, 6, 0, 1, "Steel").move(x + w * (i + .5) / 6, y - .01, z).nocol() for i in range(6)]
-            elif k == "d":
-                out += [g.move(x + .05, .02, z).nocol() for g in ak.door_leaf(w - .1, h - .05, .045, "PaintedWood#8a5a34", "Steel", 3) if g.mat != "Steel"] + [geo.sphere(.032, 8, 6, "Steel").move(c + w * .36, y, z + 1).nocol()]
-                out += [box(x + s, 0, z, .1, t + .08, h, trim if "Wood" in trim else frame) for s in (0, w)] + [box(c, 0, z + h - .05, w + .2, t + .08, .1, trim if "Wood" in trim else frame), box(c, y - .12, z, w + .2, .3, .05, "Concrete")]
-            elif k == "s":
-                n = max(8, round(h / .1))
-                g = geo.sheet(lambda u, v, x=x, z=z, w=w, h=h, n=n: (x + w * u, .03 - .012 * abs(math.sin(v * n * math.pi)), z + h * v), 1, n * 4, .006, "PaintedMetal#c3c8ca")
-                g.smooth, g.fine = 50, True
-                out += [g.nocol(), box(c, y - .1, z + h - .02, w + .1, .3, .3, "PaintedMetal#8d9296", .03), box(c, 0, z, w, .06, .09, "Steel")] + [box(x + s, -.01, z, .07, .1, h, "Steel") for s in (.02, w - .02)] + [box(c, -.02, z + .5, .16, .05, .05, "Steel")]
-            elif k == "g":
-                out += [B(c, .01, z, w, .03, h, "Window*")] + [box(x + w * i / 4, 0, z, .06, .1, h, "Steel") for i in range(5)] + [box(c, 0, z + q, w, .1, .07, "Steel") for q in (0, h * .78, h - .07)]
-                out += [geo.sweep([(c + s, -.05, z + .8), (c + s, -.11, z + .84), (c + s, -.11, z + 1.4), (c + s, -.05, z + 1.44)], .014, 8, "Steel") for s in (-.12, .12)]
+            elif k in "dsg":
+                out += it.opening(k, x, z, w, h, t, trim if k == "d" and "Wood" in trim else frame, ns["far"])
+                if k == "d":
+                    out += [box(x + q, y - .01, z, .1, .06, h, trim if "Wood" in trim else frame) for q in (-.03, w + .03)] + [box(c, y - .01, z + h, w + .2, .08, .1, trim if "Wood" in trim else frame), box(c, y - .12, z, w + .2, .3, .05, "Concrete")]
+                elif k == "s":
+                    out += [geo.cylinder(.13, w, 14, .004, 1, "PaintedMetal#c3c8ca").rot("Y", 90).move(x, .12, z + h - .16).nocol()]
         return out
     return fn
 
