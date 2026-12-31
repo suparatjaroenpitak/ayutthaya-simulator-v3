@@ -16,6 +16,7 @@ vec3 viewPos(vec2 uv, float d){ vec4 p = uInv * vec4(vec3(uv, d) * 2. - 1., 1.);
 float linZ(float d){ return uProj[3][2] / (d * 2. - 1. + uProj[2][2]); }          // positive distance in front of the camera
 vec3 toUv(vec3 p){ vec4 q = uProj * vec4(p, 1.); return vec3(q.xy / q.w * .5 + .5, q.w); }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+vec3 ok(vec3 c){ return c.r < 6e4 && c.g < 6e4 && c.b < 6e4 && c.r > -6e4 && c.g > -6e4 && c.b > -6e4 ? c : vec3(0.); }   // one broken pixel must never reach its neighbours or the next picture
 float dither(float k){ return fract(ign(gl_FragCoord.xy + k * 17.31) + uFrame * .61803399); }
 `;
 const TRACE = COMMON + /* glsl */`
@@ -41,7 +42,7 @@ void main(){
       float dz = uv.z - linZ(textureLod(tDepth, uv.xy, 0.).r);
       if (dz > .01 + dist * .001 && dz < .35 + R * k * .6) {
         float f = 1. - k; occ += .35 + .65 * f;
-        vec3 c = textureLod(tColor, uv.xy, 0.).rgb; gi += min(c, vec3(4.)) * (.35 + .65 * f);
+        vec3 c = ok(textureLod(tColor, uv.xy, 0.).rgb); gi += min(c, vec3(4.)) * (.35 + .65 * f);
         break;
       }
     }
@@ -74,7 +75,7 @@ void main(){
 const COMPOSE = COMMON + /* glsl */`
 out vec4 o0; uniform sampler2D tA, tB; uniform float uSunK, uAO;
 void main(){
-  vec4 c = textureLod(tColor, vUv, 0.); float d = textureLod(tDepth, vUv, 0.).r; o0 = vec4(c.rgb, 1.);
+  vec4 c = textureLod(tColor, vUv, 0.); c.rgb = ok(c.rgb); float d = textureLod(tDepth, vUv, 0.).r; o0 = vec4(c.rgb, 1.);
   if (d >= .99999) return;
   float z = linZ(d), w = 0.; vec4 a = vec4(0.); float s = 0.; vec2 px = 1. / vec2(textureSize(tA, 0));
   for (int i = 0; i < 4; i++) { vec2 u = vUv + (vec2(i & 1, i >> 1) - .5) * px; vec2 b = textureLod(tB, u, 0.).xy; float k = 1. / (.02 + abs(b.y - z) / z * 20.); a += textureLod(tA, u, 0.) * k; s += b.x * k; w += k; }
@@ -92,7 +93,7 @@ void main(){
   if (dist > 420.) return;
   float a = 6.2831853 * dither(4.), s = rough * rough * .55 * sqrt(dither(8.));
   vec3 r = normalize(reflect(v, n) + (abs(n.y) < .9 ? cross(n, vec3(0., 1., 0.)) : vec3(1., 0., 0.)) * cos(a) * s + vec3(0., 1., 0.) * sin(a) * s * .8);
-  float nv = max(0., -dot(n, v)), f = inf.a + (1. - inf.a) * pow(1. - nv, 5.); f *= pow(1. - rough / .5, .7);
+  float nv = clamp(-dot(n, v), 0., 1.), f = inf.a + (1. - inf.a) * pow(1. - nv, 5.); f *= pow(1. - rough / .5, .7);
   if (f < .012 || dot(r, n) <= 0.) return;
   p += n * (.02 + dist * .002);
   float t = 0., st = .08 + dist * .012, j = dither(21.), last = 0.; bool hit = false; vec3 uv = vec3(0.);
@@ -108,7 +109,7 @@ void main(){
   if (textureLod(tDepth, uv.xy, 0.).r >= .99999) return;
   vec2 e = smoothstep(vec2(0.), vec2(.09), uv.xy) * (1. - smoothstep(vec2(.91), vec2(1.), uv.xy));
   float k = f * e.x * e.y * (1. - smoothstep(.55, .95, dot(r, -v))) * (1. - smoothstep(300., 420., dist));
-  vec3 h = textureLod(tColor, uv.xy, 0.).rgb, tint = mix(vec3(1.), c.rgb / max(max(c.r, max(c.g, c.b)), .05), smoothstep(.2, .8, inf.a));
+  vec3 h = ok(textureLod(tColor, uv.xy, 0.).rgb), tint = mix(vec3(1.), c.rgb / max(max(c.r, max(c.g, c.b)), .05), smoothstep(.2, .8, inf.a));
   o0.rgb = mix(c.rgb, min(h, vec3(12.)) * tint, clamp(k, 0., .97));
 }`;
 const SHAFT = COMMON + /* glsl */`
@@ -124,12 +125,12 @@ vec3 hist(vec2 uv){                                                       // sha
   vec2 p = uv * uOut, c = floor(p - .5) + .5, f = p - c, w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f), w12 = w1 + w2;
   vec2 a = (c - 1.) / uOut, b = (c + w2 / w12) / uOut, d = (c + 2.) / uOut;
   vec4 s = vec4(textureLod(tHist, vec2(b.x, a.y), 0.).rgb, 1.) * w12.x * w0.y + vec4(textureLod(tHist, vec2(a.x, b.y), 0.).rgb, 1.) * w0.x * w12.y + vec4(textureLod(tHist, b, 0.).rgb, 1.) * w12.x * w12.y + vec4(textureLod(tHist, vec2(d.x, b.y), 0.).rgb, 1.) * w3.x * w12.y + vec4(textureLod(tHist, vec2(b.x, d.y), 0.).rgb, 1.) * w12.x * w3.y;
-  return max(vec3(0.), s.rgb / s.a);
+  return max(vec3(0.), ok(s.rgb / s.a));
 }
 void main(){
   vec2 q = vUv * uRes, base = floor(q); vec3 m1 = vec3(0.), m2 = vec3(0.), cur = vec3(0.); float w = 0., best = 1., close = 0.; vec2 bu = vUv;
   for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
-    ivec2 t = clamp(ivec2(base) + ivec2(i, j), ivec2(0), ivec2(uRes) - 1); vec3 c = yc(tm(texelFetch(tColor, t, 0).rgb)); float d = texelFetch(tDepth, t, 0).r;
+    ivec2 t = clamp(ivec2(base) + ivec2(i, j), ivec2(0), ivec2(uRes) - 1); vec3 c = yc(tm(ok(texelFetch(tColor, t, 0).rgb))); float d = texelFetch(tDepth, t, 0).r;
     vec2 o = vec2(t) + .5 - uJit - q; float k = exp(-dot(o, o) * 2.6);     // where this sample really was
     cur += c * k; w += k; m1 += c; m2 += c * c; close = max(close, k);
     if (d < best) { best = d; bu = (vec2(t) + .5) / uRes; }
