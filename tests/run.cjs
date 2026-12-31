@@ -368,6 +368,16 @@ const T = {
     await p.goto('about:blank'); await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); const b = await ev(() => game.set.q);
     ok(a === 'mob' && b === 'mid', 'after running out of memory', [a, b]);
   },
+  async mobilefull({ p, ev }) {
+    await p.waitForFunction(() => game.denseOf === 'mob' && !game.loadingDense, null, { timeout: 60000 });
+    // the full ultra level, picked by hand: a slow phone is taken back to its own level and gets the memory back; picked again it stays
+    const f = await ev(async () => { const g = game, A = g.A, P = g.pace, o = {}, nap = (c) => new Promise((ok) => { const i = setInterval(() => { if (c()) { clearInterval(i); ok(); } }, 50); }); g.crowd.maxPeds = g.crowd.maxCars = 0;
+      const pick = async () => { Object.assign(g.set, { q: 'ultra', rt: 'max', up: 'quality', own: true }); g.apply(); await nap(() => !g.loadingUltra && A.ultra); }; await pick(); for (let i = 0; i < 6; i++) g.render(.02); o.on = [!!A.models.shop3.geo.h, g.world.lush];
+      let t = 0; for (; t < 60 && g.set.q === 'ultra'; t += .06) P.tick(.06); o.after = t; o.q = g.set.q; await nap(() => !g.dropping && !g.loadingDense && g.denseOf === 'mob'); for (let i = 0; i < 6; i++) g.render(.02); o.off = [!!A.models.shop3.geo.h, !!A.models.man.geo.h, A.ultra, A.texN, !!g.post, g.world.hi];
+      g.set.q = 'ultra'; g.pace.heavy = false; o.again = (g.lighter(), g.set.q); g.set.q = 'mob'; return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(f));
+    ok(f.on.join() === 'true,true' && f.after < 12 && f.q === 'mob' && f.off.join() === 'false,true,false,512,false,20' && f.again === 'ultra', 'back from full ultra', f);
+  },
   /** No stutter: even time steps, a picture that fits the device, no shader built on the way, nothing drawn that nobody can see. */
   async smooth({ ev }) {
     const r = await ev(() => {
@@ -478,12 +488,12 @@ const T = {
 
 async function one(n) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });      // one browser each: pages of one browser share the renderer
-  const t0 = Date.now(), ph = { phone: [844, 390], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390] }[n], c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
+  const t0 = Date.now(), ph = { phone: [844, 390], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], mobilefull: [392, 872] }[n], c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   const ev = (f, a) => p.evaluate(f, a);
   try {
-    if (n === 'mobile') await c.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 8 }); if (location.protocol.startsWith('http') && !localStorage.getItem('krungkao-settings')) localStorage.setItem('krungkao-settings', JSON.stringify({ q: 'ultra', rt: 'max', up: 'quality' })); });      // a phone that had the full ultra level
+    if (n.startsWith('mobile')) await c.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 8 }); if (location.protocol.startsWith('http') && !localStorage.getItem('krungkao-settings')) localStorage.setItem('krungkao-settings', JSON.stringify({ q: 'ultra', rt: 'max', up: 'quality' })); });      // a phone that had the full ultra level
     await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=new]');
     await ev(() => { game.manual = true; window.run = (s, inp = {}, cb) => { game.input.read = () => ({ x: 0, z: 0, ...inp }); for (let t = 0; t < s; t += 1 / 40) { game.step(1 / 40); if (cb?.()) break; } delete game.input.read; game.render(1 / 40); }; window.go = (x, z, yaw = 0) => { const q = game.player; if (q.car) q.leave(); Object.assign(q, { down: 0, hp: 100, x, z, y: 2.3, yaw, vy: 0, speed: 0 }); game.cam.yaw = yaw; }; run(1); while (game.ui.talking) game.ui.nextTalk(); });
     await T[n]({ p, ev });

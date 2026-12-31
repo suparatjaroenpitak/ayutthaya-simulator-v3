@@ -209,7 +209,7 @@ async function densePack(p, step) {
       if (!m) continue;
       const pack = all ?? packGeometry(info, buf, false, split.get(k), true);
       if (split) await breathe(t);
-      m.geo.h = rangeGeometry(pack, [e.lod[0]]);
+      m.geo.h = rangeGeometry(pack, [e.lod[0]]); m.set = p;
       m.hd = { pack, chunks: e.chunks, lod: e.lod[0] };             // same chunk numbers as the base model
       if (p === 'people') m.flat = true;
     }
@@ -226,6 +226,16 @@ export async function sharper() {
   if (A.ultra) { c.dispose(); n.dispose(); return; }
   for (const [k, t] of [['uC', c], ['uN', n]]) { U[k].value.dispose(); U[k].value = t; }
   A.texN = 512;
+}
+
+/** A phone leaves the full ultra level: its textures and the dense models it cannot carry go. Gives the names of the models that lost theirs. */
+export async function dropUltra(keep) {
+  if (!A.ultra) return [];
+  A.ultra = false; A.texN = 0;
+  try { await sharper(); } catch (e) { A.ultra = true; throw e; }
+  const L = Object.values(A.models).filter((m) => m.set && !keep.includes(m.set));
+  for (const m of L) { delete fine[m.set]; delete m.geo.h; delete m.geo.x; m.hd = m.set = undefined; }
+  return L.map((m) => m.id);
 }
 
 /** The ultra set: 1024 px textures with height, and the dense level of every model. About 60 MB, once. */

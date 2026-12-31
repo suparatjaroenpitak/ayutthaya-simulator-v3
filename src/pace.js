@@ -35,6 +35,7 @@ export class Pace {
       const back = T.d > 0 ? m > T.m * .94 : m > SOON;
       if (back) { this.i[T.k] -= T.d; this.set(T.k); this.wait = .6; if (T.d > 0) this.dead[T.k] = this.t + 60; else this.no = this.t + 120; return; }
     }
+    if (this.heavy && m > .038 && ++this.lost > 1) { this.lost = 0; this.stuck?.(); return; }          // a level made for stronger devices: do not try for long
     if (m > SOON) {
       this.fine = 0;
       const can = { px: this.i.px < (m > BAD ? PX.length - 1 : 2) && this.t > this.dead.px, work: this.i.work < WORK.length - 1 && this.t > this.dead.work }, k = can.px ? 'px' : can.work ? 'work' : null;

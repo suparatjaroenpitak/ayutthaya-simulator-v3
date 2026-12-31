@@ -22,4 +22,5 @@ export function mat(x, y, z, yaw = 0, s = 1, sy = s) {
   return [c, 0, -t, 0, 0, sy, 0, 0, t, 0, c, 0, x, y, z, 1];
 }
 /** What each level switches on: screen-space ray tracing and temporal upscaling can be changed one by one. */
+export const NAMES = { low: 'ต่ำ', mid: 'กลาง', mob: 'อัลตรามือถือ', high: 'สูง', ultra: 'อัลตราเต็ม' };
 export const LEVEL = { low: { rt: 'off', up: 'off' }, mid: { rt: 'off', up: 'off' }, mob: { rt: 'off', up: 'off' }, high: { rt: 'on', up: 'quality' }, ultra: { rt: 'max', up: 'quality' } };

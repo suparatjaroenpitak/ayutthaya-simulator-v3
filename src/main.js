@@ -7,10 +7,10 @@ import '@fontsource/sarabun/thai-700.css';
 import '@fontsource/sarabun/latin-700.css';
 import * as THREE from 'three';
 import * as Dr from './doors.js';
-import { A, ALL, loadAll, loadDense, loadUltra, mobileSet, sharper, SMALL, U } from './assets.js';
+import { A, ALL, loadAll, loadDense, loadUltra, dropUltra, mobileSet, sharper, SMALL, U } from './assets.js';
 import { Post } from './post.js';
 import { GUNS, reload } from './guns.js';
-import { clamp, damp, lerp, LEVEL, mat, wrap } from './util.js';
+import { clamp, damp, lerp, LEVEL, NAMES, mat, wrap } from './util.js';
 
 const KEY = 'krungkao-save', SETKEY = 'krungkao-settings';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { const old = localStorage.getItem(k); if (old) localStorage.setItem(k + '.bak', old); localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
@@ -117,12 +117,13 @@ class Game {
     const q = new URLSearchParams(location.search).get('q') ?? guess();
     this.set = { q, ...LEVEL[q], sens: 1, snd: true, fps: false, blood: true, drv: 'wheel', hold: true, ...store.get(SETKEY) };
     if (!LEVEL[this.set.q]) this.set.q = 'mid';
+    this.coarse = matchMedia('(pointer: coarse)').matches; this.kept = {};
     // the full ultra level is made for a graphics card: phones and tablets that had it get their own, unless it is picked again in the menu
-    if (this.set.q === 'ultra' && !this.set.full && matchMedia('(pointer: coarse)').matches) Object.assign(this.set, { q: 'mob', ...LEVEL.mob });
-    if (store.get(HEAVY)) { store.set(HEAVY, 0); if (this.set.q === 'mob') { Object.assign(this.set, { q: 'mid', ...LEVEL.mid }); this.news = 'ครั้งก่อนเครื่องรับอัลตรามือถือไม่ไหว จึงใช้ระดับกลางแทน'; } }
+    if (this.set.q === 'ultra' && !this.set.own && this.coarse) Object.assign(this.set, { q: 'mob', ...LEVEL.mob });
+    if (store.get(HEAVY)) { store.set(HEAVY, 0); if (this.coarse && this.set.q !== 'low' && this.set.q !== 'mid') { const n = this.set.q === 'mob' ? 'mid' : 'mob'; Object.assign(this.set, { q: n, own: false, ...LEVEL[n] }); this.news = `ครั้งก่อนเครื่องรับภาพระดับนั้นไม่ไหว จึงใช้ระดับ${NAMES[n]}แทน`; } }
     addEventListener('pagehide', () => store.set(HEAVY, 0));      // left on purpose; a browser that ran out of memory does not get here
     if (this.set.rt === undefined) Object.assign(this.set, LEVEL[this.set.q]);
-    this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } }, () => { if (this.set.q !== 'mob' || this.loadingDense) return; Object.assign(this.set, { q: 'mid', ...LEVEL.mid }); this.apply(); this.ui.toast('เครื่องช้าเกินไปสำหรับอัลตรามือถือ จึงปรับเป็นระดับกลาง'); });
+    this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } }, () => this.lighter());
     this.vehicles = []; this.shots = []; this.timers = []; this.time = 0; this.hour = 8.5; this.day = 1; this.heat = 0; this.on = false; this.paused = false;
   }
 
@@ -135,10 +136,28 @@ class Game {
     this.cam.c.aspect = w / h; this.cam.c.updateProjectionMatrix();
   }
 
+  /** Phones and tablets: too slow with everything tried, so one level down. A level that the player picks again after that is left alone. */
+  lighter() {
+    const s = this.set, q = s.q, post = s.rt !== 'off' || s.up !== 'off', n = q === 'ultra' || q === 'high' || (q === 'mob' && post) ? 'mob' : q === 'mob' || (q === 'mid' && post) ? 'mid' : null;
+    if (!n || !this.coarse || this.kept[q] || this.loadingDense || this.loadingUltra) return;
+    this.kept[q] = true;
+    Object.assign(s, { q: n, own: false, ...LEVEL[n] });
+    this.apply();
+    this.ui.toast(n === q ? 'ภาพช้าเกินไป จึงปิด ray tracing และอัปสเกล' : `เครื่องช้าเกินไปสำหรับระดับ${NAMES[q]} จึงปรับเป็น${NAMES[n]}`);
+  }
+
+  /** Give the memory of the full ultra level back. */
+  async drop() {
+    if (this.dropping) return;
+    this.dropping = true;
+    try { for (const k of await dropUltra(mobileSet(MEM))) this.world.forget(k + 'h'); this.denseOf = null; } catch (e) { console.warn(e); return; } finally { this.dropping = false; }
+    this.apply();
+  }
+
   apply() {
     store.set(SETKEY, this.set);
     const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, mob: 2048, high: 3072, ultra: 4096 }[q];
-    if (q === 'ultra' && !A.ultra) this.ultra(); else if (q !== 'low') this.dense(q);
+    if (this.coarse && q !== 'ultra' && A.ultra) this.drop(); else if (q === 'ultra' && !A.ultra) this.ultra(); else if (q !== 'low') this.dense(q);
     const lush = this.world.lush = q === 'ultra' && A.ultra;
     this.world.hi = lush ? 38 : q === 'high' && this.denseOf === 'high' ? 24 : q === 'mob' && this.denseOf ? 20 : q === 'mid' && this.denseOf ? 12 : 0;      // metres
     this.world.xr = lush ? 13 : 0;
@@ -150,7 +169,7 @@ class Game {
     this.crowd.maxCars = { low: 12, mid: 24, mob: 16, high: 32, ultra: 36 }[q];
     this.crowd.maxPeds = { low: 18, mid: 42, mob: 24, high: 60, ultra: 70 }[q];
     this.sound.mute(!this.set.snd);
-    this.pace.reset(); this.scale = this.world.thrift = 1;
+    this.pace.reset(); this.pace.heavy = this.coarse && !this.kept[q] && q !== 'low' && (q === 'ultra' || q === 'high' || this.set.rt !== 'off' || this.set.up !== 'off'); this.scale = this.world.thrift = 1;
     this.size();
   }
 
@@ -158,12 +177,14 @@ class Game {
   async ultra() {
     if (this.loadingUltra) return;
     this.loadingUltra = true;
-    try { await loadUltra((f) => this.ui.note(`กำลังโหลดชุดภาพอัลตรา ${Math.round(f * 100)}%`)); this.apply(); this.ui.note(''); this.ui.toast('ชุดภาพอัลตราพร้อมแล้ว'); } catch (e) { console.warn(e); this.ui.note(''); this.ui.toast('โหลดชุดภาพอัลตราไม่สำเร็จ ใช้ระดับสูงแทน'); this.set.q = 'high'; this.apply(); }
-    this.loadingUltra = false;
+    if (this.coarse) store.set(HEAVY, 1);
+    try { await loadUltra((f) => this.ui.note(`กำลังโหลดชุดภาพอัลตรา ${Math.round(f * 100)}%`)); this.apply(); this.ui.note(''); this.ui.toast('ชุดภาพอัลตราพร้อมแล้ว'); } catch (e) { console.warn(e); this.ui.note(''); this.ui.toast('โหลดชุดภาพอัลตราไม่สำเร็จ ใช้ระดับสูงแทน'); if (this.set.q === 'ultra') this.set.q = this.coarse ? 'mob' : 'high'; Object.assign(this.set, LEVEL[this.set.q]); this.apply(); }
+    this.loadingUltra = false; setTimeout(() => store.set(HEAVY, 0), 15000);
   }
 
   /** Mid and high draw the dense models near the camera too: the small sets on mid, everything on high. Loaded in the background. */
   async dense(q) {
+    if (this.dropping) return;
     if (A.ultra) { this.denseOf = 'high'; return; }
     if (this.denseOf === 'high' || this.denseOf === q || this.loadingDense) return;
     this.loadingDense = true;
