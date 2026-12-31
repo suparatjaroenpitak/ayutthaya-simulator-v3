@@ -33,7 +33,8 @@ export const NOISE = `
 uniform sampler2D uNoise;
 float vn(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uNoise, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }      // one read instead of four hashes
 float clouds(vec2 p, float t){ return mix(.58, 1.06, smoothstep(.30, .56, vn(p * .0062 + t * vec2(.012, .007)))); }`;
-const url = (p) => base + 'assets/' + p;
+const VER = typeof __ASSETS__ === 'undefined' ? {} : __ASSETS__;      // code of the content of every file, see vite.config: files of two versions never mix
+const url = (p) => base + 'assets/' + p + (VER[p] ? '?v=' + VER[p] : '');
 
 async function get(p, kind, onBytes) {
   const r = await fetch(url(p));
