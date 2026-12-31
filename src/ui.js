@@ -33,6 +33,7 @@ export class Ui {
     this.q = (s) => r.querySelector(s);
     this.mini = this.q('#mini canvas').getContext('2d');
     this.queue = [];
+    this.q('#quest').addEventListener('scroll', () => this.scrollQuest(this.q('#quest')._v), { passive: true });
     this.q('#nav').onclick = (e) => { e.currentTarget.blur(); this.g.nav.next(); };
     this.q('#talk').onclick = () => this.nextTalk();
     this.q('#turn button').onclick = () => { g.keep('upright', true); screen.orientation?.unlock?.(); };
@@ -106,8 +107,8 @@ export class Ui {
     show('#cross', !p.car && (['bomb', 'launcher'].includes(TOOLS[p.tool].id) || p.aiming || (p.gun && touch)));
     const j = g.jobs.status; show('#job', j); set('#job', j);
     const dk = g.gang.status, fs = g.farm.status, dark = dk && (g.nav.to?.k === 'gang' || (g.gang.mark && Math.hypot(g.gang.mark.x - p.x, g.gang.mark.z - p.z) < 30)),
-      two = (dark ? [dk, fs] : [fs, dk]).filter(Boolean), low = touch && innerHeight <= 480 && innerWidth > innerHeight, fq = g.gang.near ? dk : two.map((s, i) => (i && low ? s.slice(0, s.indexOf('</b>') + 4) : s)).join('<hr>');      // the story that is followed comes first; a low screen has room for the name of the other only
-    show('#quest', fq); set('#quest', fq);
+      two = (dark ? [dk, fs] : [fs, dk]).filter(Boolean), fq = g.gang.near ? dk : two.join('<hr>');      // the story that is followed comes first
+    show('#quest', fq); { const e = this.q('#quest'), y = touch ? e.scrollTop : 0; set('#quest', fq); if (y && e.scrollTop !== y) e.scrollTop = y; if (touch) this.scrollQuest(fq); }
     const nv = g.nav.text; show('#nav', nv); this.q('#side').classList.toggle('drive', !!p.car); if (nv) { set('#nav i', `<svg viewBox="0 0 24 24"><path d="${ARROW[nv.i]}"/></svg>`); this.q('#nav i').style.transform = `rotate(${nv.a}rad)`; this.q('#nav').style.setProperty('--c', nv.c); set('#nav b', nv.h); set('#nav small', nv.d || (touch ? 'แตะเพื่อเปิด' : 'กด N เพื่อเปิด')); this.q('#nav').classList.toggle('new', g.nav.ping > g.time); }
     const pad = this.q('#pad').classList, onFarm = g.farm.here && !p.car && !g.gang.near; pad.toggle('gun', !!p.gun); pad.toggle('farm', onFarm); pad.toggle('car', !!p.car); pad.toggle('keys', g.set.drv === 'keys'); const cb = this.q('#pad .b3'), ct = p.car ? 'ลง' : 'รถ'; if (cb.textContent !== ct) cb.textContent = ct;
     show('#fps', g.set.fps); if (g.set.fps) set('#fps', `${Math.round(g.fpsV ?? 0)} fps · ${NAMES[g.set.q]} · ${g.canvas.width}×${g.canvas.height}${g.post ? ` จาก ${g.post.iw}×${g.post.ih}` : ''}`);
@@ -129,6 +130,13 @@ export class Ui {
 
   /** Small text that floats up in the middle: a harvest. */
   pop(t) { const e = $('<em class="pop"></em>'); e.textContent = t; e.style.left = `${46 + Math.random() * 8}%`; this.q('#hud').append(e); setTimeout(() => e.remove(), 1000); }
+
+  /** The quest card moves under the thumb when it is longer than its place. It starts at the top again with a new quest, not with every number that changes. */
+  scrollQuest(t) {
+    const e = this.q('#quest'), k = String(t).match(/<b(?: [^>]*)?>.*?<\/b>/g)?.join() ?? '';
+    if (k !== this.questK) { this.questK = k; e.scrollTop = 0; }
+    e.classList.toggle('more', e.scrollHeight - e.clientHeight - e.scrollTop > 20);
+  }
 
   note(t) { const e = this.q('#note'); e.textContent = t; e.classList.toggle('hide', !t); }
 

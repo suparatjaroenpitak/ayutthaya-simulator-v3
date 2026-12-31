@@ -23,15 +23,21 @@ const T = {
     ok(!(await ev(() => game.paused)), 'still paused');
   },
   /** A phone held sideways: every step of both stories can be read in full, and the licence is ticked off. */
-  async questbox({ ev }) {
+  async questbox({ p, ev }) {
     const r = await ev(() => { const g = game, q = g.player, G = g.gang, f = g.farm, el = document.querySelector('#quest'), bad = [], o = {}, show = () => { g.ui.tm = 0; g.ui.update(.05); };
-      const fits = (n) => { show(); const e = el.getBoundingClientRect(); if (el.scrollHeight > el.clientHeight + 1 || e.bottom > innerHeight / 2 + 4) bad.push([n, el.scrollHeight, el.clientHeight, Math.round(e.bottom), el.innerText]); };
+      const fits = (n) => { show(); const e = el.getBoundingClientRect(), hr = el.querySelector('hr'), end = hr ? hr.offsetTop : el.scrollHeight; if (end > el.clientHeight - (el.classList.contains('more') ? 15 : -1) || e.bottom > innerHeight / 2 + 4) bad.push([n, end, el.scrollHeight, el.clientHeight, Math.round(e.bottom), el.innerText]); };
       g.gang.told = true; q.money = 27; q.licence = true; f.q = 3; f.on = true; f.prog = {}; G.q = 2; G.on = true; G.prog = {}; const d = G.desk; go(d.x, d.z); g.nav.focus = 'gang'; g.nav.off = false; g.nav.t = 0; g.step(.02); show(); o.text = el.innerText; o.now = G.now; o.nav = g.nav.options().find((x) => x.k === 'gang').t;
       q.guns.pistol.own = true; show(); o.owned = el.innerText; o.next = G.now; q.guns.pistol.own = false;
       go(0, 0); for (const k of ['farm', 'gang']) for (let i = 0; i < 8; i++) for (let j = 3; j < 15; j += k === 'farm' ? 1 : 4) { G.q = i; f.q = j; Object.defineProperty(g.nav, 'to', { value: { k, x: 9e3, z: 9e3, r: 1 }, configurable: true, writable: true }); fits(`${k} ${i} ${j}`); }
       o.bad = bad.slice(0, 4); o.n = bad.length; return o; });
     if (process.env.SHOW) console.log(JSON.stringify(r, null, 1));
     ok(/ปืนกระบอกแรก[^]*✓ ได้ใบอนุญาตแล้ว[^]*ซื้อปืน[^]*ขาดอีก ฿1,473[^]*ยิงเป้า/.test(r.text) && /^ซื้อปืน/.test(r.now) && r.nav === r.now && /✓ ซื้อปืน/.test(r.owned) && /^ยิงเป้า/.test(r.next), 'the first gun', r); ok(!r.n, 'quest text is cut off', [r.n, r.bad]);
+    // a real finger moves the card up and down, the camera stays where it is, and the numbers that change do not throw it back
+    await ev(() => { game.gang.q = 2; game.farm.q = 3; game.ui.tm = 0; game.ui.update(.05); window.Q = document.querySelector('#quest'); });
+    const b = await p.locator('#quest').boundingBox(), c = await p.context().newCDPSession(p), x = b.x + b.width / 2, at = () => ev(() => [Q.scrollTop, Q.scrollHeight - Q.clientHeight, Q.classList.contains('more'), game.cam.yaw, game.cam.pitch]);
+    const swipe = async (a, z) => { await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: a }] }); for (let i = 1; i <= 8; i++) await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: a + (z - a) * i / 8 }] }); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(700); };
+    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, 'questcard.png') }).catch(() => {}); const s0 = await at(); await swipe(b.y + b.height - 12, b.y - 40); const s1 = await at(); await ev(() => { game.player.money += 5; game.ui.tm = 0; game.ui.update(.05); }); const s2 = await at();
+    await swipe(b.y + 12, b.y + b.height + 60); const s3 = await at(); ok(s0[1] > 20 && s0[0] === 0 && s0[2] && s1[0] >= s1[1] - 20 && s1[0] > 20 && !s1[2] && s2[0] === s1[0] && s3[0] < 2 && s3[2] && s0[3] === s3[3] && s0[4] === s3[4], 'scrolling the quest card', [s0, s1, s2, s3]);
   },
   /** Q runs on its own, the camera steers, W, S or Q again stops it. */
   async autorun({ p, ev }) {
