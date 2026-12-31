@@ -1,6 +1,7 @@
 // The farm: plots, crops, barn, trade, debt, house, and the story that ties them together.
-import { CAPACITY, nearestRoad, Person, Vehicle } from './actors.js';
+import { nearestRoad, Person, Vehicle } from './actors.js';
 import { BUYS, CROPS, DEBT, DRY, FOLK, GOODS, HOUSES, landCost, MILL_FEE, QUESTS, RANKS, TILE, UPS } from './farmdata.js';
+import { FLEET } from './fleet.js';
 import * as M from './map.js';
 import { clamp, hash2, lin, mat } from './util.js';
 
@@ -96,7 +97,7 @@ export class Farm {
   price(k, at) { const b = BUYS[at][k]; if (!b) return 0; return Math.max(1, Math.round(GOODS[k].price * b * (.84 + .36 * hash2(this.g.day * 7 + k.length * 13 + k.charCodeAt(0), 5)) * Math.max(.45, Math.exp(-this.sold[k] / 90)))); }
 
   /** The vehicle used for transport: driven, or standing near. */
-  cart(r = 26) { const g = this.g, p = g.player; if (p.car && CAPACITY[p.car.kind]) return p.car; let b = null, q = r; for (const c of g.vehicles) if (CAPACITY[c.kind] && !c.driver && !c.dead && !c.sunk) { const d = dist(c, p) - (c.own ? 6 : 0); if (d < q && (c.own || c.cargo)) { q = d; b = c; } } return b; }
+  cart(r = 26) { const g = this.g, p = g.player; if (p.car && FLEET[p.car.kind]?.cap) return p.car; let b = null, q = r; for (const c of g.vehicles) if (FLEET[c.kind]?.cap && !c.driver && !c.dead && !c.sunk) { const d = dist(c, p) - (c.own ? 6 : 0); if (d < q && (c.own || c.cargo)) { q = d; b = c; } } return b; }
 
   sell(c, k, n, at) {
     const g = this.g;
@@ -114,7 +115,7 @@ export class Farm {
     const g = this.g, c = this.cart();
     if (!c) { g.ui.toast('เอารถมาจอดหน้ายุ้งก่อน'); return; }
     c.cargo ??= {};
-    const cap = CAPACITY[c.kind], mv = (k, n) => { n = n > 0 ? Math.min(n, this.store[k], cap - sum(c.cargo)) : Math.max(n, -(c.cargo[k] ?? 0)); if (!n) { if (sum(c.cargo) >= cap) g.ui.toast('รถเต็มแล้ว'); return; } this.store[k] -= n; c.cargo[k] = (c.cargo[k] ?? 0) + n; if (!c.cargo[k]) delete c.cargo[k]; if (n > 0) this.ev('load', n); g.sound.soft?.(); };
+    const cap = FLEET[c.kind]?.cap, mv = (k, n) => { n = n > 0 ? Math.min(n, this.store[k], cap - sum(c.cargo)) : Math.max(n, -(c.cargo[k] ?? 0)); if (!n) { if (sum(c.cargo) >= cap) g.ui.toast('รถเต็มแล้ว'); return; } this.store[k] -= n; c.cargo[k] = (c.cargo[k] ?? 0) + n; if (!c.cargo[k]) delete c.cargo[k]; if (n > 0) this.ev('load', n); g.sound.soft?.(); };
     g.ui.list(() => ({ h: 'ยุ้งข้าว', sub: `บนรถ ${sum(c.cargo)}/${cap} · ราคาที่เห็นคือราคาดีที่สุดวันนี้`, rows: Object.keys(GOODS).filter((k) => this.store[k] || c.cargo[k]).map((k) => ({ t: GOODS[k].name, d: `ในยุ้ง ${this.store[k]} · บนรถ ${c.cargo[k] ?? 0} · ${baht(Math.max(this.price(k, 'mill'), this.price(k, 'market')))}`, b: [['ลง', () => mv(k, -5), !c.cargo[k]], ['ขึ้น 5', () => mv(k, 5), !this.store[k]], ['ขึ้นหมด', () => mv(k, 999), !this.store[k]]] })), none: 'ยุ้งว่างอยู่ เก็บเกี่ยวก่อนแล้วค่อยกลับมา' }));
   }
 
@@ -144,7 +145,7 @@ export class Farm {
 
   stand() { if (this.standO) return; const o = this.standO = { m: 'farmstand', x: this.place.stand.x, y: M.LAND, z: this.place.stand.z + 3, yaw: 0, i: M.items.length, lm: 'farm' }; M.items.push(o); this.g.world.add(o); }
 
-  spawn(k) { const i = ['tuktuk', 'motorbike', 'pickup', 'tractor', 'harvester'].indexOf(k), c = new Vehicle(k, F.x - 11 + i * 5.2, F.z + (i > 2 ? 24 : 30), 0, k === 'tuktuk' ? lin(0x1257a5) : k === 'pickup' ? lin(0xc4161c) : [1, 1, 1]); c.keep = c.own = true; this.g.vehicles.push(c); return c; }
+  spawn(k) { const i = ['tuktuk', 'motorbike', 'pickup', 'tractor', 'harvester'].indexOf(k), c = new Vehicle(k, F.x - 11 + i * 5.2, F.z + (i > 2 ? 24 : 30), 0, FLEET[k].c?.[0] ?? [1, 1, 1]); c.keep = c.own = true; this.g.vehicles.push(c); return c; }
 
   setHouse(n) {
     const g = this.g, o = this.homeO, d = g.phys.damaged.get(o);

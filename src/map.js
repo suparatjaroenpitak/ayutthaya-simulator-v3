@@ -1,5 +1,6 @@
 // The 5 x 5 km map: a simplified Ayutthaya island (rivers, street grid, landmarks near their real relative places, 0.8 : 1).
 // x = east, z = south, metres. Built from a fixed seed, so every visit gives the same city.
+import { SHOW } from './fleet.js';
 import { A } from './assets.js';
 import { clamp, hash2, lerp, noise2, rng, smooth } from './util.js';
 
@@ -256,6 +257,9 @@ export function groundMix(x, z) {
 
 // ---------------------------------------------------------------- trees and street furniture
 const tree = (m, x, z, k = 1) => { const o = put(m, x, z, r() * 6.28, [lerp(.8, 1.1, r()), lerp(.85, 1.1, r()), lerp(.75, 1, r())], landY(x, z) - .05); o.s = k * lerp(.8, 1.2, r()); return o; };
+// the show yard next to the rice mill: all twenty road vehicles, free to take. Small ones in front, lorries and the bus behind.
+export const yard = { x: farm.mill.x + 50, z: farm.mill.z - 17 };
+export const show = SHOW.map((k, i) => [k, yard.x - 18.9 + (i % 10) * 4.2, yard.z + (i < 10 ? -8 : i === 19 ? 6 : i > 16 ? 4.2 : 3.2), Math.PI]);
 export const parked = [], stalls = [], piers = [];
 for (const e of edges) {
   if (e.cls === 'soi') { for (let s = 20; s < e.L - 15; s += 45) if (r() < .35) { const [x, z, dx, dz] = along(e, s); parked.push([x - dz * 2.1, z + dx * 2.1, Math.atan2(dx, dz)]); } continue; }
@@ -301,7 +305,7 @@ for (let k = 0; k < 900; k++) { const x = (r() - .5) * 4900, z = (r() - .5) * 49
   F('buffalo', 47, 14, .6); F('buffalo', 54, 4, -1.2); F('buffalo_lie', 42, -2, 2.1); F('haystack', 34, 6, 1); F('haystack', 38, 12, 2);
   for (const [m, x, z, k] of [['mango', -60, 40, 1], ['raintree', 50, 34, .9], ['coconut', -61, 20, 1], ['coconut', -58, -14, .9], ['banana', -60, -4, 1], ['banana', -57, 32, 1], ['sugarpalm', 30, -34, 1], ['sugarpalm', 62, -22, 1.1], ['bougainvillea', -33, 41, .7], ['mango', 36, -14, .9]]) tree(m, farm.x + x, farm.z + z, k);
   for (let k = 0; k < 60; k++) { const a = r() * 6.28, q = 60 + r() * 260, x = farm.x + Math.cos(a) * q, z = farm.z + Math.sin(a) * q; if (FIELD(x, z) > .9 && free(x, z, 1, 1)) F('egret', x - farm.x, z - farm.z, r() * 6.28); }
-  paved.push([farm.mill.x, farm.mill.z - 18, 46, 32, 0, 1]);
+  paved.push([farm.mill.x, farm.mill.z - 18, 46, 32, 0, 1], [yard.x, yard.z, 45, 25, 0, 1]);
 }
 for (let k = 0; k < 110; k++) { const a = r() * 6.28, q = .5 + r() * .42, x = LAKE.x + Math.cos(a) * LAKE.a * q, z = LAKE.z + Math.sin(a) * LAKE.b * q; if (sample(water, x, z) < -4) put('lotus', x, z, a, undefined, 0); }
 put('sala', LAKE.x, LAKE.z - 25, 0, undefined, landY(LAKE.x, LAKE.z - 25));

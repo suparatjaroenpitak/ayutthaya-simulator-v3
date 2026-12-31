@@ -22,10 +22,22 @@ const T = {
     ok(!(await ev(() => game.paused)), 'still paused');
   },
   async drive({ ev }) {
-    const r = await ev(() => { const n = game.near(700, -188), q = game.M.along(n.e, 20), y = Math.atan2(q[2], q[3]), out = {}; for (const k of ['sedan', 'hatch', 'pickup', 'van', 'police', 'truck', 'motorbike', 'tuktuk']) { game.crowd.maxCars = 0; game.vehicles.length = 0; const c = new game.Vehicle(k, q[0] + 2.7 * q[3], q[1] - 2.7 * q[2], y); game.vehicles.push(c); go(c.x, c.z); game.player.enter(c); run(3, { z: 1 }); const v = c.v; run(3, { z: -.6 }); out[k] = [v, Math.hypot(c.x - q[0], c.z - q[1])]; game.player.leave(); } return out; });
+    const r = await ev(() => { const n = game.near(700, -188), q = game.M.along(n.e, 20), y = Math.atan2(q[2], q[3]), out = {}; for (const k of [...new Set(game.M.show.map((q) => q[0])), 'police', 'truck', 'motorbike']) { game.crowd.maxCars = 0; game.vehicles.length = 0; const c = new game.Vehicle(k, q[0] + 2.7 * q[3], q[1] - 2.7 * q[2], y); game.vehicles.push(c); go(c.x, c.z); game.player.enter(c); run(3, { z: 1 }); const v = c.v; run(3, { z: -.6 }); out[k] = [v, Math.hypot(c.x - q[0], c.z - q[1])]; game.player.leave(); } return out; });
     for (const [k, [v, d]] of Object.entries(r)) ok(v > 5 && d > 5, `${k} does not drive`, r[k]);
     const b = await ev(() => { const q = game.M.piers[0]; go(q.x, q.z); run(.6); const c = game.vehicles.find((v) => v.boat); game.player.enter(c); run(5, { z: 1 }); return [c.v, game.M.sample(game.M.water, c.x, c.z)]; });
     ok(b[0] > 4 && b[1] < 0, 'boat', b);
+  },
+  async cars({ ev }) {
+    const r = await ev(() => {
+      const M = game.M, Y = M.yard, o = { bad: [] }; game.crowd.maxPeds = 0; go(Y.x, Y.z - 16); run(1);
+      const V = game.vehicles.filter((c) => String(c.spot).startsWith('s')); o.yard = new Set(V.map((c) => c.kind)).size;
+      for (const a of V) for (const b of V) if (a.id < b.id && Math.abs(a.x - b.x) < (a.W + b.W) / 2 && Math.abs(a.z - b.z) < (a.L + b.L) / 2) o.bad.push(a.kind + ' in ' + b.kind);
+      for (const c of V) { if (!c.m.glass && c.kind !== 'formula') o.bad.push(c.kind + ' without glass'); }
+      const c = V.find((q) => q.kind === 'songthaew'); game.player.enter(c); o.job = game.jobs.action()?.label; o.heat = game.heat; game.player.leave();
+      go(640, -188); game.crowd.maxCars = 24; const seen = new Set(); for (let i = 0; i < 6; i++) { game.crowd.warm = false; game.vehicles = game.vehicles.filter((q) => !q.ai); game.crowd.t = -1; run(.1); for (const q of game.vehicles) if (q.ai) seen.add(q.kind); } o.seen = [...seen];
+      return o;
+    });
+    ok(r.yard === 20 && !r.bad.length && r.job?.includes('สองแถว') && r.heat === 0 && r.seen.length >= 12 && !r.seen.includes('formula'), 'vehicles', r);
   },
   async destroy({ ev }) {
     const r = await ev(() => { game.police.spawn = () => {}; const seen = {}, bad = []; for (const o of game.M.items) { if (!game.M.isBuilding(o.m) || seen[o.m]) continue; seen[o.m] = 1; const s = game.M; void s; game.player.hp = 100; game.player.down = 0; const L = game.destroy.state(o), n0 = L.left; if (game.destroy.unsupported(L).length) bad.push([o.m, 'falls by itself']); for (let i = 0; i < 40 && L.left > n0 * .3; i++) { const a = i * 2.4, k = L.L.filter((c) => L.alive[c.i])[0]; if (!k) break; const c = Math.cos(o.yaw), q = Math.sin(o.yaw); void a; game.destroy.hit(o.x + k.c[0] * c + k.c[2] * q, o.y + k.c[1], o.z - k.c[0] * q + k.c[2] * c, 4.6, 2.6); } if (L.left > n0 * .3) bad.push([o.m, L.left, n0]); } run(3); return { kinds: Object.keys(seen).length, bad, bodies: game.destroy.bodies.length }; });

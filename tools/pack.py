@@ -1,5 +1,5 @@
 """Turns im3d Geo parts into the game's compact mesh pack, with LODs, baked vertex AO and fracture chunks.
-Material string: Layer[#rrggbb][!][*]  # = tint, ! = repainted per instance, * = emissive at night."""
+Material string: Layer[#rrggbb][!][*][^]  # = tint, ! = repainted per instance, * = emissive at night, ^ = polished car paint."""
 import json
 import math
 import sys
@@ -29,8 +29,8 @@ def flat(g):
 
 def parse(mat):
     flags = 0
-    while mat[-1] in "!*":
-        flags |= 1 if mat[-1] == "!" else 2
+    while mat[-1] in "!*^":
+        flags |= {"!": 1, "*": 2, "^": 4}[mat[-1]]
         mat = mat[:-1]
     name, _, c = mat.partition("#")
     col = [int(c[i:i + 2], 16) for i in (0, 2, 4)] if c else [255] * 3
@@ -305,6 +305,7 @@ class Pack:
         B = np.array([g.bounds() for g in geos])
         lo, hi = B[:, 0].min(0), B[:, 1].max(0)
         bvh = tree_of(geos)
+        lods = [flat(x) for x in lods()] if callable(lods) else lods
         lv = [geos, *(lods if lods else [lod(geos, *l1), lod(geos, *l2)])]
         if kind in ("building", "temple", "ruin"):                # seen from several hundred metres: only what makes the outline
             m = min(1.3, .09 * float(max(hi - lo)))
@@ -313,7 +314,7 @@ class Pack:
             if tri(q) < .8 * tri(lv[2]):
                 lv.append(q)
         e = {"kind": kind, "size": [round(float(x), 3) for x in (hi - lo)], "min": [round(float(x), 3) for x in (lo[0], lo[2], -hi[1])],
-             "max": [round(float(x), 3) for x in (hi[0], hi[2], -lo[1])], "lod": [s._put(flat(g), bvh, reach) for g in lv], **meta}
+             "max": [round(float(x), 3) for x in (hi[0], hi[2], -lo[1])], "lod": [s._put(flat(g), bvh if i == 0 or not lods else tree_of(flat(g)), reach) for i, g in enumerate(lv)], **meta}
         if kind in ("building", "temple", "ruin"):
             e["col"] = boxes(geos)
         if planes is not None:

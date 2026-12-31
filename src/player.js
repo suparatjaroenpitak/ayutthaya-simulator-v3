@@ -73,7 +73,7 @@ export class Player extends Person {
   steerHelp(turn) {
     const c = this.car, v = Math.abs(c.v);
     if (c.boat) return turn;
-    const max = lerp(.62, .09, clamp(v / 34, 0, 1)), wb = c.kind === 'truck' ? 4.6 : c.kind === 'motorbike' ? 1.25 : 2.6;
+    const max = lerp(.62, .09, clamp(v / 34, 0, 1)), wb = c.base;
     const most = v < 1 ? 1 : Math.min(1, Math.atan(6.5 * wb / (v * v)) / max, Math.atan(1.35 * wb / v) / max);   // at most 6.5 m/s2 sideways and 77 degrees a second
     if (turn) return turn * most;
     if (!this.g.set.hold || c.v < 4 || M.sample(M.roadD, c.x, c.z) > 1) return 0;

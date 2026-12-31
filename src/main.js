@@ -1,3 +1,4 @@
+import { FLEET } from './fleet.js';
 import '@fontsource/sarabun/thai-400.css';
 import '@fontsource/sarabun/latin-400.css';
 import '@fontsource/sarabun/thai-700.css';
@@ -87,7 +88,7 @@ class Cam {
     this.idle += dt;
     const tch = g.input.touch;
     if (car && this.idle > (tch ? .6 : 1.1) && Math.abs(car.v) > 2) { this.yaw = wrap(this.yaw + wrap(car.yaw + (car.v < -1 ? Math.PI : 0) - this.yaw) * (1 - Math.exp(-(tch ? 4.2 : 2.6) * dt))); this.pitch = damp(this.pitch, .2, 2, dt); }
-    const far = car ? ({ truck: 11.5, boat: 10, van: 8.2, motorbike: 5, harvester: 10.5, tractor: 7.5 }[car.kind] ?? 7) * (this.c.aspect < .8 ? 1.45 : 1) : p.tool === 3 ? 3.1 : 4.3, up = car ? (car.kind === 'truck' || car.kind === 'harvester' ? 2.8 : 1.6) : p.swimming ? 1.2 : 1.55;
+    const far = car ? (FLEET[car.kind]?.cam ?? 7) * (this.c.aspect < .8 ? 1.45 : 1) : p.tool === 3 ? 3.1 : 4.3, up = car ? (FLEET[car.kind]?.eye ?? 1.6) : p.swimming ? 1.2 : 1.55;
     const sx = car || p.tool < 2 ? 0 : .55, ty = damp(this.ty ?? p.y + up, (car ? car.y : p.y) + up, 14, dt), tx = (car ?? p).x - Math.cos(this.yaw) * sx, tz = (car ?? p).z + Math.sin(this.yaw) * sx;
     this.ty = Math.abs(ty - p.y) > 6 ? p.y + up : ty;
     const cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;

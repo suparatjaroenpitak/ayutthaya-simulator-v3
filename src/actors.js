@@ -1,11 +1,11 @@
 // People and vehicles: the player's own ones and the crowd.
 import { A } from './assets.js';
+import { FLEET, kindOf, paint } from './fleet.js';
 import * as M from './map.js';
 import { deck } from './physics.js';
 import { clamp, damp, lerp, lin, mat, rng, wrap } from './util.js';
 
-const R = rng(Date.now() & 0xffff), CAR = [0xf4f4f2, 0x1d1f22, 0x9aa0a6, 0xb3261e, 0x23467a, 0xd8c9a0, 0x3f5f4a, 0xe8641b, 0x5b6670].map(lin);
-const TUK = [0x1257a5, 0xc4161c, 0x0b7a4b, 0xe8a21a, 0xd0408a].map(lin);
+const R = rng(Date.now() & 0xffff);
 const SHIRT = [0xf4f4f0, 0x3a6ea5, 0xc9302c, 0xe0b23a, 0x4b8b5a, 0x20252b, 0xe89ab5, 0x7a4f9a, 0x9fc4d8, 0xf28c38].map(lin), PANTS = [0x23262b, 0x2f3f5c, 0x6b5a44, 0x4a4f55, 0x1c2733, 0x7d3340].map(lin);
 const SKIN = [0xd9a47c, 0xc68c62, 0xb27a52, 0xe2b48e, 0x9a6742].map(lin), HAIR = [0x14100e, 0x1e1714, 0x2a1d16, 0x3a3532].map(lin);
 const FPS = 30, pack = (c) => { const [r, g, b] = c.map((v) => Math.round(Math.sqrt(clamp(v, 0, 1)) * 255)); return r * 65536 + g * 256 + b; };   // 3 colours in 3 floats: only 16 vertex attributes exist
@@ -49,16 +49,21 @@ export function mul(a, b) { const o = new Array(16); for (let c = 0; c < 4; c++)
 
 // ---------------------------------------------------------------- vehicles
 let ids = 0;
-export const CAPACITY = { tuktuk: 10, motorbike: 4, hatch: 8, sedan: 8, van: 26, pickup: 30, truck: 60, boat: 40, police: 6, tractor: 6 };
-const HOLD = { tuktuk: [0, .62, -.55, 2, 2, 2], motorbike: [0, .86, -.62, 1, 1, 2], pickup: [0, .78, -1.25, 2, 3, 3], truck: [0, 1.1, -.6, 3, 6, 3], boat: [0, .3, 1.5, 1, 6, 2] }, ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 export class Vehicle {
   constructor(kind, x, z, yaw, c) {
     const m = A.models[kind];
-    Object.assign(this, { kind, m, x, z, yaw, y: M.LAND, v: 0, slip: 0, steer: 0, roll: 0, pitch: 0, spin: 0, hp: 100, id: ids++, driver: null, ai: null, vy: 0, L: m.size[1], W: Math.min(m.size[0], 2.6), idle: 0, brake: 0, sway: 0 });
-    this.c = c ?? (kind === 'tuktuk' ? R.pick(TUK) : kind === 'boat' ? R.pick(SHIRT) : R.pick(CAR));
+    Object.assign(this, { kind, m, x, z, yaw, y: M.LAND, v: 0, slip: 0, steer: 0, roll: 0, pitch: 0, spin: 0, hp: 100, id: ids++, driver: null, ai: null, vy: 0, L: m.size[1], W: this.wide(m), idle: 0, brake: 0, sway: 0 });
+    this.c = c ?? paint(kind, R) ?? (m.boat ? R.pick(SHIRT) : [1, 1, 1]);
     this.boat = !!m.boat;
     this.y = this.boat ? 0 : this.ground(x, z);
   }
+
+  /** Width of the body: the size in the model includes the mirrors. */
+  wide(m) { const w = Math.max(0, ...m.wheels.map((k) => Math.abs(k[0]))); return w > .5 ? Math.min(m.size[0], w * 2 + .32) : Math.min(m.size[0], 2.6); }
+
+  /** Distance between the axles. */
+  get base() { const w = this.m.wheels; return w.length ? Math.max(1.2, w[0][2] - w[w.length - 1][2]) : 7; }
 
   get top() { return this.m.top * (this.hp < 30 ? .6 : 1); }
 
@@ -80,7 +85,7 @@ export class Vehicle {
     if (!this.boat && M.sample(M.roadD, this.x, this.z) > 2 && Math.abs(this.v) > 12) this.v *= Math.exp(-.35 * dt);
     const sp = Math.abs(this.v), max = this.boat ? .5 : lerp(.62, .09, clamp(sp / 34, 0, 1));
     this.steer = damp(this.steer, turn * max, this.boat ? 2.5 : 7, dt);
-    const wb = this.boat ? 7 : this.kind === 'truck' ? 4.6 : this.kind === 'motorbike' ? 1.25 : 2.6;
+    const wb = this.base;
     let w = this.boat ? this.steer * clamp(this.v / 5, -1, 1) * 1.5 : this.v * Math.tan(this.steer) / wb;
     if (hand && sp > 6) w *= 1.55;
     w = clamp(w, -2.6, 2.6);
@@ -111,7 +116,7 @@ export class Vehicle {
     if (this.sunk) { this.v *= Math.exp(-3 * dt); this.y = Math.max(this.y, -1.6); }
   }
 
-  circles() { const n = this.L > 6 ? 4 : this.L > 3 ? 2 : 1, r = this.kind === 'motorbike' ? .45 : this.W * .52, q = this.L / 2 - r; return Array.from({ length: n }, (_, i) => [n === 1 ? 0 : -q + 2 * q * i / (n - 1), r]); }
+  circles() { const n = this.L > 9 ? 6 : this.L > 6 ? 4 : this.L > 3 ? 2 : 1, r = this.kind === 'motorbike' ? .45 : this.W * .52, q = this.L / 2 - r; return Array.from({ length: n }, (_, i) => [n === 1 ? 0 : -q + 2 * q * i / (n - 1), r]); }
 
   collide(dt, g) {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), sp = Math.hypot(this.vx, this.vz), mass = this.m.mass;
@@ -165,7 +170,7 @@ export class Vehicle {
   }
 
   wheelMat(w) {
-    const sp = this.spin * (this.m.wheels[0][1] / w[1]), cs = Math.cos(sp), sn = Math.sin(sp), st = w[2] > .5 && !this.boat ? this.steer : 0;
+    const out = w[0] < -.1 ? -1 : 1, sp = this.spin * (this.m.wheels[0][1] / w[1]) * out, cs = Math.cos(sp), sn = Math.sin(sp), st = (w[2] > .5 && !this.boat ? this.steer : 0) + (out < 0 ? Math.PI : 0);      // the left wheels show their outer side too
     return mul(mat(w[0], w[1], w[2], st), [1, 0, 0, 0, 0, cs, sn, 0, 0, -sn, cs, 0, 0, 0, 0, 1]);
   }
 
@@ -179,21 +184,22 @@ export class Vehicle {
     if (q > 420 * D) return;
     const hi = q < world.hi * .8, l = hi ? 'h' : q < 38 * D ? 0 : q < 130 * D ? 1 : 2, B = this.body, wl = hi ? 'h' : q < 22 * D ? 0 : q < 70 * D ? 1 : 2, w = this.m.wheel && q < 230 * D ? world.batch(this.m.wheel, wl) : null, w2 = w && this.m.wheel2 ? world.batch(this.m.wheel2, wl) : w;
     world.batch(this.kind, l)?.push(B, this.dead ? [.05, .05, .05] : this.c);
+    if (this.m.glass && (hi || l === 0)) world.batch(this.m.glass, l)?.push(B);                 // see-through windows; far cars have dark ones in the body
     if (w) this.m.wheels.forEach((k, i) => (i > 1 ? w2 : w)?.push(mul(B, this.wheelMat(k))));
     if (this.cargo && q < 90 * D) this.load(world, B);
   }
 
   /** Sacks and boxes lying on the vehicle. */
   load(world, B) {
-    const P = HOLD[this.kind];
+    const P = FLEET[this.kind]?.hold;
     if (!P) return;
-    const n = Object.values(this.cargo).reduce((a, b) => a + b, 0), cap = CAPACITY[this.kind], L = [];
+    const n = Object.values(this.cargo).reduce((a, b) => a + b, 0), cap = FLEET[this.kind].cap, L = [];
     for (const k in this.cargo) for (let i = 0, m = Math.ceil(this.cargo[k] / cap * P[3] * P[4] * P[5]); i < m; i++) L.push(k);
     if (n) L.slice(0, P[3] * P[4] * P[5]).forEach((k, i) => { const a = i % P[3], b = Math.floor(i / P[3]) % P[4], h = Math.floor(i / P[3] / P[4]), s = k === 'paddy' || k === 'rice'; world.batch(s ? 'sack' : 'box_' + k, 0)?.push(mul(B, mul(mat(P[0] + (a - (P[3] - 1) / 2) * .66, P[1] + h * .36, P[2] - b * .5, s ? (i % 3 - 1) * .1 : 0), s ? [1, 0, 0, 0, 0, .55, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : ONE)), k === 'paddy' ? [1, .86, .6] : undefined); });
   }
 
   /** Put a person on the driver's seat. */
-  seat(p, off = 0) { const s = this.m.seat, B = this.body, x = -s[0] + off, y = s[1], z = s[2]; p.x = B[0] * x + B[4] * y + B[8] * z + B[12]; p.y = B[1] * x + B[5] * y + B[9] * z + B[13]; p.z = B[2] * x + B[6] * y + B[10] * z + B[14]; p.yaw = this.yaw; p.play(this.kind === 'motorbike' ? 'Ride' : 'Drive'); }
+  seat(p, at) { const s = this.m.seat, B = this.body, x = at ? at[0] : -s[0], y = at ? at[1] : s[1], z = at ? at[2] : s[2]; p.x = B[0] * x + B[4] * y + B[8] * z + B[12]; p.y = B[1] * x + B[5] * y + B[9] * z + B[13]; p.z = B[2] * x + B[6] * y + B[10] * z + B[14]; p.yaw = this.yaw + (at?.[3] ?? 0); p.play(this.kind === 'motorbike' ? 'Ride' : 'Drive'); }
 }
 
 // ---------------------------------------------------------------- traffic
@@ -210,7 +216,8 @@ export class Crowd {
       const s = R() * e.L, [x, z] = M.along(e, s), d = Math.hypot(x - px, z - pz);
       if (d < near || d > 270) continue;
       if (this.g.vehicles.some((c) => Math.hypot(c.x - x, c.z - z) < 14)) continue;
-      const dir = R() < .5 ? 1 : -1, w = R(), kind = w < .28 ? 'sedan' : w < .46 ? 'hatch' : w < .66 ? 'pickup' : w < .74 ? 'van' : w < .84 ? 'tuktuk' : w < .97 ? 'motorbike' : 'truck';
+      const dir = R() < .5 ? 1 : -1, kind = kindOf('go', R());
+      if (FLEET[kind].big && e.cls === 'soi') continue;                 // buses and lorries keep to the wide streets
       const c = this.car(kind, e, dir, s);
       c.v = 7;
       return c;
@@ -220,7 +227,7 @@ export class Crowd {
   car(kind, e, dir, s) {
     const [x, z, dx, dz] = M.along(e, s), fx = dx * dir, fz = dz * dir, c = new Vehicle(kind, x + fz * 2.7, z - fx * 2.7, Math.atan2(fx, fz));
     c.y = M.LAND + M.lift(e, s) + .05;
-    c.ai = { e, dir, s, stun: 0, want: lerp(8, 13, R()) * (kind === 'truck' ? .8 : 1), stuck: 0 };
+    c.ai = { e, dir, s, stun: 0, want: lerp(8, 13, R()) * (FLEET[kind].slow ?? 1), stuck: 0 };
     c.driver = new Person(R() < .4 ? 'woman' : 'man', x, z);
     this.g.vehicles.push(c);
     return c;
@@ -249,7 +256,7 @@ export class Crowd {
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), see = 5 + c.v * 1.15 + c.L / 2;
     const block = (x, z, r) => { const dx = x - c.x, dz = z - c.z, f = dx * fx + dz * fz, l = Math.abs(dx * fz - dz * fx); return f > 0 && f < see + r && l < c.W / 2 + r * .8 ? f - c.L / 2 - r : 99; };
     let gap = 99, who = null;
-    for (const o of g.vehicles) if (o !== c && Math.abs(o.x - c.x) < 30 && Math.abs(o.z - c.z) < 30) { const q = block(o.x, o.z, o.L > 4 ? 1.7 : 1); if (q < gap && !(a.pass > 0 && !o.driver)) { gap = q; who = o; } }
+    for (const o of g.vehicles) if (o !== c && Math.abs(o.x - c.x) < 30 && Math.abs(o.z - c.z) < 30) { const h = o.L > 6 ? o.L / 2 - 1.7 : 0, a = Math.sin(o.yaw) * h, b = Math.cos(o.yaw) * h, r = o.L > 4 ? 1.7 : 1, q = h ? Math.min(block(o.x - a, o.z - b, r), block(o.x, o.z, r), block(o.x + a, o.z + b, r)) : block(o.x, o.z, r); if (q < gap && !(a.pass > 0 && !o.driver)) { gap = q; who = o; } }
     for (const o of this.peds) if (Math.abs(o.x - c.x) < 18 && Math.abs(o.z - c.z) < 18 && o.state !== 'lie') gap = Math.min(gap, block(o.x, o.z, .5));
     if (!g.player.car) { const q = block(g.player.x, g.player.z, .6); if (q < gap) { gap = q; who = g.player; } }
     if (gap < 90) want = Math.min(want, Math.max(0, (gap - 2.2) * 1.1));
@@ -296,7 +303,8 @@ export class Crowd {
       let n = V.filter((c) => c.ai && !c.cop).length;
       for (let i = 0; n < want && i < (first ? 40 : 2); i++) if (this.spawnCar(px, pz, first ? 25 : 120)) n++;
       for (let i = V.length - 1; i >= 0; i--) { const c = V[i], d = Math.hypot(c.x - px, c.z - pz); if (c === g.player.car || c.keep) continue; if (d > (c.ai ? 310 : 260) || (c.ai?.stuck > 25 && d > 70)) { if (c.spot !== undefined) this.used.delete(c.spot); V.splice(i, 1); } }
-      M.parked.forEach(([x, z, yaw], i) => { if (!this.used.has(i) && Math.hypot(x - px, z - pz) < 170) { this.used.add(i); const w = (i * 7919) % 100; const c = new Vehicle(w < 24 ? 'sedan' : w < 44 ? 'hatch' : w < 62 ? 'pickup' : w < 78 ? 'motorbike' : w < 92 ? 'tuktuk' : 'van', x, z, yaw); c.spot = i; V.push(c); } });
+      M.parked.forEach(([x, z, yaw], i) => { if (!this.used.has(i) && Math.hypot(x - px, z - pz) < 170) { this.used.add(i); const c = new Vehicle(kindOf('park', (i * 7919) % 1000 / 1000), x, z, yaw); c.spot = i; V.push(c); } });
+      M.show.forEach(([k, x, z, yaw], i) => { const s = 's' + i; if (!this.used.has(s) && Math.hypot(x - px, z - pz) < 200) { this.used.add(s); const c = new Vehicle(k, x, z, yaw, FLEET[k].c[0]); c.spot = s; V.push(c); } });
       M.piers.forEach((p, i) => { const k = 'b' + i; if (!this.used.has(k) && Math.hypot(p.bx - px, p.bz - pz) < 220) { this.used.add(k); const c = new Vehicle('boat', p.bx, p.bz, p.byaw); c.spot = k; V.push(c); } });
       const wp = Math.round(this.maxPeds * night * clamp(.2 + M.density(px, pz) * .9, .15, 1));
       for (let i = 0; this.peds.length < wp && i < (first ? 60 : 2); i++) this.spawnPed(px, pz, first ? 8 : 45);

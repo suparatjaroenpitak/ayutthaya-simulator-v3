@@ -1,4 +1,5 @@
 // Screen: status, maps, menus, touch controls.
+import { FLEET } from './fleet.js';
 import * as M from './map.js';
 import { baht } from './farm.js';
 import { TOOLS } from './player.js';
@@ -60,7 +61,7 @@ export class Ui {
   }
 
   icons() {
-    const g = this.g, J = g.jobs, P = g.farm.place, L = [{ x: J.home.x, z: J.home.z, c: '#2b7a3f', t: 'บ้านไร่' }, { x: P.mill.x, z: P.mill.z, c: '#8a5a2b', t: 'โรงสี' }, { x: P.market.x, z: P.market.z, c: '#8a5a2b', t: '' }], k = J.mark ? null : g.farm.mark;
+    const g = this.g, J = g.jobs, P = g.farm.place, L = [{ x: J.home.x, z: J.home.z, c: '#2b7a3f', t: 'บ้านไร่' }, { x: P.mill.x, z: P.mill.z, c: '#8a5a2b', t: 'โรงสี' }, { x: P.market.x, z: P.market.z, c: '#8a5a2b', t: '' }, { ...M.yard, c: '#1b6fb3', t: 'ลานรถ' }], k = J.mark ? null : g.farm.mark;
     if (k) L.push({ x: k.x, z: k.z, c: '#f2b705', t: Math.hypot(k.x - J.home.x, k.z - J.home.z) > 150 ? 'เควส' : '', big: true, edge: true });
     if (g.farm.order) L.push({ x: g.farm.order.x, z: g.farm.order.z, c: '#e2711d', t: 'ส่งของ', big: true, edge: true });
     if (J.mark) L.push({ x: J.mark.x, z: J.mark.z, c: '#f2b705', t: 'งาน', big: true, edge: true });
@@ -101,7 +102,7 @@ export class Ui {
     const pad = this.q('#pad').classList, onFarm = g.farm.here && !p.car; pad.toggle('farm', onFarm); pad.toggle('car', !!p.car); pad.toggle('keys', g.set.drv === 'keys'); const cb = this.q('#pad .b3'), ct = p.car ? 'ลง' : 'รถ'; if (cb.textContent !== ct) cb.textContent = ct;
     show('#fps', g.set.fps); if (g.set.fps) set('#fps', `${Math.round(g.fpsV ?? 0)} fps · ${g.canvas.width}×${g.canvas.height}${g.post ? ` จาก ${g.post.iw}×${g.post.ih}` : ''}`);
     const near = g.nearCar(), a = g.jobs.action(), H = [];
-    if (p.car) H.push(`<kbd>F</kbd>ลงจากรถ`); else if (near && p.down <= 0) H.push(`<kbd>F</kbd>ขึ้น${{ boat: 'เรือ', motorbike: 'มอเตอร์ไซค์', tuktuk: 'ตุ๊กตุ๊ก' }[near.kind] ?? 'รถ'}`);
+    if (p.car) H.push(`<kbd>F</kbd>ลงจากรถ`); else if (near && p.down <= 0) H.push(`<kbd>F</kbd>ขึ้น${FLEET[near.kind]?.name ?? 'รถ'}`);
     if (a) H.push(`<kbd>E</kbd>${a.hold && !touch ? 'ค้าง ' : ''}${a.label}`);
     if (onFarm && !touch) H.push('<kbd>Q</kbd>เลือกพันธุ์');
     if (g.jobs.job && p.car) H.push('<kbd>X</kbd>เลิกงาน');

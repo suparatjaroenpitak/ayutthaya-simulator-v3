@@ -210,9 +210,10 @@ function leafRange(s) {
   return s.replace('aLay.x >= LEAF0. && aLay.x <= LEAF1.', '(' + k.map((i) => `abs(aLay.x - ${i}.) < .5`).join(' || ') + ')').replaceAll('iC1()', 'instanceColor');
 }
 
-export function cityMaterial({ skin = false, depth = false } = {}) {
+export function cityMaterial({ skin = false, depth = false, glass = false } = {}) {
   const m = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
   m.side = THREE.DoubleSide;
+  if (glass) { m.transparent = true; m.depthWrite = false; }
   if (depth) m.alphaTest = .4;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uRel: U.uRel, uTile: U.uTile, uPom: U.uPom, uDith: U.uDith, uWet: U.uWet, uTime: U.uTime, uBones: U.uBones, uLeaf: { value: skin ? 0 : 1 } });
@@ -244,12 +245,14 @@ export function cityMaterial({ skin = false, depth = false } = {}) {
         }
         vec4 tc = textureGrad(uC, vec3(uvA, vLayer), gx, gy);
         if (leaf && tc.a < cut(vUvA)) discard;
+        bool gloss = vFlag > 3.5;                                      // polished car paint: no scratches, sharp reflections
+        if (gloss) tc.rgb = vec3(.88);
         diffuseColor.rgb = tc.rgb * vTint;
         vec3 tn = textureGrad(uN, vec3(uvA, vLayer), gx, gy).xyz;
         vec2 pq = vWorld.xz * .42, pi = floor(pq), pf = smoothstep(0., 1., fract(pq)); float puddle = smoothstep(.50, .66, mix(mix(h21(pi), h21(pi + vec2(1., 0.)), pf.x), mix(h21(pi + vec2(0., 1.)), h21(pi + 1.), pf.x), pf.y) + .12 * (.5 - tn.z));
         float wetK = uWet > .01 && !leaf ? uWet * smoothstep(.55, .95, inverseTransformDirection(normalize(vNormal), viewMatrix).y) * vAO : 0.;
         diffuseColor.rgb *= 1. - .42 * wetK;`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(tn.z, mix(.38, .05, puddle), wetK * .95), .05, 1.);')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(gloss ? .13 : tn.z, mix(.38, .05, puddle), wetK * .95), .05, 1.);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = uMetal[int(vLayer + .5)];')
         .replace('#include <normal_fragment_begin>', /* glsl */`
           vec3 normal = normalize(vNormal);
@@ -261,11 +264,11 @@ export function cityMaterial({ skin = false, depth = false } = {}) {
             vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
             vec3 T = q1p * s0.x + q0p * s1.x, Bt = q1p * s0.y + q0p * s1.y;
             float dt = max(dot(T, T), dot(Bt, Bt)), sc = dt == 0. ? 0. : inversesqrt(dt);
-            vec2 nm = (tn.xy * 2. - 1.) * (1. + .25 * uPom) * (1. - wetK * mix(.55, .97, puddle)) * (1. - smoothstep(25., 90., vViewPosition.z));
+            vec2 nm = (tn.xy * 2. - 1.) * (gloss ? .06 : 1. + .25 * uPom) * (1. - wetK * mix(.55, .97, puddle)) * (1. - smoothstep(25., 90., vViewPosition.z));
             normal = normalize(T * sc * nm.x + Bt * sc * nm.y + normal * sqrt(max(.05, 1. - dot(nm, nm))));
           }`)
         .replace('#include <emissivemap_fragment>', /* glsl */`
-          if (vFlag > 1.5) {
+          if (mod(floor(vFlag * .5), 2.) > .5) {
             float on = 1.;
             if (abs(vLayer - ${A.L.Window}.) < .5) on = step(.52, h21(floor(vWorld.xz * .4 + vSeed * 7.) + floor(vWorld.y / 3.2) * 3.1)) * .55;
             vec3 warm = abs(vLayer - ${A.L.Window}.) < .5 ? vec3(1., .72, .38) * (.25 + tc.rgb) : diffuseColor.rgb;
@@ -278,10 +281,15 @@ export function cityMaterial({ skin = false, depth = false } = {}) {
           reflectedLight.indirectDiffuse *= aoV; reflectedLight.indirectSpecular *= aoV * aoV;
           reflectedLight.directDiffuse *= mix(.62, 1., aoV);
           if (leaf) reflectedLight.indirectDiffuse += diffuseColor.rgb * .12 * (1. - uNight);`);
+      // car windows: dark tint, but reflections stay at full strength
+      if (glass) f = f.replace('#include <opaque_fragment>', /* glsl */`
+          vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float gA = clamp(.42 + max(sp.r, max(sp.g, sp.b)), .42, .97);
+          outgoingLight = (sp + (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * .42) / gA; diffuseColor.a = gA;
+          #include <opaque_fragment>`);
     }
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `city-${skin}-${depth}`;
+  m.customProgramCacheKey = () => `city-${skin}-${depth}-${glass}`;
   return m;
 }
 

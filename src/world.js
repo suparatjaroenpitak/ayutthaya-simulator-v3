@@ -40,6 +40,7 @@ export class World {
     this.detail = 1;
     this.rain = 0;
     this.mat = cityMaterial();
+    this.glassMat = cityMaterial({ glass: true });
     this.hi = 0;                                                // > 0: metres in which the ultra level is drawn
     this.depth = cityMaterial({ depth: true });
     this.skinMat = cityMaterial({ skin: true });
@@ -300,7 +301,7 @@ export class World {
 
   batch(m, l) {
     const k = m + l;
-    if (!(k in this.batches)) { const g = A.models[m].geo[l]; this.batches[k] = g ? new Batch(this.scene, g, this.mat, this.depth, { cast: l !== 2 && l !== 3, cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
+    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass'; this.batches[k] = g ? new Batch(this.scene, g, pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && !pane, cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
     return this.batches[k];
   }
 
@@ -349,7 +350,7 @@ export class World {
       if (g === undefined) {
         g = null;
         const x = (i + hash2(i, j)) * S, z = (j + hash2(i + 99, j)) * S, w = M.sample(M.water, x, z);
-        if (w > 3 && M.sample(M.roadD, x, z) > 4.2 && !M.farmBed(x, z)) {
+        if (w > 3 && M.sample(M.roadD, x, z) > 4.2 && !M.farmBed(x, z) && !(Math.abs(x - M.yard.x) < 22.8 && Math.abs(z - M.yard.z) < 12.8)) {
           const mx = M.groundMix(x, z), f = mx[2] > .5;
           if (hash2(i, j + 77) < (f ? 1 : mx[0] * (.35 + .9 * noise2(x / 9, z / 9))) && this.openGround(x, z)) { const s = f ? .95 + .4 * hash2(j, i) : .45 + .7 * hash2(j, i), a = hash2(i + 5, j) * 6.28, c = Math.cos(a) * s, t = Math.sin(a) * s; g = { f, m: [c, 0, -t, 0, 0, s, 0, 0, t, 0, c, 0, x, M.landY(x, z) - .05, z, 1], x, z }; }
         }

@@ -1,4 +1,5 @@
 // Work, sightseeing, shops, home: everything that is "life" in the city.
+import { FLEET } from './fleet.js';
 import { A } from './assets.js';
 import { nearestRoad, Person, Vehicle } from './actors.js';
 import * as M from './map.js';
@@ -32,7 +33,7 @@ export class Jobs {
       const s = this.gas.find((q) => dist(q, p) < 11);
       if (s && Math.abs(p.car.v) < 3 && p.car.hp < 99) return { label: 'ซ่อมรถ ฿150', run: () => { if (this.pay(150)) { p.car.hp = 100; p.car.dead = 0; g.ui.toast('ซ่อมรถเรียบร้อย'); } } };
       if (!this.job && Math.abs(p.car.v) < 4) {
-        if (p.car.kind === 'tuktuk') return { label: 'เริ่มขับตุ๊กตุ๊กรับจ้าง', run: () => this.start('taxi') };
+        if (FLEET[p.car.kind]?.taxi) return { label: `เริ่มขับ${FLEET[p.car.kind].name}รับจ้าง`, run: () => this.start('taxi') };
         if (p.car.kind === 'motorbike') return { label: 'เริ่มส่งอาหาร', run: () => this.start('food') };
         if (p.car.kind === 'truck') return { label: 'รับงานรื้อถอน', run: () => this.start('demo') };
       }
@@ -41,7 +42,7 @@ export class Jobs {
     for (const q of g.crowd.peds) if (q.stall && q.state === 'work' && dist(q.stall, p) < 3.2) return { label: q.stall.m === 'cart0' ? 'กินก๋วยเตี๋ยวเรือ ฿50' : 'กินโรตีสายไหม ฿35', run: () => { const n = q.stall.m === 'cart0'; if (this.pay(n ? 50 : 35)) { p.food = Math.min(100, p.food + (n ? 45 : 28)); p.hp = Math.min(100, p.hp + 12); g.ui.toast(n ? 'อร่อย! อิ่มท้องขึ้นมาก' : 'หวานกำลังดี!'); } } };
     const s = this.shops.find((q) => dist(q, p) < 3.4), d = this.depots.find((q) => dist(q, p) < 4.5);
     if (s) return { label: 'เข้าร้านสะดวกซื้อ', run: () => g.ui.shop('ร้านสะดวกซื้อ', [['ข้าวกล่อง (อิ่ม +40)', 45, () => { p.food = Math.min(100, p.food + 40); }], ['กาแฟเย็น (แรง +25)', 35, () => { p.energy = Math.min(100, p.energy + 25); p.stamina = 100; }], ['ชุดปฐมพยาบาล (เลือด +60)', 120, () => { p.hp = Math.min(100, p.hp + 60); }], ['ระเบิดรื้อถอน 3 ลูก', 180, () => { p.ammo.bomb += 3; }]]) };
-    if (d) return { label: 'ซื้ออุปกรณ์รื้อถอน', run: () => g.ui.shop('โกดังอุปกรณ์รื้อถอน', [['ระเบิดรื้อถอน 5 ลูก', 250, () => { p.ammo.bomb += 5; }], ['จรวด 3 ลูก', 400, () => { p.ammo.launcher += 3; }], ['รถบรรทุกรื้อถอน (จอดหน้าโกดัง)', 1500, () => { const k = kerb(d.x, d.z), c = new Vehicle('truck', k.rx, k.rz, k.yaw, [1, 1, 1]); c.keep = true; g.vehicles.push(c); }]]) };
+    if (d) return { label: 'ซื้ออุปกรณ์รื้อถอน', run: () => g.ui.shop('โกดังอุปกรณ์รื้อถอน', [['ระเบิดรื้อถอน 5 ลูก', 250, () => { p.ammo.bomb += 5; }], ['จรวด 3 ลูก', 400, () => { p.ammo.launcher += 3; }], ['รถบรรทุกรื้อถอน (จอดหน้าโกดัง)', 1500, () => { const k = kerb(d.x, d.z), c = new Vehicle('truck', k.rx, k.rz, k.yaw); c.keep = true; g.vehicles.push(c); }]]) };
     for (const l of M.landmarks) if (!l.city && Math.abs(p.x - l.x) < l.w / 2 && Math.abs(p.z - l.z) < l.d / 2 && !(this.wai?.[l.id] > g.day - 1)) return { label: `ไหว้พระ ${l.name}`, run: () => { this.wai = { ...this.wai, [l.id]: g.day }; p.play('Wai'); p.busy = 1.6; g.sound.bell(); p.energy = Math.min(100, p.energy + 15); g.heat = Math.max(0, g.heat - .5); g.ui.toast('จิตใจสงบ แรงเพิ่มขึ้น'); } };
     return null;
   }
@@ -79,14 +80,14 @@ export class Jobs {
     if (!j) return;
     const at = this.mark && dist(this.mark, p) < this.mark.r, slow = c && Math.abs(c.v) < 1.2;
     if (j.k === 'taxi') {
-      if (!c || c.kind !== 'tuktuk') { j.off = (j.off ?? 0) + dt; if (j.off > 20) this.stop('เลิกงานตุ๊กตุ๊กแล้ว'); return; }
+      if (!c || !FLEET[c.kind]?.taxi) { j.off = (j.off ?? 0) + dt; if (j.off > 20) this.stop('เลิกงานรับจ้างแล้ว'); return; }
       j.off = 0;
       if (j.step === 'pick') {
         if (['fall', 'lie', 'flee'].includes(j.p.state)) { this.stop('ผู้โดยสารหนีไปแล้ว'); return; }
         if (at && slow) { const q = j.p; g.crowd.peds = g.crowd.peds.filter((o) => o !== q); q.state = 'ride'; const d = somewhere(p, 280, 1100); j.from = { x: p.x, z: p.z }; j.len = dist(d, p); j.t = j.len / 7.5 + 25; j.hp = c.hp; j.step = 'drop'; this.to(d, `ไปส่งที่ ${M.place(d.x, d.z)}`); g.sound.coin(); }
       } else {
         j.t -= dt;
-        c.seat(j.p); const s = Math.sin(c.yaw), k = Math.cos(c.yaw); j.p.x -= s * 1.05; j.p.z -= k * 1.05; j.p.tick(dt); j.p.rideDraw = true;
+        c.seat(j.p, FLEET[c.kind].pax); j.p.tick(dt); j.p.rideDraw = true;
         if (at && slow) { const q = j.p, k2 = this.mark.k; q.x = k2.x; q.z = k2.z; q.y = M.LAND; q.keep = false; q.state = 'x'; q.speed = 1.3; g.crowd.peds.push(q); g.crowd.scare(q, q.x + 1, q.z, .1); this.stats.taxi++; const pay = 30 + j.len * .22 + (j.t > 0 ? 40 : 0) - Math.max(0, j.hp - c.hp); this.earn(Math.max(20, pay), j.t > 0 ? 'ส่งทันเวลา มีทิป!' : 'ค่าโดยสาร'); j.p = null; this.fare(); }
       }
     } else if (j.k === 'food') {

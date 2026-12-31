@@ -13,6 +13,7 @@ import architecture_kit as ak
 import hard_surface_kit as hk
 from pack import Pack, flat, run
 import ultra
+import cars
 
 HD = False                                       # True while the ultra version of a model is being built
 
@@ -665,111 +666,9 @@ def wheel(P, name, r, w, spokes=5, rim="Steel"):
     P.add(name, [hk.tyre(r, w, r * .62, 0, segs=20), hk.rim(r * .64, w * .86, spokes, rim, segs=16), [geo.box(w * .7, .03, .02, 0, 1, "Rubber").move(0, 0, r).rot("X", a) for a in range(0, 360, 20)]], "part", l1=(.2, .35), l2=(.4, .12))
 
 
-def car(P, name, L, W, zb, belt, H, cab, wb, r, wh, paint="PaintedMetal!", extra=(), bed=None, **k):
-    """zb underside, belt = window line, cab = (windscreen foot, roof front, roof rear, rear glass foot) as y."""
-    n = 28
-    hood = belt - .06
-    f, b = -L / 2, L / 2
-    st = [(f, W * .80, .34, zb + .34, 5), (f + .08, W * .92, .50, zb + .36, 5), (f + .35, W * .985, hood - zb - .1, (zb + hood - .1) / 2, 6), (cab[0], W, belt - zb, (zb + belt) / 2, 6),
-          (cab[3], W, belt - zb, (zb + belt) / 2, 6), (b - .3, W * .985, belt - zb - .05, (zb + belt - .05) / 2, 6), (b - .06, W * .93, .56, zb + .40, 5), (b, W * .84, .40, zb + .40, 5)]
-    ax = (-wb / 2, wb / 2)
-    if HD:                                                       # the same stations, joined by curves
-        n = 88
-        fine = []
-        for i in range(len(st) - 1):
-            for j in range(m := 3 if abs(st[i + 1][0] - st[i][0]) < .5 else 9):
-                t = j / m
-                e = t * t * (3 - 2 * t)
-                fine.append(tuple(np.array(st[i]) * (1 - e) + np.array(st[i + 1]) * e)[1:])
-                fine[-1] = (st[i][0] + (st[i + 1][0] - st[i][0]) * t, *fine[-1])
-        st = [*fine, st[-1]]
-    if HD:
-        geo.curvy = False
-    body = hk.body_shell(st, mat=paint, n=n)
-    cut = [hk.arch_cutter(r * 1.17, .34, 18).move(s * (W / 2 - .1), y, r) for y in ax for s in (-1, 1)]
-    if bed:
-        cut.append(geo.box(W - .16, bed[1] - bed[0], .6, 0, 1, "Steel", True).move(0, (bed[0] + bed[1]) / 2, belt - .48))
-    body = geo.cut(body, *cut)
-    body.smooth = 32
-    ye = lambda y, w, z, q=5: [(x, y, zz) for x, _, zz in geo.superellipse(0, z, w, 0, q, 20)]  # noqa: E731,F841
-
-    def frustum(ins, z0, z1, mat, y0=0.):
-        def rect(y1, y2, w, z):
-            c = .07
-            return [(-w + c, y1, z), (w - c, y1, z), (w, y1 + c, z), (w, y2 - c, z), (w - c, y2, z), (-w + c, y2, z), (-w, y2 - c, z), (-w, y1 + c, z)]
-        t0, t1 = (z0 - belt) / (H - belt), (z1 - belt) / (H - belt)
-        q = lambda t: (cab[0] + (cab[1] - cab[0]) * t + ins, cab[3] + (cab[2] - cab[3]) * t - ins, W / 2 - .05 - .16 * t - ins)  # noqa: E731
-        return geo.loft([rect(*q(t0), z0), rect(*q(t1), z1)], mat)
-    o = [body, frustum(.025, belt - .05, H - .05, "Glass"), frustum(-.01, H - .07, H, paint)]
-    q = lambda t, s, e: (s * (W / 2 - .05 - .16 * t), (cab[0] + (cab[1] - cab[0]) * t) if e == 0 else (cab[3] + (cab[2] - cab[3]) * t), belt + (H - belt) * t)  # noqa: E731
-    for s in (-1, 1):
-        for e in (0, 1):
-            o.append(geo.sweep([q(-.04, s, e), q(.97, s, e)], .045, 5, paint))
-        ym = (cab[1] + cab[2]) / 2
-        o.append(geo.sweep([(s * (W / 2 - .055), ym, belt), (s * (W / 2 - .2), ym, H - .03)], .04, 5, "PaintedMetal#15171a"))
-        o += [B(s * (W / 2 + .07), cab[0] + .25, belt + .02, .2, .1, .14, paint, .02), B(s * W * .36, f + .06, zb + .42, .38, .12, .15, "PaintedMetal#fff6dc*", .03), B(s * W * .37, b - .05, zb + .5, .34, .1, .16, "PaintedMetal#d9261c*", .02),
-              B(s * (W / 2 - .01), ym - .2, belt - .16, .03, .16, .03, "Steel")]
-    o += [B(0, f + .02, zb + .22, W * .55, .1, .14, "Plastic#1b1d20"), B(0, f + .02, zb + .06, W * .84, .12, .14, "Plastic#33373b"), B(0, b - .02, zb + .08, W * .86, .12, .2, "Plastic#33373b"), B(0, 0, zb - .02, W * .8, L * .86, .1, "Plastic#222222"),
-          B(0, f - .035, zb + .1, .36, .02, .12, "PaintedMetal#f2f2f2"), B(0, b + .045, zb + .28, .36, .02, .12, "PaintedMetal#f2f2f2")]
-    if HD:
-        dk = "PaintedMetal#0d0e10"
-        ym = (cab[1] + cab[2]) / 2
-        for s in (-1, 1):
-            xo = s * (W / 2 + .001)
-            for y in (cab[0] + .12, ym, *((cab[2] + .1,) if not bed else ())):              # door gaps, handles, sills, mirrors
-                o.append(geo.box(.012, .009, belt - zb - .16, 0, 1, dk, True).move(xo - s * .003, y, zb + .13))
-            o += [geo.box(.012, abs(cab[2] - cab[0]), .009, 0, 1, dk).move(xo - s * .003, (cab[0] + cab[2]) / 2 + .06, zb + .14), B(s * W * .49, 0, zb + .05, .06, wb - r * 2.6, .07, "Plastic#1b1d20", .02)]
-            o += [geo.box(.02, .19, .022, .008, 1, "Steel").move(xo + s * .012, y, belt - .13) for y in (ym - .2, (cab[2] - .1 if not bed else ym - .2))]
-            o += [B(s * (W / 2 + .09), cab[0] + .19, belt + .03, .15, .015, .1, "Glass", 0), geo.box(.02, abs(cab[2] - cab[1]) + .5, .02, .004, 1, "Steel").move(s * (W / 2 - .05), (cab[1] + cab[2]) / 2, belt + .005)]
-            o += [geo.sphere(.055, 14, 8, "PaintedMetal#fffbe8*").scale(1, .5, 1).move(s * W * q, f + .0, zb + .495) for q in (.30, .41)] + [geo.box(.14, .03, .05, .01, 1, "PaintedMetal#ff9a1f*").move(s * W * .43, f + .05, zb + .36)]
-            o += [geo.sweep([(s * .1, cab[0] - .02, belt + .015), (s * .1 + .5, cab[0] + .1, belt + .10)], .008, 6, "Rubber")]
-            for y in ax:                                          # wheel arch lips
-                o.append(geo.sweep([(s * (W / 2 - .005), y + r * 1.18 * math.cos(a), r + r * 1.18 * math.sin(a)) for a in np.linspace(-.1, math.pi + .1, 18)], .016, 6, paint))
-        o += [geo.box(W * .5, .02, .012, .003, 1, "Steel").move(0, f - .02, zb + .24 + .03 * i) for i in range(4)] + [geo.box(W * .8, .012, .010, 0, 1, dk).move(0, cab[0] - .08, belt - .015)]
-        o += [geo.cylinder(.028, .16, 14, .002, 1, "Steel").rot("X", 90).move(W * .3, b + .02, zb + .06), geo.sweep([(-W * .3, cab[2], H), (-W * .3, cab[2] + .25, H + .28)], .004, 5, "Rubber"), geo.cylinder(.045, .01, 20, .002, 1, "Steel").rot("X", 90).move(0, f - .045, zb + .34)]
-    P.add(name, o + list(extra), "vehicle", l1=(.3, .5), l2=(.9, .22), wheels=[[s * (W / 2 - .13), round(r, 3), round(-y, 3)] for y in ax for s in (-1, 1)], wheel=wh, **k)
-
-
-def tuktuk(P):
-    """Ayutthaya's round-nosed three-wheeler."""
-    p = "PaintedMetal!"
-    if HD:
-        geo.curvy = True
-    nose = geo.loft([geo.superellipse(0, z, w, h, 3, 24, y=y) for y, w, h, z in ((-1.55, .35, .3, .62), (-1.48, .75, .62, .66), (-1.25, 1.12, .86, .72), (-.95, 1.26, .92, .74), (-.72, 1.28, .92, .74))], p)
-    o = [nose, B(0, .35, .32, 1.3, 2.3, .12, p, .02), B(0, 1.45, .4, 1.3, .1, .62, p, .02), *[B(s * .63, .75, .4, .06, 1.4, .5, p, .02) for s in (-1, 1)],
-         B(0, -.42, .44, .8, .5, .4, "Leather#7a2320", .04), B(0, -.14, .84, .8, .08, .42, "Leather#7a2320", .03), *[B(s * .42, .72, .44, .4, 1.3, .36, "Leather#7a2320", .04) for s in (-1, 1)], *[B(s * .59, .72, .85, .07, 1.3, .4, "Leather#7a2320", .03) for s in (-1, 1)]]
-    o += [geo.sweep([(s * .56, -.92, 1.1), (s * .56, -.72, 1.85)], .025, 6, "Steel") for s in (-1, 1)] + [geo.sweep([(s * .62, y, .85), (s * .6, y, 1.85)], .025, 6, "Steel") for s in (-1, 1) for y in (-.1, 1.45)]
-    o += [fit_uv(geo.box(1.06, .02, .62, 0, 1, "Glass", True).rot("X", -14).move(0, -.93, 1.14)), geo.sheet(lambda u, v: (1.5 * (u - .5), -1.05 + 2.7 * v, 1.86 + .16 * math.sin(math.pi * u)), 6, 1, .05, p)]
-    o += sign(14, .9, .2, 0, -1.06, 1.84, .03) + [geo.sphere(.12, 10, 6, "PaintedMetal#fff6dc*").move(s * .38, -1.42, .86) for s in (-1, 1)] + [B(s * .5, 1.51, .75, .18, .03, .1, "PaintedMetal#d9261c*") for s in (-1, 1)]
-    o += [geo.sweep([(-.3, -.72, 1.12), (0, -.8, 1.06), (.3, -.72, 1.12)], .018, 6, "Rubber"), B(0, .3, .2, .7, 1.6, .16, "Plastic#222222")]
-    P.add("tuktuk", o, "vehicle", l1=(.3, .5), l2=(.9, .25), wheels=[[0, .24, 1.2], [-.58, .24, -.95], [.58, .24, -.95]], wheel="wheel_s", mass=650, power=9, top=19, seat=[0, .42, .38])
-
-
 def vehicles(P):
-    wheel(P, "wheel_c", .32, .22)
-    wheel(P, "wheel_t", .40, .27, 6)
-    wheel(P, "wheel_s", .24, .14, 4)
     wheel(P, "wheel_b", .29, .09, 6)
-    wheel(P, "wheel_l", .52, .34, 8, "PaintedMetal#d8d8d8")
-    bar = [B(0, .1, 1.46, 1.1, .3, .05, "Plastic#222222"), B(-.33, .1, 1.5, .4, .26, .12, "PaintedMetal#e0201c*"), B(.33, .1, 1.5, .4, .26, .12, "PaintedMetal#2350e8*")]
-    car(P, "sedan", 4.55, 1.78, .22, .92, 1.45, (-.95, -.25, .95, 1.55), 2.65, .32, "wheel_c", mass=1250, power=13, top=38, seat=[.36, .25, .1])
-    car(P, "hatch", 3.75, 1.68, .22, .95, 1.52, (-.95, -.4, 1.2, 1.66), 2.42, .30, "wheel_c", mass=950, power=11, top=33, seat=[.34, .27, .15])
-    car(P, "pickup", 5.25, 1.88, .38, 1.12, 1.78, (-1.15, -.5, .52, .72), 3.1, .40, "wheel_t", bed=(.9, 2.52), mass=1900, power=12, top=34, seat=[.38, .45, .3])
-    car(P, "van", 5.0, 1.92, .30, 1.15, 2.15, (-2.05, -1.35, 2.2, 2.42), 3.0, .36, "wheel_t", mass=2000, power=9, top=30, seat=[.4, .45, 1.1])
-    car(P, "police", 4.55, 1.78, .22, .92, 1.45, (-.95, -.25, .95, 1.55), 2.65, .32, "wheel_c", "PaintedMetal#6e1f22", bar + [B(s * .885, .3, .45, .03, 2.0, .3, "PaintedMetal#f2f2f2") for s in (-1, 1)], mass=1350, power=16, top=43, seat=[.36, .25, .1])
-    # demolition truck
-    y = "PaintedMetal#e0a21a"
-    t = [B(0, -2.55, .75, 2.4, 1.9, 1.0, y, .06), geo.loft([[(-1.2, -3.5, 1.75), (1.2, -3.5, 1.75), (1.2, -1.6, 1.75), (-1.2, -1.6, 1.75)], [(-1.1, -3.1, 2.75), (1.1, -3.1, 2.75), (1.1, -1.65, 2.75), (-1.1, -1.65, 2.75)]], "Glass"), B(0, -2.35, 2.72, 2.3, 1.6, .1, y, .02),
-         *[geo.sweep([(s * 1.17, -3.46, 1.74), (s * 1.08, -3.08, 2.76)], .06, 5, y) for s in (-1, 1)], *[geo.sweep([(s * 1.17, -1.64, 1.74), (s * 1.08, -1.68, 2.76)], .06, 5, y) for s in (-1, 1)], B(0, .4, .62, 1.1, 7, .3, "Plastic#26282b"),
-         B(0, 1.2, .95, 2.45, 4.8, .15, "Steel"), *[B(s * 1.2, 1.2, 1.1, .1, 4.8, 1.0, y) for s in (-1, 1)], B(0, -1.15, 1.1, 2.4, .1, 1.5, y), B(0, 3.55, 1.1, 2.4, .1, 1.0, y),
-         B(0, -4.0, .35, 2.7, .25, 1.05, "Steel", .03), B(0, -4.14, .35, 2.8, .08, .16, "PaintedMetal#c4161c"), *[B(s * .9, -3.52, 1.0, .35, .08, .22, "PaintedMetal#fff6dc*") for s in (-1, 1)], *[B(s * 1.0, 3.62, .9, .25, .05, .14, "PaintedMetal#d9261c*") for s in (-1, 1)], *[B(s * .6, -3.75, .55, .2, .6, .2, "Steel") for s in (-1, 1)]]
-    if HD:
-        for s in (-1, 1):
-            t += [geo.sweep([(s * 1.2, -3.3, 1.9), (s * 1.5, -3.4, 2.1), (s * 1.5, -3.4, 2.6)], .022, 8, "Steel"), B(s * 1.52, -3.38, 2.0, .06, .22, .5, "Plastic#1b1d20", .02), B(s * 1.52, -3.26, 2.03, .05, .01, .44, "Glass")]
-            t += [B(s * 1.28, -.9 + .62 * i, 1.12, .07, .08, .96, y, .015) for i in range(8)] + [B(s * 1.27, 1.2, 2.05, .12, 4.9, .09, y, .02), B(s * 1.02, 3.75, .3, .5, .03, .5, "Rubber"), geo.cylinder(.28, 1.1, 18, .02, 1, "Steel").rot("X", 90).move(s * .95, .95, .62)]
-            t += [geo.cylinder(.012, .012, 6, 0, 1, "Steel").rot("X", 90).move(s * (.2 + .3 * i), -4.13, .9) for i in range(4)] + [B(s * 1.2, -2.9, .42 + .3 * i, .28, .42, .05, "Steel") for i in range(2)]
-        t += [geo.box(1.7, .03, .05, .01, 1, "Steel").move(0, -3.52, 1.15 + .09 * i) for i in range(6)] + [geo.sweep([(.95, -1.35, 1.2), (.95, -1.35, 3.0), (.95, -1.2, 3.15)], .06, 10, "Steel")] + [geo.sphere(.06, 10, 6, "PaintedMetal#ff9a1f*").move(.45 * i, -3.0, 2.86) for i in (-2, -1, 0, 1, 2)]
-    P.add("truck", t, "vehicle", l1=(.3, .5), l2=(.9, .3), wheels=[[s * 1.02, .52, v] for v in (2.5, -1.5, -2.7) for s in (-1, 1)], wheel="wheel_l", mass=9000, power=7, top=25, seat=[.5, .95, 2.2])
+    cars.add_all(P, globals())
     m = "PaintedMetal!"
     if HD:
         geo.curvy = True
@@ -782,7 +681,6 @@ def vehicles(P):
          geo.box(.45, .7, .45, .03, 1, "Steel").move(0, 3.7, .78), geo.cylinder(.12, .5, 8, 0, 1, "PaintedMetal#c4161c").move(0, 3.5, .95), geo.sweep([(0, 3.9, .7), (0, 6.6, -.35)], .035, 6, "Steel"), geo.cylinder(.16, .03, 8, 0, 1, "Steel").rot("X", 70).move(0, 6.6, -.35), geo.sweep([(0, 3.5, 1.0), (.1, 2.5, 1.15)], .025, 5, "Steel"),
          *[geo.sweep([(0, -4.75, 1.0), (.03 * i, -4.85, .55)], .035, 5, f"Fabric#{c}") for i, c in enumerate(("e23b3b", "f2c230", "3b8b5a"))]]
     P.add("boat", b, "vehicle", l1=(.3, .6), l2=(.9, .35), wheels=[], wheel=None, mass=600, power=5, top=17, boat=True, seat=[0, .3, -2.4])
-    tuktuk(P)
 
 
 # ---------------------------------------------------------------- the farm
