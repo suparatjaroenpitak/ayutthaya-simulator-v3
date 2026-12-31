@@ -335,6 +335,89 @@ def warehouse():
     return o
 
 
+def gunshop():
+    """Licensed gun shop of the town: sales room on the left, an 8 m shooting range behind a wall on the right. Same plot as a row of shop-houses."""
+    W, D, H, z = 16., 12., 3.9, .16
+    o = [B(0, 0, 0, W + .3, D + 1.6, z, "Paving")]
+    o += shell(W, D, H, .2, "Plaster#cfc8b8", [("g", .5, 0, 7, 2.9), ("w", 9.4, 1.3, 1.6, 1.2), ("w", 12.6, 1.3, 1.6, 1.2)], [("d", 1.0, 0, 1.0, 2.2)], z=z)
+    o += [B(0, 0, z + H, W, D, .22, "Concrete"), B(0, -D / 2 + .1, z + H + .22, W, .2, .75, "Plaster#cfc8b8"), B(0, D / 2 - .1, z + H + .22, W, .2, .4, "Plaster#cfc8b8")] + [B(s * (W / 2 - .1), 0, z + H + .22, .2, D - .4, .4, "Plaster#cfc8b8") for s in (-1, 1)]
+    o += [B(0, -D / 2 - .5, z + 3.0, W, 1.1, .14, "PaintedMetal#2f3b34"), *[B(x, -D / 2 - .06, z, .34, .14, H, "BrickNew#b98a6a") for x in (-7.8, .0, 7.8)]] + sign(9, 6.4, 1.15, -3.9, -D / 2 - .2, z + 3.2) + [B(4, -D / 2 - .13, z + 3.3, 6.4, .06, .1, "PaintedMetal#e9b53a*")]
+    # sales room: x -7.8..0
+    a = [B(.0, 0, z, .16, D - .4, H, "Plaster#d8d2c4")]
+    a[0] = geo.panel(D - .4, H, .16, [(1.6, 0, 1.1, 2.15)], 0, 1, "Plaster#d8d2c4").rot("Z", 90).move(0, -D / 2 + .2, z)
+    a += put([B(0, 0, 0, 5.4, .06, 2.0, "Wood#7a4f30"), *[B(0, -.05, .25 + .55 * k, 5.2, .06, .05, "Wood#5f3b20") for k in range(4)]], -4.6, D / 2 - .26, z + .75)
+    n = 0
+    for k in range(3):                                          # long guns on the wall behind the counter
+        for i in range(4):
+            a += it.tag(it.soft([g.rot("Z", 90).move(-6.6 + 1.3 * i, D / 2 - .37, z + 1.18 + .55 * k) for g in long_gun(n)]), inside=True)
+            n += 1
+    a += [g for i in range(3) for g in put(gun_case(1.55, i), -5.7 + 1.6 * i, 3.1, z)] + put(it.counter(1.5, "3f4a3c"), -1.1, 3.1, z)
+    a += put(gun_case(1.9, 3), -7.45, -1.2, z, 90) + put(gun_case(1.9, 4), -7.45, 1.0, z, 90)
+    a += put(it.shelf(2.0, 1.9, 4, .4, 4, "PaintedMetal#3b4238"), -.35, .6, z, -90) + put(it.sofa(1.7, "5b4636"), -5.4, -5.1, z, 180) + put(it.rug(3, 2, "3f5a46"), -3.8, -1.6, z)
+    a += put(it.picture(.8, .55, "c9b27a"), -2.9, D / 2 - .23, z + 3.0) + [g for x in (-6, -2.4) for y in (-3, 1.6) for g in put(it.lamp(H - .02, 1.6), x, y, z)]
+    # range: x 0..7.8, shooters at y -3, targets at y +5
+    a += [B(x, -1.95, z, .06, 1.5, 2.1, "PaintedMetal#5b655c") for x in (.18, 2.05, 3.95, 5.85, 7.72)] + [B(x, -1.4, z + .9, 1.8, .4, .05, "Wood") for x in (1.1, 3.0, 4.9, 6.8)]
+    a += it.soft([B(x, 2.4, z, 1.0, 5.6, .012, "PaintedMetal#c9a227") for x in (2.05, 3.95, 5.85)][:0]) + [B(3.95, D / 2 - .5, z, 7.5, .5, 2.6, "Rubber#8a8a8a")] + it.soft([B(3.95, D / 2 - .77, z + .1 + .5 * k, 7.5, .06, .06, "Wood#5f3b20") for k in range(5)])
+    a += it.soft([B(x, 2.2, z, .05, 6.4, .01, "PaintedMetal#e9b53a") for x in (2.05, 3.95, 5.85)]) + [g for x in (2, 6) for y in (-4, 0, 3.6) for g in put(it.lamp(H - .02, 1.6), x, y, z)]
+    a += put(it.table(1.6, .6, .8), 6.4, -5.2, z) + put(it.shelf(1.4, 1.8, 2, .4, 4, "PaintedMetal#3b4238"), 3.4, -5.5, z, 180)
+    room(-3.8, .8, z)
+    room(-3.8, 4.2, z)
+    room(3, -3.6, z)
+    room(6.8, -3.6, z)
+    return o + it.tag(a, inside=True)
+
+
+def long_gun(i):
+    m, w = "PaintedMetal#24272b", ("Wood#8a5a34", "Plastic#4a5140", "Wood#6a4428")[i % 3]
+    return [B(0, -.3, .05, .022, .62, .022, "Steel#3a3d40"), B(0, .06, .02, .034, .26, .06, m), B(0, -.22, .018, .036, .2, .036, w), side([(.18, .02), (.44, -.04), (.44, .07), (.18, .075)], .032, w), B(0, .1, -.07, .026, .04, .09, w)] + ([B(0, -.0, -.09, .022, .05, .1, "Steel")] if i % 3 == 1 else [])
+
+
+def gun_case(w, k):
+    """Glass counter with pistols and boxes of cartridges."""
+    o = [B(0, 0, 0, w, .55, .6, "PaintedWood#3f4a3c"), B(0, 0, .6, w, .55, .36, "Glass#dff0f2"), B(0, 0, .96, w + .04, .59, .03, "PaintedMetal#c9a24a")]
+    n = int((w - .2) / .3)
+    for i in range(n):
+        x = -w / 2 + .25 + i * .3
+        o += it.soft([B(x, 0, .61, .2, .4, .02, "Fabric#7a1f1a"), B(x, 0, .635, .026, .17, .035, "Steel#8b9096"), B(x + .02, .06, .635, .09, .035, .03, "Plastic#1f2225")] if (i + k) % 3 else [B(x, .02, .61, .16, .1, .07, "Plastic#c9302c"), B(x, -.12, .61, .16, .1, .07, "Plastic#e8b52c"), B(x, .14, .61, .16, .1, .12, "Plastic#2f6fb5")])
+    return o
+
+
+def den():
+    """Illegal gambling den in an old warehouse: card tables, machines, a bar, and the boss's office with a safe. Same plot as a warehouse."""
+    W, D, H, z = 30., 20., 5.2, .2
+    red = "PaintedMetal#c4161c*"
+    o = [B(0, 0, 0, W + 1, D + 1, z, "Concrete")]
+    o += shell(W, D, H, .2, "BrickNew#d8c2b6", [("d", 13.7, 0, 2.6, 2.6), ("w", 3, 2.6, 3, 1), ("w", 24, 2.6, 3, 1)], [("d", 22, 0, 1.2, 2.2)], [("w", 6, 2.8, 3, .9)], [("w", 6, 2.8, 3, .9)], z)
+    o += gable(W + .8, D / 2 + .5, 2.2, z + H + 2.2, "Corrugated#6f6a66", wall_mat="Corrugated#6f6a66", over=.4, ridge="Steel")
+    o += [B(0, -D / 2 - .7, z + 2.9, 4.4, 1.5, .14, "PaintedMetal#26211f"), B(0, -D / 2 - 1.46, z + 2.9, 4.4, .05, .14, red), *[B(s * 2.1, -D / 2 - 1.3, z, .1, .1, 2.9, "Steel") for s in (-1, 1)], *[B(x, -D / 2 - .06, z + H - .5, 6, .06, .08, red) for x in (-10, 10)]]
+    a = [B(0, 0, z, W - .5, D - .5, .015, "Fabric#8a3a3c").nocol()]
+    seat = lambda x, y, c="7a1f1a": put([geo.cylinder(.2, .06, 9, 0, 1, f"Leather#{c}").move(0, 0, .45), geo.cylinder(.03, .45, 6, 0, 1, "Steel"), geo.cylinder(.17, .02, 9, 0, 1, "Steel")], x, y, z)  # noqa: E731
+    for i, (x, y) in enumerate(((-9.5, -4.5), (-9.5, 1.0), (-4.2, -4.5), (-4.2, 1.0))):        # card tables with chips
+        t = [geo.cylinder(1.05, .08, 20, .02, 1, "Wood#5f3b20").move(0, 0, .72), geo.cylinder(.93, .012, 20, 0, 1, "Fabric#1c5e3a").move(0, 0, .8).nocol(), geo.cylinder(.16, .72, 10, 0, 1, "Wood#5f3b20", .1), geo.cylinder(.45, .05, 12, 0, 1, "Wood#5f3b20")]
+        for k in range(9):
+            q = k * .7
+            t += it.soft([geo.cylinder(.035, .02 + .012 * (k % 4), 8, 0, 1, f"Plastic#{('c9302c', 'f4f4f0', '2f6fb5', 'e8b52c')[k % 4]}").move(.62 * math.cos(q), .62 * math.sin(q), .812), B(.35 * math.cos(q + .3), .35 * math.sin(q + .3), .812, .06, .09, .002, "Plastic#f4f4f0")])
+        a += put(t, x, y, z) + [g for k in range(5) for g in it.soft(seat(x + 1.45 * math.cos(k * 1.256 + .3), y + 1.45 * math.sin(k * 1.256 + .3)))] + put(it.lamp(3.0, .9), x, y, z) + it.soft(put([B(0, 0, 3.0, .03, .03, 2.2, "Rubber")], x, y, z))
+    for i in range(7):                                          # machines along the front wall and the left wall
+        x, y, r = ((-13.6 + 1.05 * i, -9.2, 180) if i < 7 else (0, 0, 0))
+        a += put([B(0, 0, 0, .75, .6, .8, f"PaintedMetal#{('7a1f1a', '23314f', '5b3a7a')[i % 3]}"), B(0, .08, .8, .75, .44, .95, f"PaintedMetal#{('7a1f1a', '23314f', '5b3a7a')[i % 3]}")] + it.soft([B(0, -.15, .95, .56, .02, .42, "Window*"), B(0, -.15, 1.45, .6, .02, .2, "PaintedMetal#e9b53a*"), B(0, -.32, .72, .3, .04, .05, "Gold")]), x, y, z, r)
+    # bar on the right
+    a += put([B(0, 0, 0, 5, .6, 1.05, "Wood#5f3b20"), B(0, 0, 1.05, 5.1, .75, .06, "Wood#8a5a34"), B(0, -.32, .15, 5, .02, .06, red)], 6.6, -4.2, z, 0) + put(it.shelf(4.6, 2.2, 5, .4, 5, "Wood"), 6.6, -9.4, z, 180) + [g for k in range(5) for g in it.soft(seat(4.6 + k, -3.4, "26211f"))]
+    a += put(it.sofa(2.2, "6a1f22"), 13.6, -4, z, -90) + put(it.table(1, .6, .45), 12.2, -4, z, 90)
+    # boss's office at the back right
+    a += it.part(1.5, 2.6, 13.3, H - .5, [(1.2, 1.2)], "PaintedWood#a58a6c", z=z) + it.part(1.5, 2.6, 7.2, H - .5, [], "PaintedWood#a58a6c", 90, z)
+    a += put(it.desk(2.2, True, "6a4428"), 8.4, 6.6, z) + put(it.chair("26211f"), 8.4, 7.6, z, 0) + put(it.rug(4.4, 3, "7a1f1a"), 8.4, 5.2, z) + put(it.sofa(2.0, "26211f"), 13.9, 5.4, z, -90)
+    a += put([B(0, 0, 0, 1.1, .8, 1.4, "PaintedMetal#4b5157", .02), *it.soft([B(0, -.41, .08, .96, .03, 1.24, "Steel"), geo.cylinder(.13, .05, 14, 0, 1, "Gold").rot("X", 90).move(0, -.42, .75)])], 3.0, 8.9, z)
+    a += it.soft(put([B(-.5 + .2 * (i % 6), .1 * (i // 6), .02 * (i // 12), .16, .08, .07 + .03 * (i % 3), f"Fabric#{('9fc4a0', 'c9b27a', '9fb4c8')[i % 3]}") for i in range(12)], 7.9, 6.5, z + .75))
+    a += [g for i in range(3) for g in put([B(0, 0, 0, .9, .9, .9, "Wood", .02), *it.soft([B(s * .4, -.46, .02, .1, .03, .86, "Wood#c9a77a") for s in (-1, 1)])], 5.2 + 1.05 * i, 9.1, z)]
+    a += [g for x, y in ((-7, -7.4), (0, -5.5), (0, 0), (9, -6.4), (8.4, 5.4), (-7, 6), (12, -1)) for g in put(it.lamp(3.9, 1.6), x, y, z)] + [g for x, y in ((-12, 7.5), (-9.6, 7.5), (-5, 8)) for g in put(it.table(1.6, .8, .74), x, y, z) + it.soft(put([B(-.4 + .4 * k, 0, 0, .3, .24, .12, "PaintedMetal#8a7650") for k in range(3)], x, y, z + .74))]
+    room(0, -6, z)
+    room(-6.8, -1.8, z)
+    room(-7, 5, z)
+    room(8.4, 5, z)
+    return o + it.tag(a, inside=True)
+
+
 def gas():
     room(-3, 6.4, .12)
     room(3.4, 6.4, .12)
@@ -593,6 +676,46 @@ def sala():
 
 # ---------------------------------------------------------------- street furniture
 
+def side(pts, w, mat, bv=.003):
+    """Side view (y, z) of a part, w wide."""
+    return geo.prism(pts, w, bv, 2 if HD else 1, mat).rot("Z", 90)
+
+
+def tube_y(r, y0, y1, z, mat="Steel", ri=0, seg=0):
+    """Round bar or barrel along Y."""
+    n = seg or (28 if HD else 10)
+    g = geo.pipe(r, ri, y1 - y0, n, .001, mat) if ri else geo.cylinder(r, y1 - y0, n, .001, 1, mat)
+    return g.rot("X", 90).move(0, y1, z)
+
+
+def guns(P):
+    """Hand-held things of the town's dark side. Origin = the grip, muzzle to -Y. Generic shapes, no real product."""
+    blk, gry, wood = "PaintedMetal#24272b", "Steel#8b9096", "Wood#8a5a34"
+    n = 26 if HD else 7
+    guard = lambda y, z, r=.03: geo.sweep([(0, y + r * math.cos(a), z + r * .8 * math.sin(a)) for a in np.linspace(.2, -math.pi - .2, 13 if HD else 7)], .004, 8 if HD else 5, blk)  # noqa: E731
+    ribs = lambda y0, y1, k, w, z, h, m: [B(0, y, z, w, .0035, h, m) for y in np.linspace(y0, y1, k)]  # noqa: E731
+    P.add("pistol", [side([(-.165, .03), (.05, .03), (.05, .062), (.044, .068), (-.165, .068)], .028, gry), side([(-.16, .012), (.035, .012), (.045, .03), (-.16, .03)], .024, blk),
+                     side([(-.028, .014), (.036, .014), (.058, -.095), (.004, -.1)], .03, "Plastic#1f2225"), side([(-.0, -.1), (.06, -.095), (.058, -.107), (-.004, -.112)], .032, blk),
+                     tube_y(.0085, -.172, -.1, .05, "Steel#3a3d40", .0055), guard(-.052, .012), side([(-.05, .012), (-.044, .012), (-.05, -.012), (-.056, -.01)], .007, gry),
+                     B(0, -.155, .068, .005, .008, .008, blk), B(0, .038, .068, .018, .008, .008, blk), side([(.05, .034), (.062, .05), (.058, .064), (.05, .06)], .008, blk),
+                     *ribs(.012, .042, n, .0305, .034, .026, blk), *[B(s * .0145, -.02, .02 + 0 * s, .003, .02, .006, blk) for s in (-1, 1)]]
+          + ([B(s * .0155, .015 + .009 * k, -.02 - .0095 * j, .001, .005, .005, "Plastic#33373b") for s in (-1, 1) for k in range(3) for j in range(7)] if HD else []), "tool")
+    P.add("shotgun", [tube_y(.0125, -.72, -.02, .06, blk, .0095), tube_y(.0115, -.62, -.02, .033, blk), side([(-.06, .012), (.12, .008), (.12, .06), (.1, .076), (-.06, .076)], .036, gry),
+                      side([(.1, .066), (.16, .05), (.2, .02), (.42, -.005), (.43, -.13), (.4, -.135), (.18, -.035), (.13, -.012), (.1, .01)], .036, wood, .008), B(0, .436, -.13, .038, .014, .125, "Rubber"),
+                      tube_y(.021, -.44, -.22, .033, wood, .0125), *[tube_y(.0222, y, y + .006, .033, "Wood#5f3b20", .0125) for y in np.linspace(-.43, -.24, 14 if HD else 6)], guard(.075, .008), side([(.07, .01), (.077, .01), (.072, -.014), (.066, -.012)], .007, gry),
+                      B(0, -.71, .072, .004, .006, .007, "Gold"), tube_y(.016, -.6, -.585, .046, blk), B(.0185, .02, .045, .004, .06, .018, "Steel#3a3d40")], "tool")
+    P.add("rifle", [side([(-.12, .012), (.14, .012), (.16, .03), (.16, .075), (-.12, .075)], .042, blk), tube_y(.009, -.56, -.1, .05, "Steel#3a3d40", .0055), tube_y(.014, -.62, -.55, .05, blk, .006),
+                    side([(-.36, .03), (-.12, .026), (-.12, .078), (-.36, .072)], .046, "Plastic#4a5140", .006), *[B(s * .0235, y, .046, .002, .034, .01, blk) for s in (-1, 1) for y in np.linspace(-.33, -.15, 5)],
+                    side([(-.01, .014), (.036, .014), (.066, -.09), (.024, -.1)], .03, "Plastic#1f2225"), side([(-.1, .014), (-.045, .014), (-.052, -.06), (-.075, -.15), (-.125, -.14), (-.108, -.06)], .025, gry),
+                    side([(.16, .035), (.3, .04), (.39, -.05), (.39, .07), (.16, .072)], .034, "Plastic#4a5140", .006), B(0, .394, -.052, .036, .01, .124, "Rubber"), guard(-.03, .012, .028), side([(-.032, .014), (-.026, .014), (-.03, -.01), (-.036, -.008)], .007, gry),
+                    B(0, -.02, .075, .02, .22, .009, blk), *ribs(-.12, .08, 30 if HD else 8, .022, .083, .004, blk), side([(-.005, .087), (.075, .087), (.075, .1), (-.005, .1)], .016, blk), tube_y(.019, -.02, .09, .115, blk, .014), B(0, -.5, .055, .005, .012, .045, blk), tube_y(.011, -.51, -.49, .05, blk),
+                    B(.0215, .03, .046, .003, .07, .016, "Steel#3a3d40")], "tool")
+    P.add("bat", [geo.lathe([(0, -.12), (.022, -.12), (.022, -.1), (.015, -.09), (.016, .15), (.03, .5), (.033, .68), (.024, .72), (0, .725)], 24 if HD else 9, "Wood#b98a55"), geo.cylinder(.0172, .2, 14 if HD else 8, 0, 1, "Fabric#2b2b2b").move(0, 0, -.08)], "tool")
+    P.add("ledger", [B(0, 0, 0, .3, .22, .012, "Leather#7a1f1a"), B(.004, 0, .012, .29, .205, .035, "Fabric#f0ead8"), B(0, 0, .047, .3, .22, .012, "Leather#7a1f1a"), B(-.151, 0, 0, .012, .22, .059, "Leather#5f1512"), B(.02, 0, .059, .12, .07, .002, "Gold")], "tool")
+    P.add("target", [B(0, .02, 0, .5, .34, .05, "Steel"), B(0, .03, .05, .05, .04, .75, "Steel"), geo.loft([[(x, y, z) for x, _, y in geo.superellipse(0, 0, w, .025, 6, 14)] for z, w in ((.78, .34), (.9, .46), (1.35, .5), (1.45, .4), (1.5, .16), (1.55, .2), (1.68, .24), (1.78, .18), (1.82, .06))], "PaintedWood#2b2f33"),
+                     *[geo.cylinder(r, .004, 28 if HD else 16, 0, 1, f"PaintedWood#{c}").rot("X", 90).move(0, -.013 - .002 * i, 1.18) for i, (r, c) in enumerate(((.19, "f4ecd9"), (.135, "a8231c"), (.08, "f4ecd9"), (.035, "a8231c")))]], "tool")
+
+
 def props(P):
     P.add("lamp", [B(0, 0, 0, .4, .4, .5, "Concrete"), geo.cylinder(.09, 7.4, 8, 0, 1, "Steel", .06), geo.sweep([(0, 0, 7.2), (0, -.8, 7.7), (0, -2, 7.8)], .05, 6, "Steel"), B(0, -2.1, 7.68, .3, .9, .14, "PaintedMetal#8f9598"),
                    B(0, -2.1, 7.64, .22, .7, .04, "PaintedMetal#fff2cf*")], "pole", radius=.25, mass=140)
@@ -622,6 +745,7 @@ def props(P):
     P.add("bomb", [geo.cylinder(.06, .26, 10, .008, 1, "Plastic#a8231c"), geo.cylinder(.035, .05, 8, 0, 1, "Steel").move(0, 0, .26), B(0, -.06, .08, .08, .03, .08, "PaintedMetal#ffcc33*")], "tool")
     P.add("launcher", [geo.pipe(.075, .06, 1.25, 12, 0, "PaintedMetal#55603f").rot("X", 90).move(0, .5, 0), geo.cylinder(.10, .2, 12, 0, 1, "PaintedMetal#3c4430").rot("X", 90).move(0, .55, 0), B(0, -.1, -.2, .04, .07, .18, "Plastic#222222"), B(0, .15, -.18, .04, .07, .16, "Plastic#222222"), B(.09, 0, .05, .03, .14, .09, "Plastic#222222")], "tool")
     P.add("rocket", [geo.lathe([(0, -.35), (.045, -.35), (.045, .1), (.075, .18), (.05, .36), (0, .46)], 10, "PaintedMetal#59683f").rot("X", 90)], "tool")
+    guns(P)
     P.add("coin", [geo.cylinder(.3, .05, 18, .01, 1, "Gold").rot("X", 90).move(0, .025, 0)], "tool")
 
 
@@ -1149,6 +1273,8 @@ def buildings(P):
     P.add("gas", lambda: gas(), "building", (4, 4, 3), title="ปั๊มน้ำมัน")
     P.add("station", lambda: station(), "building", (5, 4.5, 3), title="สถานีรถไฟอยุธยา")
     P.add("policestation", lambda: police(), "building", (4, 4, 3.4), title="สถานีตำรวจ")
+    P.add("gunshop", lambda: gunshop(), "building", (4, 4, 4.1), title="ร้านปืนลุงชาติ")
+    P.add("den", lambda: den(), "building", (4.5, 4.5, 3.3), title="บ่อนลับ")
     P.add("ubosot", lambda: ubosot(), "temple", (5, 5, 4.5), title="พระอุโบสถ")
     P.add("bophit", lambda: ubosot(34, 17, roof="RoofTile#c0502a", edge="RoofTile#c0502a"), "temple", (6, 6, 5), title="วิหารพระมงคลบพิตร")
     P.add("chedi", lambda: chedi(), "ruin", (5.2, 5.2, 5), title="เจดีย์ทรงระฆัง")

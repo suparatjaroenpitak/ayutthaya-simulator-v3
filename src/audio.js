@@ -32,6 +32,13 @@ export class Sound {
 
   hit(p, k) { const n = performance.now(); if (n - this.last < 70) return; this.last = n; const v = k * this.dist(p); this.burst(1500, 120, .28, v * .8); this.tone(140, 50, .2, v * .5, 'triangle'); }
 
+  /** A gun: crack, body, tail */
+  shot(id, p) { const v = this.dist(p), b = id === 'shotgun' ? 1.5 : id === 'rifle' ? 1 : .8; this.burst(6500, 700, .07, v * .5 * b, 'highpass'); this.burst(id === 'shotgun' ? 1500 : 2600, 110, .16 * b + .06, v * .75 * b); this.tone(id === 'shotgun' ? 130 : 190, 42, .12 * b, v * .5 * b, 'triangle'); this.burst(900, 120, .7, v * .1 * b); }
+
+  click() { this.burst(5200, 2400, .04, .16, 'bandpass'); this.tone(1900, 900, .03, .05, 'square', .07); }
+
+  ding() { this.tone(1760, 1740, .35, .14); this.tone(2640, 2600, .22, .07); }
+
   boom(p) { const v = this.dist(p) * 1.6 + .12; this.burst(1800, 60, 1.8, v); this.tone(90, 26, 1.2, v); }
 
   crumble(p, n) { const v = Math.min(1, .15 + n / 25) * this.dist(p); this.burst(900, 90, .5 + Math.min(2, n / 14), v); for (let i = 0; i < Math.min(6, n); i++) setTimeout(() => this.burst(2600 - i * 250, 260, .14, v * .5), 60 + i * 110 * Math.random()); }

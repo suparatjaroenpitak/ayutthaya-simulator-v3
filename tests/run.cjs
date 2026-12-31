@@ -169,6 +169,74 @@ const T = {
     const c = await ev(() => [game.player.money, game.farm.debt, Math.hypot(game.player.x - game.jobs.home.x, game.player.z - game.jobs.home.z) < 9]);
     ok(c[0] === 4321 && c[1] === 20000 && c[2], 'old save', c);
   },
+  /** Gun shop, licence, range, reloading, what a hit does, and a save from before the guns. */
+  async guns({ p, ev }) {
+    const r = await ev(() => {
+      const g = game, q = g.player, G = g.gang, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.police.spawn = () => {};
+      const btn = (re, b) => { const l = [...document.querySelectorAll('#panel li')].find((e) => re.test(e.innerText)), k = l && [...l.querySelectorAll('button')].find((e) => b.test(e.textContent)); if (!k || k.disabled) return false; k.click(); return true; };
+      window.aimAt = (t, h = 1.15) => { for (let i = 0; i < 6; i++) { g.cam.update(.2); const c = g.cam.c.position, x = t.x - c.x, y = t.y + h - c.y, z = t.z - c.z, l = Math.hypot(x, y, z); g.cam.yaw = Math.atan2(x, z); g.cam.pitch = -Math.asin(y / l); } };
+      const d = G.desk; go(d.x, d.z, G.shopO.yaw + Math.PI); q.money = 30000; run(.2); const a = g.jobs.action(); o.label = a?.label; a.run(); o.locked = !btn(/ปืนพก/, /ซื้อ/); o.lic = btn(/ใบอนุญาต/, /ขอ/); o.buy = btn(/ปืนพก/, /ซื้อ/); btn(/กระสุนปืนพก/, /ซื้อ 5/); btn(/ปืนลูกซอง/, /ซื้อ/); btn(/ปืนไรเฟิล/, /ซื้อ/); btn(/เสื้อเกราะ/, /สวม/); g.ui.close(); o.money = q.money; o.armor = q.armor;
+      q.tool = 4; const s = G.spot(G.shopO, 3, 3.4); go(s.x, s.z, G.shopO.yaw + Math.PI); run(.3); const m0 = q.guns.pistol.mag, T = G.lanes[1]; aimAt(T, 1.2); run(.1, { aim: true }); aimAt(T, 1.2); run(.1, { aim: true, fire: true }); o.target = T.down > 0; o.free = q.guns.pistol.mag === m0; o.heat0 = g.heat;
+      const n = g.near(700, -188), e = g.M.along(n.e, n.s); go(e[0], e[1], Math.atan2(e[2], e[3])); g.crowd.maxPeds = 20; g.crowd.warm = false; run(.2); g.crowd.maxPeds = 0;
+      const P = g.crowd.peds.find((x) => x.state === 'walk'); g.crowd.peds = [P]; Object.assign(P, { x: e[0] + e[2] * 9, z: e[1] + e[3] * 9, state: 'x', keep: true }); run(.2); aimAt(P); run(.1, { aim: true, fire: true }); o.ped = P.state; o.heat = g.heat; o.mag = m0 - q.guns.pistol.mag;
+      const c = new g.Vehicle('police', e[0] - e[3] * 1 + e[2] * 14, e[1] + e[2] * 1 + e[3] * 14, 0); g.vehicles.push(c); P.x += 60; q.tool = 6; aimAt(c, .8); run(1, { aim: true, fire: true }); o.car = c.hp; o.rifle = q.guns.rifle.mag; g.key('KeyR'); run(2.2); o.full = q.guns.rifle.mag; o.tools = [0, 0, 0].map(() => { g.tool(1); return q.tool; }); q.tool = 5; o.aims = (run(.3, { aim: true }), q.clip); g.heat = 0; g.save(); return o;
+    });
+    ok(r.label === 'ดูปืนและกระสุน' && r.locked && r.lic && r.buy && r.money === 30000 - 500 - 1500 - 600 - 4500 - 9000 - 900 && r.armor === 100, 'gun shop', r);
+    ok(r.target && r.free && r.heat0 === 0 && ['fall', 'lie'].includes(r.ped) && r.heat >= 1 && r.mag >= 1 && r.car < 90 && r.rifle < 26 && r.full === 30 && r.tools.join() === '0,1,2' && r.aims === 'Rifle', 'shooting', r);
+    const load = async () => { await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]'); return ev(() => [game.player.guns.rifle.own, game.player.licence, Math.round(game.player.armor), game.player.ammo.bomb, game.player.ammo.pistol, game.gang.q]); };
+    const b = await load(); ok(b[0] && b[1] && b[2] === 100 && b[4] > 100, 'guns in the save', b);
+    await ev(() => { const s = JSON.parse(localStorage['krungkao-save']); delete s.gang; for (const k of ['guns', 'licence', 'armor']) delete s.player[k]; s.player.ammo = { bomb: 3, launcher: 1 }; s.player.tool = 1; localStorage['krungkao-save'] = JSON.stringify(s); Object.defineProperty(document, 'hidden', { get: () => false }); });
+    const c = await load(); ok(!c[0] && !c[1] && c[2] === 0 && c[3] === 3 && c[4] === 0 && c[5] === 0, 'save without guns', c);
+  },
+  /** The second story line from the first visitor to the arrest, with the real controls. */
+  async gang({ p, ev }) {
+    const far = await ev(() => {                                                 // every opponent and every piece of evidence can be walked to
+      const g = game, G = g.gang, bad = [], S = .22; const D = g.gang.data;
+      for (const k in D) {
+        const o = G.at[k], m = o.m ? g.A.models[o.m] : null, s0 = G.spot(o, 0, m ? m.max[2] + 2.5 : 6), seen = new Set(), q = [[s0.x, s0.z, g.M.LAND]], want = [...D[k].who.map(([u, v]) => [G.spot(o, u, v), 1]), ...(D[k].loot ?? []).map(([u, v]) => [G.spot(o, u, v), 1.7]), ...(D[k].boss ? [[G.spot(o, ...D[k].boss), 1]] : [])];
+        while (q.length && want.length) { const [x, z, y] = q.pop(); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = { x: x + i * S, z: z + j * S }; if (Math.hypot(a.x - o.x, a.z - o.z) > 24) continue; g.phys.walls(a, .36, y + .52, y + 1.7); const h = g.phys.floor(a.x, a.z, y, .58), c = `${Math.round(a.x / S)},${Math.round(a.z / S)},${Math.round(h * 4)}`; if (seen.has(c) || h > 3.2) continue; seen.add(c); q.push([a.x, a.z, h]); for (let n = want.length; n--;) if (Math.hypot(want[n][0].x - a.x, want[n][0].z - a.z) < want[n][1]) want.splice(n, 1); } }
+        if (want.length) bad.push([k, want.map((w) => [w[0].x - o.x, w[0].z - o.z].map((v) => +v.toFixed(1)))]);
+      }
+      return bad;
+    });
+    ok(!far.length, 'places that cannot be reached', far);
+    const play = (from, to) => ev(([from, to]) => {
+      const g = game, G = g.gang, F = g.farm, q = g.player, log = [], hurt = []; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles = g.vehicles.filter((c) => c.keep); g.police.spawn = () => {};
+      const talk = () => { let n = 0; while (g.ui.talking && n++ < 20) g.ui.nextTalk(); };
+      const aimAt = (t, h = 1.15) => { for (let i = 0; i < 6; i++) { g.cam.update(.2); const c = g.cam.c.position, x = t.x - c.x, y = t.y + h - c.y, z = t.z - c.z, l = Math.hypot(x, y, z); g.cam.yaw = Math.atan2(x, z); g.cam.pitch = -Math.asin(y / l); } };
+      const seen = (t) => { const d = Math.hypot(t.x - q.x, t.z - q.z) || 1; return g.phys.ray(q.x, q.y + 1.45, q.z, (t.x - q.x) / d, (t.y - q.y - .3) / d, (t.z - q.z) / d, d).t >= d - .4; };
+      if (!from) { F.q = 3; F.on = true; }
+      for (let i = from; i < to; i++) {
+        const c = G.quest; if (G.q !== i) { log.push(`stuck at ${G.q} ${JSON.stringify(G.goals())}`); break; }
+        const f = F.folk[c.by]; if (Math.hypot(G.mark.x - f.x, G.mark.z - f.z) > .1) log.push('marker ' + i);
+        go(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6); let a = g.jobs.action(); if (!a?.label.includes('คุย')) { log.push(`cannot talk ${c.by}: ${a?.label}`); break; } a.run(); talk(); run(.1); talk(); if (!G.on) { log.push('not started ' + i); break; }
+        if (c.by === 'yai') { const d = F.folk.dao; go(d.x + Math.sin(d.yaw) * 1.6, d.z + Math.cos(d.yaw) * 1.6); a = g.jobs.action(); a.run(); if (G.q !== 2 || !g.ui.talking) log.push('dao says nothing'); talk(); i++; run(.1); }
+        if (G.quest.go[0].is === 'gun') { if (!q.licence || q.money < 1500) log.push('no licence'); const d = G.desk; go(d.x, d.z); g.jobs.action().run(); [...document.querySelectorAll('#panel li')].find((l) => l.innerText.includes('ปืนพก')).querySelector('button').click(); g.ui.close(); q.tool = 4; const s = G.spot(G.shopO, 3, 3.4); go(s.x, s.z, Math.PI + G.shopO.yaw); for (let k = 0; k < 14 && G.on; k++) { aimAt(G.lanes[1], 1.2); run(1.4, { aim: true, fire: k % 1 === 0 }); } if (G.q !== 3) log.push('range ' + JSON.stringify(G.goals())); continue; }
+        if (i > 3) { q.guns.rifle.own = true; q.tool = 6; }
+        q.ammo.rifle = q.ammo.pistol = 900;
+        const S = G.site, o = S.o, m = o.m ? g.A.models[o.m] : null, s = G.spot(o, 0, m ? m.max[2] + 9 : 14); go(s.x, s.z, o.yaw + Math.PI); run(.4); let dmg = 0, sum = 0, idle = 0;
+        const n0 = G.thugs.length; if (n0 !== S.s.who.length + (S.s.boss ? 1 : 0)) log.push(`${n0} opponents`);
+        for (let k = 0; k < 260 && G.thugs.some((t) => t.hp > 0); k++) {
+          const L = G.thugs.filter((t) => t.hp > 0).sort((x, y) => Math.hypot(x.x - q.x, x.z - q.z) - Math.hypot(y.x - q.x, y.z - q.z)), t = L.find(seen) ?? L[0], h0 = q.hp;
+          const all = G.thugs.reduce((v, x) => v + x.hp, 0); idle = all === sum ? idle + 1 : 0; sum = all;      // a shot that lands nowhere: go nearer, like a player would
+          for (let n = 0; n < 36 && (!seen(t) || (idle > 3 && !n)); n++) { const v = 2 + 2.5 * (n % 3); go(t.x + Math.sin(n * .7 + k) * v, t.z + Math.cos(n * .7 + k) * v); g.phys.walls(q, .36, q.y + .5, q.y + 1.7); }
+          if (i === 0) { const d = Math.hypot(t.x - q.x, t.z - q.z); aimAt(t); if (d > 1.3) go(q.x + (t.x - q.x) * (1 - 1.15 / d), q.z + (t.z - q.z) * (1 - 1.15 / d), g.cam.yaw); run(.5, { fire: true }); } else { aimAt(t); run(.35, { aim: true, fire: true }); }
+          dmg += Math.max(0, h0 - q.hp); q.hp = 100; q.down = 0;
+        }
+        hurt.push(Math.round(dmg)); if (G.thugs.some((t) => t.hp > 0)) { log.push([`still up in ${i}`, ...G.thugs.filter((t) => t.hp > 0).map((t) => [t.x - o.x, t.z - o.z, t.hp, t.mood, t.sees, seen(t)])]); break; }
+        for (const l of G.loot()) { go(l.x, l.z + 1.3); q.y = l.y + .1; run(.2); const e = g.jobs.action(); if (!/หลักฐาน|สมุด/.test(e?.label ?? '')) log.push(`loot ${i}: ${e?.label}`); else e.run(); }
+        if (G.boss) { const b = G.boss; go(b.x + 1.2, b.z); const e = g.jobs.action(); if (!e?.label.includes('จับกุม')) log.push('arrest: ' + e?.label); else e.run(); }
+        run(.2); if (g.heat > 0) log.push(`police heat ${g.heat} in ${i}`);
+      }
+      const out = { q: G.q, log, hurt, debt: F.debt, cut: G.cut }; run(4); talk(); G.told = true; out.saved = g.save(); return out;
+    }, [from, to]);
+    const a = await play(0, 4); ok(a.q === 4 && !a.log.length && a.cut === 0, 'gang story, first half', a);
+    await ev(() => { Object.defineProperty(document, 'hidden', { get: () => false }); }); await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]');
+    await ev(() => { window.run = (s, inp = {}, cb) => { game.input.read = () => ({ x: 0, z: 0, ...inp }); for (let t = 0; t < s; t += 1 / 40) { game.step(1 / 40); if (cb?.()) break; } delete game.input.read; game.cam.update(1 / 40); }; window.go = (x, z, yaw = 0) => { const q = game.player; Object.assign(q, { down: 0, hp: 100, x, z, y: 2.3, yaw, vy: 0, speed: 0 }); game.cam.yaw = yaw; }; });
+    const b = await play(4, 8); ok(b.q === 8 && !b.log.length && b.debt === 16000, 'gang story, second half', b);
+    const c = await ev(() => { const g = game, G = g.gang, q = g.player, f = g.farm.folk.dao; go(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6); g.jobs.action().run(); let n = 0; while (g.ui.talking && n++ < 9) g.ui.nextTalk(); document.querySelector('#panel li button').click(); const S = G.site, o = {}; const s = G.spot(S.o, 0, 14); go(s.x, s.z); run(.3); o.n = G.thugs.length; const m = q.money; q.hp = 0; run(.1); o.lost = g.losing; o.keep = !!G.bounty; g.losing = false; q.hp = 100; for (const t of G.thugs) G.hit(t, 999, { x: 1, z: 0 }); o.pay = q.money - m; o.done = !G.bounty; return o; });
+    ok(c.n === 5 && c.lost && c.keep && c.pay === 1800 && c.done, 'bounty', c);
+  },
   /** High and ultra: the passes compile and the picture is neither black nor flat. */
   async ultra({ p, ev }) {
     const r = await ev(async () => {
@@ -195,7 +263,9 @@ const T = {
     await ev(() => { const t = game.farm.tiles[5]; game.crowd.maxCars = game.crowd.maxPeds = 0; go(t.x, t.z - .9, 0); });
     await played(p, .3);
     const k = await p.locator('#pad [data-k=act]').boundingBox();
-    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: k.x + k.width / 2, y: k.y + k.height / 2 }] }); await played(p, 2.2); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    for (let i = 0; i < 3 && !(await ev(() => game.farm.tiles.some((t) => t.till))); i++) {      // a very slow frame makes the browser cancel a touch: press again
+      await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: k.x + k.width / 2, y: k.y + k.height / 2 }] }); await played(p, 2.2); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
     ok(await ev(() => game.farm.tiles.some((t) => t.till)), 'hold to farm by touch', await ev(() => [game.jobs.action()?.label]));
     // driving with two thumbs, through real touches
     for (const drv of ['wheel', 'keys']) {
@@ -234,7 +304,7 @@ async function one(n) {
 
 (async () => {
   let sv;
-  if (!process.env.GAME_URL) { sv = spawn(process.execPath, [path.join(__dirname, '../node_modules/vite/bin/vite.js'), 'preview', '--port', PORT, '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 1500)); }
+  if (!process.env.GAME_URL) { sv = spawn(process.execPath, [path.join(__dirname, '../node_modules/vite/bin/vite.js'), 'preview', '--port', PORT, '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' }); for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); if (await fetch(URL).then((r) => r.ok, () => false)) break; } }
   const L = Object.keys(T).filter((k) => !only.length || only.includes(k)), res = [];
   await Promise.all([0, 1, 2].map(async () => { while (L.length) res.push(await one(L.shift())); }));
   sv?.kill();

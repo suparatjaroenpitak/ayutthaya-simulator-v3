@@ -6,6 +6,7 @@ import '@fontsource/sarabun/latin-700.css';
 import * as THREE from 'three';
 import { A, loadAll, loadUltra, U } from './assets.js';
 import { Post } from './post.js';
+import { GUNS, reload } from './guns.js';
 import { clamp, damp, lerp, LEVEL, mat, wrap } from './util.js';
 
 const KEY = 'krungkao-save', SETKEY = 'krungkao-settings';
@@ -57,8 +58,9 @@ class Input {
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (look?.id === e.pointerId) look = null; });
     document.querySelectorAll('[data-k]').forEach((b) => {
       const k = b.dataset.k;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); g.sound.start(); this.tb[k] = true; const m = { car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyQ', say: 'KeyT' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
-      for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { this.tb[k] = false; });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); g.sound.start(); this.tb[k] = true; if (k === 'fire') this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; const m = { reload: 'KeyR', car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyQ', say: 'KeyT' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
+      for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { this.tb[k] = false; if (k === 'fire') this.drag = null; });
+      if (k === 'fire') b.addEventListener('pointermove', (e) => { const d = this.drag; if (d?.id === e.pointerId) { g.cam.turn((e.clientX - d.x) * 1.8, (e.clientY - d.y) * 1.8); d.x = e.clientX; d.y = e.clientY; } });   // the thumb on the trigger also aims
     });
   }
 
@@ -88,18 +90,18 @@ class Cam {
     this.idle += dt;
     const tch = g.input.touch;
     if (car && this.idle > (tch ? .6 : 1.1) && Math.abs(car.v) > 2) { this.yaw = wrap(this.yaw + wrap(car.yaw + (car.v < -1 ? Math.PI : 0) - this.yaw) * (1 - Math.exp(-(tch ? 4.2 : 2.6) * dt))); this.pitch = damp(this.pitch, .2, 2, dt); }
-    const far = car ? (FLEET[car.kind]?.cam ?? 7) * (this.c.aspect < .8 ? 1.45 : 1) : p.tool === 3 ? 3.1 : 4.3, up = car ? (FLEET[car.kind]?.eye ?? 1.6) : p.swimming ? 1.2 : 1.55;
-    const sx = car || p.tool < 2 ? 0 : .55, ty = damp(this.ty ?? p.y + up, (car ? car.y : p.y) + up, 14, dt), tx = (car ?? p).x - Math.cos(this.yaw) * sx, tz = (car ?? p).z + Math.sin(this.yaw) * sx;
+    const far = car ? (FLEET[car.kind]?.cam ?? 7) * (this.c.aspect < .8 ? 1.45 : 1) : p.aiming ? 2.6 : p.tool === 3 ? 3.1 : 4.3, up = car ? (FLEET[car.kind]?.eye ?? 1.6) : p.swimming ? 1.2 : 1.55;
+    const sx = car || p.tool < 2 ? 0 : this.c.aspect < .8 ? .32 : .55, ty = damp(this.ty ?? p.y + up, (car ? car.y : p.y) + up, 14, dt), tx = (car ?? p).x - Math.cos(this.yaw) * sx, tz = (car ?? p).z + Math.sin(this.yaw) * sx;
     this.ty = Math.abs(ty - p.y) > 6 ? p.y + up : ty;
     const cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;
     const h = g.phys.ray(tx, this.ty, tz, dx, dy, dz, far + .4), want = clamp(h.t - .35, .6, far);
-    this.d = want < this.d ? want : damp(this.d, want, 5, dt);
+    this.d = want < this.d ? want : damp(this.d, want, 7, dt);
     this.shakeV *= Math.exp(-5 * dt);
     const s = this.shakeV, r = () => (Math.random() - .5) * s;
     this.c.position.set(tx + dx * this.d + r(), Math.max(this.ty + dy * this.d + r(), M.landY(tx + dx * this.d, tz + dz * this.d) + .3, .35), tz + dz * this.d + r());
     this.c.lookAt(tx, this.ty, tz);
-    const fov = 62 + (car ? clamp(Math.abs(car.v) - 8, 0, 26) * .45 : 0);
-    if (Math.abs(fov - this.c.fov) > .05) { this.c.fov = damp(this.c.fov, fov, 4, dt); this.c.updateProjectionMatrix(); }
+    const fov = (p.aiming && g.I?.aim && !tch ? 47 : 62) + (car ? clamp(Math.abs(car.v) - 8, 0, 26) * .45 : 0);
+    if (Math.abs(fov - this.c.fov) > .05) { this.c.fov = damp(this.c.fov, fov, car ? 4 : 10, dt); this.c.updateProjectionMatrix(); }
     this.c.updateMatrixWorld();
   }
 }
@@ -180,10 +182,11 @@ class Game {
     if (c === 'KeyQ' && !p.car) this.farm.seedPanel();
     if (c === 'KeyX') this.jobs.stop('เลิกงานแล้ว');
     const n = +c.slice(5);
-    if (c.startsWith('Digit') && n >= 1 && n <= 4) p.tool = n - 1;
+    if (c.startsWith('Digit') && n >= 1 && p.has(n - 1)) p.tool = n - 1;
+    if (c === 'KeyR' && p.gun && !p.car) reload(this, p, p.gun === GUNS.pistol ? 'pistol' : p.gun === GUNS.rifle ? 'rifle' : 'shotgun');
   }
 
-  tool(d) { this.player.tool = (this.player.tool + d + 4) % 4; }
+  tool(d) { const p = this.player, n = 4 + Object.keys(GUNS).length; do p.tool = (p.tool + d + n) % n; while (!p.has(p.tool)); p.reloadT = 0; }
 
   nearCar() { const p = this.player; if (p.car) return null; let b = null, q = 1e9; for (const c of this.vehicles) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) - c.L / 2; if (d < 2.4 && d < q && !c.dead && !c.sunk && Math.abs(c.y - p.y) < 3) { q = d; b = c; } } return b; }
 
@@ -226,7 +229,7 @@ class Game {
     this.destroy.hit(x, y, z, 4.6 * k, 2.6 * k, null, by);
     for (const o of [...this.world.postsNear(x, z, 4.2 * k)]) { const d = Math.hypot(o.x - x, o.z - z) || 1; this.destroy.topple(o, (o.x - x) / d * 6, (o.z - z) / d * 6); }
     for (const p of this.crowd.peds) { const d = Math.hypot(p.x - x, p.z - z) || 1; if (d < 6.5 * k) { p.state = 'x'; this.crowd.knock(p, (p.x - x) / d * 7, (p.z - z) / d * 7); if (by === 'player') this.crime(.5, x, z); } }
-    this.police.knock(x, z);
+    this.police.knock(x, z); this.gang.strike(x, z, 6.5 * k, 220);
     for (const c of this.vehicles) { const d = Math.hypot(c.x - x, c.z - z) || 1; if (d < 7 * k) { const f = (1 - d / (7 * k)); c.damage(this, 90 * f * k, c.x, c.z); c.v += f * 5 * (Math.sin(c.yaw) * (c.x - x) + Math.cos(c.yaw) * (c.z - z)) / d; c.slip += f * 6 * (Math.cos(c.yaw) * (c.x - x) - Math.sin(c.yaw) * (c.z - z)) / d; c.idle = 0; if (!c.boat) c.vy = 3 * f; } }
     const p = this.player, d = Math.hypot(p.x - x, p.y + 1 - y, p.z - z) || 1;
     if (d < 6 * k && !p.car) p.fall((p.x - x) / d * 7, (p.z - z) / d * 7, 65 * (1 - d / (6 * k)));
@@ -262,22 +265,23 @@ class Game {
     this.losing = true;
     this.sound.bad();
     this.ui.big(t, at === M.lm.police ? 'เสียค่าปรับ 15% ของเงินที่มี' : 'ฟื้นที่บ้าน เสียค่ารักษา 10%');
-    this.ui.fade(() => { const p = this.player; if (p.car) { p.car.driver = null; p.car.keep = false; p.car = null; this.input.mode(false); } this.jobs.stop(); p.money = Math.floor(p.money * (1 - cut)); p.hp = 100; p.food = Math.max(p.food, 40); p.energy = Math.max(p.energy, 40); p.down = 0; p.speed = 0; p.vy = 0; this.heat = 0; this.police.clear(); if (at === M.lm.police) { p.x = at.x; p.z = at.z - 16; } else { p.x = this.jobs.home.x; p.z = this.jobs.home.z; } p.y = M.LAND + .3; p.play('Idle'); this.losing = false; this.save(); });
+    this.ui.fade(() => { const p = this.player; if (p.car) { p.car.driver = null; p.car.keep = false; p.car = null; this.input.mode(false); } this.jobs.stop(); p.money = Math.floor(p.money * (1 - cut)); p.hp = 100; p.food = Math.max(p.food, 40); p.energy = Math.max(p.energy, 40); p.down = 0; p.speed = 0; p.vy = 0; this.heat = 0; this.police.clear(); if (at === M.lm.police) { p.x = at.x; p.z = at.z - 16; } else { p.x = this.jobs.home.x; p.z = this.jobs.home.z; } p.y = M.LAND + .3; p.play('Idle'); this.gang.clear(); this.losing = false; this.save(); });
   }
 
   goHome() { const p = this.player, h = this.jobs.home; if (p.car) p.leave(); p.down = 0; p.x = h.x; p.z = h.z; p.y = M.LAND + .1; p.speed = 0; }
 
   save() {
     const p = this.player, r = (v) => Math.round(v * 10) / 10;
-    return store.set(KEY, { version: 2, farm: this.farm.save(), day: this.day, hour: r(this.hour), heat: r(this.heat), player: { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), hp: r(p.hp), food: r(p.food), energy: r(p.energy), money: Math.round(p.money), tool: p.tool, ammo: p.ammo }, seen: [...this.jobs.seen], stats: this.jobs.stats, total: this.destroy.total, damage: this.destroy.save() });
+    return store.set(KEY, { version: 2, farm: this.farm.save(), gang: this.gang.save(), day: this.day, hour: r(this.hour), heat: r(this.heat), player: { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), hp: r(p.hp), food: r(p.food), energy: r(p.energy), money: Math.round(p.money), tool: p.tool, ammo: p.ammo, guns: p.guns, licence: p.licence, armor: Math.round(p.armor) }, seen: [...this.jobs.seen], stats: this.jobs.stats, total: this.destroy.total, damage: this.destroy.save() });
   }
 
   restore(S) {
     const { x, y, z, ...o } = S.player, p = this.player;
+    o.ammo = { ...p.ammo, ...o.ammo }; o.guns = { ...p.guns, ...o.guns };        // saves from before the guns
     Object.assign(p, o, { x, z, y: Math.max(y, M.landY(x, z)) });
     this.day = S.day; this.hour = S.hour; this.heat = Math.min(1, S.heat);
     this.jobs.seen = new Set(S.seen); this.jobs.stats = S.stats; this.destroy.total = S.total;
-    if (S.version === 2) { this.farm.load(S.farm); this.destroy.load(S.damage); }      // version 1 had another map: keep money and progress only
+    if (S.version === 2) { this.farm.load(S.farm); this.gang.load(S.gang); this.destroy.load(S.damage); }      // version 1 had another map: keep money and progress only
     this.cam.yaw = p.yaw;
   }
 
@@ -302,6 +306,7 @@ class Game {
     this.jobs.update(dt);
     this.weather.update(dt);
     this.farm.update(dt);
+    this.gang.update(dt);
     if (I.act && !p.car && p.busy <= 0) { const a = this.jobs.action(); if (a?.hold) a.run(); }
     this.updateShots(dt);
     this.destroy.update(dt, this.vehicles.filter((c) => Math.abs(c.v) > 1 && Math.hypot(c.x - p.x, c.z - p.z) < 60).slice(0, 8));
@@ -330,6 +335,7 @@ class Game {
     for (const q of this.police.men) q.draw(w, cx, cz, D);
     this.online.draw(w, cx, cz, D);
     this.farm.draw(w, cx, cz);
+    this.gang.draw(w, cx, cz);
     const r = this.jobs.job?.p; if (r?.state === 'ride') r.draw(w, cx, cz, D);
     if (this.cam.d > .9) p.draw(w, cx, cz, D);
     p.tools(w);
@@ -345,6 +351,7 @@ class Game {
     const m = this.jobs.mark ?? this.farm.mark ?? null, g = this.ringM, h = this.jobs.home;
     g.visible = !!m;
     if (m) { const c = this.cam.c.position, k = Math.min(1, Math.max(0, (Math.hypot(c.x - m.x, c.z - m.z) - m.r) / 8)); g.position.set(m.x, M.LAND + .05, m.z); g.scale.set(m.r, .7 + (m.big ? 39 : 6.3) * k, m.r); g.material.opacity = .5 + .14 * Math.sin(this.time * 3); }   // low when the camera is close, so it never covers the view
+    const k = this.gang.mark; this.gangM.visible = !!k; if (k) { this.gangM.position.set(k.x, Math.max(M.LAND, this.phys.floor(k.x, k.z, M.LAND + .3, .5)) + .05, k.z); this.gangM.scale.set(k.r, k.r > 4 ? 14 : 2.4, k.r); }
     this.homeM.position.set(h.x, M.LAND + .1, h.z);
     this.homeM.material.opacity = .25 + .1 * Math.sin(this.time * 2);
     const night = U.uNight.value;                                   // the nearest street lamps really light the street
@@ -387,7 +394,7 @@ async function main() {
   const load = document.getElementById('ui');
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
   try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low'); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
-  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js')]);
+  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js')]);
   M = g.M = map; g.A = A;
   await D.Destroy.init();
   g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad;
@@ -398,12 +405,13 @@ async function main() {
   g.phys = new P.Physics(g.world); g.destroy = new D.Destroy(g); g.fx = new Fx.Fx(g.scene); g.sound = new So.Sound(); g.cam = new Cam(g); g.crowd = new Ac.Crowd(g); g.police = new Po.Police(g); g.jobs = new J.Jobs(g); g.weather = new We.Weather(g);
   g.player = new Pl.Player(g, M.lm.sanphet.x + 60, M.lm.sanphet.z + 60);
   g.farm = new Fa.Farm(g);
+  g.gang = new Ga.Gang(g);
   g.input = new Input(g, Ui.touch);
   g.online = new On.Online(g);
   const fade = new THREE.DataTexture(new Uint8Array(Array.from({ length: 64 }, (_, i) => { const v = Math.round(255 * (1 - (i >> 2) / 15) ** 1.6); return i % 4 < 3 ? v : 255; })), 1, 16);
   fade.magFilter = THREE.LinearFilter; fade.needsUpdate = true;
   const cyl = (c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: c, alphaMap: fade, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false, fog: false })); g.scene.add(m); return m; };
-  g.ringM = cyl(0xf2b705); g.homeM = cyl(0x35a35a); g.homeM.scale.set(1.2, .5, 1.2);
+  g.ringM = cyl(0xf2b705); g.gangM = cyl(0xe0392b); g.homeM = cyl(0x35a35a); g.homeM.scale.set(1.2, .5, 1.2);
   g.lampL = new THREE.SpotLight(0xfff0cf, 260, 60, .55, .6, 1.4); g.scene.add(g.lampL, g.lampL.target);
   g.street = Array.from({ length: g.set.q === 'low' ? 0 : 4 }, () => { const l = new THREE.PointLight(0xffc27a, 0, 26, 1.7); g.scene.add(l); return l; });
   g.ui.drawMap();

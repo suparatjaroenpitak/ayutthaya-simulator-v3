@@ -21,13 +21,13 @@ export class Jobs {
     void near;
     this.home = { x: M.farm.x - 44, z: M.farm.z + 38 };
     this.shops = M.items.filter((o) => o.m === 'store').map((o) => ({ o, x: o.x + Math.sin(o.yaw) * 6.6, z: o.z + Math.cos(o.yaw) * 6.6 }));
-    this.depots = M.items.filter((o) => o.m === 'warehouse').map((o) => ({ o, x: o.x + Math.sin(o.yaw) * 11.4, z: o.z + Math.cos(o.yaw) * 11.4 }));
+    this.depots = M.items.filter((o) => o.m === 'warehouse' && !o.dark).map((o) => ({ o, x: o.x + Math.sin(o.yaw) * 11.4, z: o.z + Math.cos(o.yaw) * 11.4 }));
     this.gas = M.items.filter((o) => o.m === 'gas').map((o) => ({ o, x: o.x + Math.sin(o.yaw) * 3, z: o.z + Math.cos(o.yaw) * 3 }));
   }
 
   /** What E / the action button does here: {label, run} */
   action() {
-    const g = this.g, p = g.player, f = g.farm.action();
+    const g = this.g, p = g.player, f = g.gang.action() ?? g.farm.action();
     if (f) return f;
     if (p.car) {
       const s = this.gas.find((q) => dist(q, p) < 11);
@@ -59,7 +59,7 @@ export class Jobs {
     if (k === 'taxi') this.fare();
     if (k === 'food') { this.job.left = 3; this.job.pot = 0; const s = M.stalls.filter((o) => !o.gone).sort((a, b) => dist(a, p) - dist(b, p))[0]; this.to(kerb(s.x, s.z), 'ไปรับอาหารที่ร้าน'); this.job.step = 'get'; }
     if (k === 'demo') {
-      const c = M.items.filter((o) => ['woodhouse', 'warehouse', 'shopwood'].includes(o.m) && !g.phys.damaged.has(o) && dist(o, p) > 80 && dist(o, p) < 700);
+      const c = M.items.filter((o) => ['woodhouse', 'warehouse', 'shopwood'].includes(o.m) && !o.dark && g.gang.bounty?.i !== o.i && !g.phys.damaged.has(o) && dist(o, p) > 80 && dist(o, p) < 700);
       const o = pick(c.length ? c : M.items.filter((q) => q.m === 'woodhouse'));
       this.job.o = o; this.job.total = A.models[o.m].chunks.length; this.job.t = 240;
       this.mark = { x: o.x, z: o.z, r: 9, big: true };

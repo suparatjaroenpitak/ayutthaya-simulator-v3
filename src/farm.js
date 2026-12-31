@@ -104,9 +104,11 @@ export class Farm {
     let got = 0;
     n = Math.min(n, c.cargo?.[k] ?? 0);
     for (let i = 0; i < n; i++) { got += this.price(k, at); this.sold[k]++; c.cargo[k]--; }
+    const cut = at === 'market' ? Math.round(got * g.gang.cut) : 0; got -= cut;
     if (!n) return 0;
     if (!c.cargo[k]) delete c.cargo[k];
     g.player.money += got; this.stats.income += got; g.sound.coin(); g.ui.toast(`ขาย${GOODS[k].name} ${n} ${GOODS[k].unit} ได้ ${baht(got)}`);
+    if (cut) g.ui.toast(`ถูกหักค่าคุ้มครอง ${baht(cut)}`);
     this.ev('sell:' + k, n);
     return got;
   }
@@ -215,7 +217,8 @@ export class Farm {
       });
       return;
     }
-    g.ui.talk(d.name, [d.idle[Math.floor(Math.random() * d.idle.length)]], k === 'heng' ? () => this.sellPanel('mill') : k === 'noi' ? () => this.sellPanel('market') : k === 'yai' ? () => this.boardPanel() : null);
+    if (g.gang.meet(k)) return;
+    g.ui.talk(d.name, [d.idle[Math.floor(Math.random() * d.idle.length)]], k === 'heng' ? () => this.sellPanel('mill') : k === 'noi' ? () => this.sellPanel('market') : k === 'yai' ? () => this.boardPanel() : k === 'chat' ? () => g.gang.shop() : k === 'dao' && !g.gang.quest ? () => g.gang.bountyPanel() : null);
   }
 
   /** Where the ring stands */

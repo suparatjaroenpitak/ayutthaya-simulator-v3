@@ -1,11 +1,13 @@
 // The player: walking, swimming, driving, tools, needs, crime.
 import { A } from './assets.js';
 import { mul, nearestRoad, Person, turn } from './actors.js';
+import { fire, GUNS, hold } from './guns.js';
 import * as M from './map.js';
 import { clamp, damp, lerp, lin, wrap } from './util.js';
 
 export const TOOLS = [
   { id: 'fist', name: 'มือเปล่า', icon: '✋' }, { id: 'hammer', name: 'ค้อนปอนด์', icon: '🔨' }, { id: 'bomb', name: 'ระเบิดรื้อถอน', icon: '🧨', ammo: true }, { id: 'launcher', name: 'เครื่องยิงจรวด', icon: '🚀', ammo: true },
+  ...Object.entries(GUNS).map(([id, G]) => ({ id, name: G.name, gun: G })),
 ];
 const LAY = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0];                  // tool's up axis -> forward in the T-posed hand
 
@@ -13,8 +15,21 @@ export class Player extends Person {
   constructor(g, x, z) {
     super('man', x, z, 0);
     Object.assign(this, { g, car: null, vy: 0, speed: 0, stamina: 100, food: 80, energy: 90, money: 500, tool: 0, ammo: { bomb: 6, launcher: 4 }, busy: 0, down: 0, air: false, isPlayer: true, keep: true });
+    Object.assign(this, { guns: Object.fromEntries(Object.keys(GUNS).map((k) => [k, { own: false, mag: 0 }])), licence: false, armor: 0, gunT: 0, reloadT: 0, aimT: 0, gunP: 0 });
+    for (const k in GUNS) this.ammo[k] = 0;
     this.shirt = lin(0xc4161c); this.pants = lin(0x2f3f5c); this.skin = lin(0xc68c62); this.hair = lin(0x14100e);
   }
+
+  /** The gun in the hand, or undefined */
+  get gun() { return TOOLS[this.tool].gun; }
+
+  toolOf(id) { return TOOLS.findIndex((t) => t.id === id); }
+
+  has(i) { const t = TOOLS[i]; return !!t && (!t.gun || this.guns[t.id].own); }
+
+  get aiming() { return !!this.gun && !this.car && this.down <= 0 && (this.aimT > 0 || (this.g.input.touch ? this.g.gang.fight : !!this.g.I?.aim)); }
+
+  gunMat() { const a = this.aiming; return hold(this, A.joints.hand_r, this.yaw, a ? (this.reloadT > 0 ? -.7 : this.aimT > 0 ? this.gunP : -this.g.cam.pitch + .05) : -.95); }
 
   get swimming() { return !this.car && M.sample(M.water, this.x, this.z) < 0 && this.y < -.2; }
 
@@ -23,9 +38,11 @@ export class Player extends Person {
     this.tick(dt);
     this.busy = Math.max(0, this.busy - dt);
     if (this.busy <= 0) this.prop = null;
+    this.gunT = Math.max(0, this.gunT - dt); this.aimT = Math.max(0, this.aimT - dt);
+    if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) { const k = this.loading, s = this.guns[k], n = Math.min(GUNS[k].mag - s.mag, this.ammo[k]); s.mag += n; this.ammo[k] -= n; }
     this.food = Math.max(0, this.food - dt * .035);
     this.energy = Math.max(0, this.energy - dt * .022);
-    if (this.food <= 0 || this.energy <= 0) this.hp = Math.max(5, this.hp - dt * .4); else if (this.food > 35 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * .7);
+    if (this.hp <= 0) { /* knocked out: main.js takes over */ } else if (this.food <= 0 || this.energy <= 0) this.hp = Math.max(5, this.hp - dt * .4); else if (this.food > 35 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * .7);
     if (this.car) { this.inCar(dt, I); return; }
     if (this.down > 0) {
       this.down -= dt;
@@ -37,12 +54,12 @@ export class Player extends Person {
     }
     const yaw = g.cam.yaw, mx = I.x, mz = I.z, l = Math.hypot(mx, mz), wx = Math.sin(yaw) * mz - Math.cos(yaw) * mx, wz = Math.cos(yaw) * mz + Math.sin(yaw) * mx;
     const swim = this.swimming, sprint = I.sprint && this.stamina > 2 && l > .3;
-    const want = l < .08 ? 0 : swim ? 2.1 : I.walk ? 1.4 : (sprint ? 6.4 : 3.8) * Math.min(1, l * 1.1) * (this.busy > 0 ? .25 : 1) * (this.energy < 12 ? .7 : 1);
+    const want = l < .08 ? 0 : swim ? 2.1 : I.walk ? 1.4 : (sprint ? 6.4 : 3.8) * Math.min(1, l * 1.1) * (this.busy > 0 ? .25 : 1) * (this.energy < 12 ? .7 : 1) * (this.aiming ? .62 : 1);
     this.speed = damp(this.speed, want, 10, dt);
     this.stamina = clamp(this.stamina + (sprint ? -11 : 9) * dt, 0, 100);
     if (l > .08) { this.dx = wx / l; this.dz = wz / l; this.yaw = turn(this.yaw, Math.atan2(wx, wz), 11 * dt); }
     this.x += (this.dx ?? 0) * this.speed * dt; this.z += (this.dz ?? 0) * this.speed * dt;
-    if (TOOLS[this.tool].id === 'launcher' && I.aim) this.yaw = turn(this.yaw, yaw, 14 * dt);
+    if ((TOOLS[this.tool].id === 'launcher' && I.aim) || this.aiming) this.yaw = turn(this.yaw, yaw, 14 * dt);
     g.phys.walls(this, .36, this.y + .52, this.y + 1.7);
     for (const o of g.world.postsNear(this.x, this.z, .28)) { const m = A.models[o.m]; if (m.radius > .8 && m.kind === 'tree') continue; const dx = this.x - o.x, dz = this.z - o.z, d = Math.hypot(dx, dz) || 1, q = Math.min(m.radius, .75) * (o.s ?? 1) + .28; if (d < q) { this.x = o.x + dx / d * q; this.z = o.z + dz / d * q; } }
     for (const c of g.vehicles) {
@@ -64,7 +81,8 @@ export class Player extends Person {
     } else { this.y = damp(this.y, h, 16, dt); this.vy = 0; }
     if (this.busy > 0 && ['Swing', 'Throw', 'Wai', 'Hoe', 'Plant', 'Water', 'Reap'].includes(this.clip)) return;
     if (swim) this.play('Swim', .5 + this.speed * .4);
-    else if (this.air) { if (this.clip !== 'Jump') { this.play('Jump'); this.t = .8; } } else if (TOOLS[this.tool].id === 'launcher' && I.aim && this.speed < .4) this.play('Aim');
+    else if (this.air) { if (this.clip !== 'Jump') { this.play('Jump'); this.t = .8; } } else if (this.aiming) this.play(this.gun.clip + (this.speed > .4 ? 'Walk' : ''), this.speed > .4 ? Math.max(.7, this.speed / 1.6) : 1);
+    else if (TOOLS[this.tool].id === 'launcher' && I.aim && this.speed < .4) this.play('Aim');
     else if (this.speed > 2) { this.play('Run', this.speed / 3.1); this.stepT = (this.stepT ?? 0) + dt * this.speed; if (this.stepT > 1.5) { this.stepT = 0; g.sound.step(); } } else if (this.speed > .25) this.play('Walk', this.speed / 1.35);
     else this.play('Idle');
   }
@@ -132,14 +150,19 @@ export class Player extends Person {
 
   hurt(n) { this.hp = Math.max(0, this.hp - n); if (n > 1) this.g.ui.flash(); }
 
+  /** Hit by a bullet or a stick: a vest takes most of a bullet. */
+  shot(n, bullet = true) { if (bullet && this.armor > 0) { const k = Math.min(this.armor, n * .65); this.armor -= k; n -= k; } this.hurt(n); }
+
   attack(I) {
     if (this.busy > 0 || this.down > 0 || this.car || this.swimming) return;
     const g = this.g, T = TOOLS[this.tool].id, yaw = g.cam.yaw, dir = g.cam.dir();
+    if (this.gun) { if (this.has(this.tool)) fire(g, this, T); return; }
     if (T === 'fist' || T === 'hammer') {
       this.yaw = yaw; this.busy = .85; this.play('Swing', 1.15); this.t = T === 'fist' ? .15 : 0;
       g.after(.42, () => {
         const x = this.x + Math.sin(yaw) * 1.25, z = this.z + Math.cos(yaw) * 1.25, y = this.y + 1.05 + clamp(dir.y, -.5, .7), h = T === 'hammer';
         for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < 1.1 && Math.abs(p.y - this.y) < 1.5) { g.crowd.knock(p, Math.sin(yaw) * 4, Math.cos(yaw) * 4); g.sound.hit(p, .5); g.crime(p.cop ? 1.3 : .6, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
+        if (g.gang.strike(x, z, 1.25, h ? 45 : 22, { x: Math.sin(yaw), z: Math.cos(yaw) })) g.sound.hit(this, .6);
         for (const c of g.vehicles) if (Math.hypot(c.x - x, c.z - z) < c.W * .5 + 1) { c.damage(g, h ? 16 : 2, x, z); if (h) g.crime(.25, x, z); }
         const o = g.phys.near?.(x, z), n = g.destroy.hit(x, y, z, h ? 1.1 : .5, h ? 1.05 : .12, null);
         if (n || g.touchWall(x, y, z)) { g.sound.hit(this, h ? .8 : .3); if (h) { g.fx.dust(x, y, z, .8, 6); g.shake(.12, this); } }
@@ -162,6 +185,7 @@ export class Player extends Person {
     if (this.prop) { const J = A.joints.hand_r; world.batch(this.prop, 0).push(this.held('hand_r', [...LAY, J[0] - .10, J[1] - .035, J[2] + .02, 1])); return; }
     if (this.busy > 0 && ['Hoe', 'Plant', 'Water', 'Reap', 'Wai'].includes(this.clip)) return;
     const T = TOOLS[this.tool].id;
+    if (this.gun) { world.batch(T, world.hi ? 'h' : 0).push(this.gunMat()); return; }
     if (T === 'fist' || (T === 'bomb' && this.busy > .2 && this.busy < .55)) return;
     const J = A.joints[T === 'launcher' ? 'spine_05' : 'hand_r'];
     if (T === 'launcher') {

@@ -329,6 +329,9 @@ for (const e of bridges) for (let s = 6; s < e.L - 4; s += 12) {
   o.wide = (e.w + 1.6) / 11.4;
   if (y > 3.5 && Math.round(s / 12) % 2 === 0) put('bridgepier', x, z, Math.atan2(dx, dz), undefined, LAND + y);
 }
+// the places of the gang story take over plots that exist already, so that older saves still fit
+const take = (from, x, z, to) => { const o = items.filter((q) => q.m === from && !q.dark && !q.lm).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; o.dark = true; if (to) o.m = to; return o; };
+export const dark = { gunshop: take('shop3', 560, 190, 'gunshop'), den: take('warehouse', 1750, 250, 'den'), depot: take('warehouse', 1700, -500), pier: take('warehouse', 1500, 1300), loan: take('shopwood', 560, 60) };
 export const inIsland = inRing;
 export const isBuilding = (m) => ['building', 'temple', 'ruin'].includes(A.models[m].kind);
 export function place(x, z) {

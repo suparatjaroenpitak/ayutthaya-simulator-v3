@@ -253,6 +253,26 @@ def custom():
     ]
 
 
+def armed(clips):
+    """Standing and walking with a pistol in both hands or a long gun at the shoulder: legs from Idle and Walk, arms by two-bone IK to the grips."""
+    out = {}
+    for n, turn, grip in (("Gun", 0, {"r": (-.03, -.47, 1.36), "l": (.03, -.45, 1.33)}), ("Rifle", -14, {"r": (-.12, -.27, 1.28), "l": (-.075, -.52, 1.33)})):
+        for m, base in ((n, "Idle"), (n + "Walk", "Walk")):
+            fr = []
+            for p, mv in clips[base]["frames"]:
+                p = {b: (rig.rot(*q) if isinstance(q, tuple) else q) for b, q in p.items()}
+                p["spine_05"] = p.get("spine_05", np.eye(3)) @ rig.rot(Z, turn)
+                for s, g in (("l", 1), ("r", -1)):
+                    H = sk.fk(p, mv)[f"upperarm_{s}"][1]
+                    U, L = anim.limb(sk, f"upperarm_{s}", f"lowerarm_{s}", f"hand_{s}", H, np.array(grip[s]) + mv, (g * .55, .1, -1), (0, 1, 0))
+                    anim.set_global(sk, p, mv, f"upperarm_{s}", U)
+                    anim.set_global(sk, p, mv, f"lowerarm_{s}", L)
+                    p[f"hand_{s}"] = np.eye(3)
+                fr.append((anim.level_head(sk, p, mv), mv))
+            out[m] = {**clips[base], "frames": fr}
+    return out
+
+
 def main():
     paths.WORK.mkdir(exist_ok=True)
     clips = {"Idle": anim.idle(sk), "Walk": anim.walk(sk), "Run": anim.run(sk), "Jump": anim.jump(sk), "Wave": anim.wave(sk)}
@@ -261,6 +281,7 @@ def main():
         p.write_text(json.dumps(c))
         n, k = anim.from_json(sk, p)
         clips[n] = k
+    clips.update(armed(clips))
     # bone matrices per frame, y-up: v' = M v, 3 rows of 4
     C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
     rows, info = [], {}

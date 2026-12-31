@@ -15,14 +15,14 @@ export class Ui {
     r.innerHTML = `
     <div id="hud" class="hide">
       <div id="mini"><canvas width="220" height="220"></canvas><div id="place"></div></div>
-      <div id="bars">${[['hp', 'เลือด'], ['food', 'อิ่ม'], ['energy', 'แรง']].map(([k, n]) => `<div class="bar ${k}"><i></i><span>${n}</span></div>`).join('')}</div>
+      <div id="bars">${[['hp', 'เลือด'], ['food', 'อิ่ม'], ['energy', 'แรง'], ['armor', 'เกราะ']].map(([k, n]) => `<div class="bar ${k}"><i></i><span>${n}</span></div>`).join('')}</div>
       <div id="quest" class="hide"></div><div id="tags"></div><div id="note" class="hide"></div><div id="fps" class="hide"></div>
       <div id="top"><div id="money"></div><div id="rank"></div><div id="clock"></div><div id="stars" aria-label="ระดับตำรวจ"></div></div>
       <div id="tools"></div><div id="speed" class="hide"><b></b><small>กม./ชม.</small><div class="bar car"><i></i></div></div>
       <div id="job" class="hide"></div><div id="act" class="hide"></div><div id="cross" class="hide"></div><div id="cap" class="hide"><span>กำลังถูกจับ</span><i></i></div>
       <div id="toast"></div><div id="big"></div>
       <div id="pad" class="hide"><div id="stick"><i></i></div>
-        <button data-k="fire" class="b1">${'ตี/ยิง'}</button><button data-k="jump" class="b2">โดด</button><button data-k="car" class="b3">รถ</button><button data-k="act" class="b4">ทำ</button><button data-k="tool" class="b5">อาวุธ</button><button data-k="sprint" class="b6">วิ่ง</button><button data-k="seed" class="b7">พันธุ์</button>
+        <button data-k="fire" class="b1">${'ตี/ยิง'}</button><button data-k="jump" class="b2">โดด</button><button data-k="car" class="b3">รถ</button><button data-k="act" class="b4">ทำ</button><button data-k="tool" class="b5">อาวุธ</button><button data-k="sprint" class="b6">วิ่ง</button><button data-k="seed" class="b7">พันธุ์</button><button data-k="reload" class="b8">บรรจุ</button>
         <button data-k="gas" class="g1">เร่ง</button><button data-k="brake" class="g2">เบรก<small>ถอย</small></button><button data-k="left" class="g3" aria-label="เลี้ยวซ้าย">◀</button><button data-k="right" class="g4" aria-label="เลี้ยวขวา">▶</button>
       </div>
       <div id="tbtn" class="hide"><button data-k="map">แผนที่</button><button data-k="menu">เมนู</button><button data-k="full">เต็มจอ</button><button data-k="say">ทัก</button></div>
@@ -63,6 +63,7 @@ export class Ui {
   icons() {
     const g = this.g, J = g.jobs, P = g.farm.place, L = [{ x: J.home.x, z: J.home.z, c: '#2b7a3f', t: 'บ้านไร่' }, { x: P.mill.x, z: P.mill.z, c: '#8a5a2b', t: 'โรงสี' }, { x: P.market.x, z: P.market.z, c: '#8a5a2b', t: '' }, { ...M.yard, c: '#1b6fb3', t: 'ลานรถ' }], k = J.mark ? null : g.farm.mark;
     if (k) L.push({ x: k.x, z: k.z, c: '#f2b705', t: Math.hypot(k.x - J.home.x, k.z - J.home.z) > 150 ? 'เควส' : '', big: true, edge: true });
+    L.push(...g.gang.icons());
     if (g.farm.order) L.push({ x: g.farm.order.x, z: g.farm.order.z, c: '#e2711d', t: 'ส่งของ', big: true, edge: true });
     if (J.mark) L.push({ x: J.mark.x, z: J.mark.z, c: '#f2b705', t: 'งาน', big: true, edge: true });
     if (g.way) L.push({ ...g.way, c: '#b03aa0', t: 'หมุด', big: true, edge: true });
@@ -95,12 +96,13 @@ export class Ui {
     set('#clock', `วันที่ ${g.day} · ${String(Math.floor(g.hour)).padStart(2, '0')}:${String(Math.floor(g.hour % 1 * 60)).padStart(2, '0')}`);
     const S = g.police.stars; set('#stars', S ? '★'.repeat(S) + '<s>' + '★'.repeat(5 - S) + '</s>' : '');
     set('#place', M.place(p.x, p.z));
-    set('#tools', p.car ? '' : TOOLS.map((t, i) => `<div class="${i === p.tool ? 'on' : ''}"><kbd>${i + 1}</kbd>${t.name}${t.ammo ? ` <b>${p.ammo[t.id]}</b>` : ''}</div>`).join(''));
+    set('#tools', p.car ? '' : TOOLS.map((t, i) => (p.has(i) ? `<div class="${i === p.tool ? 'on' : ''}"><kbd>${i + 1}</kbd>${t.name}${t.gun ? ` <b>${p.reloadT > 0 && p.loading === t.id ? 'กำลังบรรจุ' : `${p.guns[t.id].mag}/${p.ammo[t.id]}`}</b>` : t.ammo ? ` <b>${p.ammo[t.id]}</b>` : ''}</div>` : '')).join(''));
+    show('.bar.armor', p.armor > 0); this.q('.bar.armor i').style.width = `${p.armor}%`;
     show('#speed', p.car); if (p.car) { set('#speed b', Math.round(Math.abs(p.car.v) * 3.6)); this.q('#speed .bar i').style.width = `${p.car.hp}%`; }
-    show('#cross', !p.car && ['bomb', 'launcher'].includes(TOOLS[p.tool].id));
+    show('#cross', !p.car && (['bomb', 'launcher'].includes(TOOLS[p.tool].id) || p.aiming || (p.gun && touch)));
     const j = g.jobs.status; show('#job', j); set('#job', j);
-    const fq = g.farm.status; show('#quest', fq); set('#quest', fq);
-    const pad = this.q('#pad').classList, onFarm = g.farm.here && !p.car; pad.toggle('farm', onFarm); pad.toggle('car', !!p.car); pad.toggle('keys', g.set.drv === 'keys'); const cb = this.q('#pad .b3'), ct = p.car ? 'ลง' : 'รถ'; if (cb.textContent !== ct) cb.textContent = ct;
+    const dk = g.gang.status, fs = g.farm.status, fq = g.gang.near ? dk : [fs, dk].filter(Boolean).join('<hr>'); show('#quest', fq); set('#quest', fq);
+    const pad = this.q('#pad').classList, onFarm = g.farm.here && !p.car && !g.gang.near; pad.toggle('gun', !!p.gun); pad.toggle('farm', onFarm); pad.toggle('car', !!p.car); pad.toggle('keys', g.set.drv === 'keys'); const cb = this.q('#pad .b3'), ct = p.car ? 'ลง' : 'รถ'; if (cb.textContent !== ct) cb.textContent = ct;
     show('#fps', g.set.fps); if (g.set.fps) set('#fps', `${Math.round(g.fpsV ?? 0)} fps · ${g.canvas.width}×${g.canvas.height}${g.post ? ` จาก ${g.post.iw}×${g.post.ih}` : ''}`);
     const near = g.nearCar(), a = g.jobs.action(), H = [];
     if (p.car) H.push(`<kbd>F</kbd>ลงจากรถ`); else if (near && p.down <= 0) H.push(`<kbd>F</kbd>ขึ้น${FLEET[near.kind]?.name ?? 'รถ'}`);
@@ -131,7 +133,7 @@ export class Ui {
       if (d > 26 || a < .5) { e.style.display = 'none'; continue; }
       const v = c.position.clone().set(f.x, f.y + 2.05, f.z).project(c);
       e.style.display = ''; e.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(.5 - v.y * .5) * innerHeight}px)`;
-      e.classList.toggle('new', !!q && !g.farm.on && q.by === k);
+      e.classList.toggle('new', (!!q && !g.farm.on && q.by === k) || g.gang.wants(k));
     }
   }
 
@@ -157,6 +159,9 @@ export class Ui {
     p.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('x')) { this.close(); return; } const [i, j, n] = b.dataset.b.split(',').map(Number); D.S[i].rows[j].b[n][1](); if (this.isOpen && box.isConnected) { const y = box.scrollTop; box.innerHTML = html(); box.scrollTop = y; } };
   }
 
+  /** A shot or a blow landed. */
+  hitmark() { const e = this.q('#cross'); e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); }
+
   flash() { const e = this.q('#red'); e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
 
   fade(fn) { const e = this.q('#black'); e.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => e.classList.remove('on'), 350); }, 650); }
@@ -173,7 +178,7 @@ export class Ui {
   }
 
   menu() {
-    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['1–4 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['X', 'เลิกงาน'], ['T', 'ทักทาย (ออนไลน์)']];
+    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['คลิกขวา', 'เล็งปืน'], ['R', 'บรรจุกระสุน'], ['1–7 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['X', 'เลิกงาน'], ['T', 'ทักทาย (ออนไลน์)']];
     const p = this.open(`<h2>เมนู</h2><div class="cols"><div><h3>ไร่นา</h3><p>${g.farm.quest ? `บทที่ ${g.farm.q + 1} จาก 15 · ${g.farm.quest.t}` : 'จบเนื้อเรื่องแล้ว ทำไร่ต่อได้ตามใจ'}</p><p>ฐานะ <b>${g.farm.rank}</b> · ทรัพย์สินสุทธิ ${baht(g.farm.wealth)} · หนี้ ${baht(g.farm.debt)}</p><h3>งานเสริมในเมือง</h3><p>ขึ้น<b>ตุ๊กตุ๊ก</b>แล้วกด E เพื่อรับผู้โดยสาร</p><p>ขึ้น<b>มอเตอร์ไซค์</b>แล้วกด E เพื่อส่งอาหาร</p><p>ขึ้น<b>รถบรรทุก</b> (ซื้อที่โกดัง) แล้วกด E เพื่อรับงานรื้อถอน</p><p>ค้นพบสถานที่ ${J.seen.size}/${M.landmarks.filter((l) => !l.farm).length} · พังไปแล้ว ${g.destroy.total.toLocaleString('th-TH')} ชิ้น</p>
       </div><div><h3>ภาพ</h3><label>รายละเอียด <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option><option value="high">สูง</option><option value="ultra">อัลตรา (โหลดเพิ่ม ~60 MB)</option></select></label><label>Ray tracing บนจอ <select data-s="rt"><option value="off">ปิด</option><option value="on">เปิด</option><option value="max">สูงสุด</option></select></label><label>อัปสเกลตามเวลา <select data-s="up"><option value="off">ปิด</option><option value="native">ความละเอียดเต็ม</option><option value="quality">คุณภาพ 67%</option><option value="balanced">สมดุล 58%</option><option value="performance">ลื่น 50%</option></select></label><label>แสดงเฟรมต่อวินาที <input data-s="fps" type="checkbox"></label><small>เกมคำนวณแสงสะท้อน เงา และการอัปสเกลเอง ใช้ได้กับการ์ดจอทุกยี่ห้อ ไม่ใช่ NVIDIA RTX / DLSS เพราะเบราว์เซอร์เรียกใช้สองอย่างนั้นไม่ได้</small>
       ${g.input.touch ? `<h3>ขับรถบนจอสัมผัส</h3><label>พวงมาลัย <select data-s="drv"><option value="wheel">แถบเลื่อน</option><option value="keys">ปุ่มซ้าย–ขวา</option></select></label><label>ช่วยประคองรถตามถนน <input data-s="hold" type="checkbox"></label>` : ''}
