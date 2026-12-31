@@ -11,7 +11,8 @@ export class Fx {
     this.u = { px: { value: 700 }, light: { value: 1 } };
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u,
       vertexShader: 'attribute vec4 aC; attribute float aS; varying vec4 vC; varying float vR; uniform float px; void main(){ vC = aC; vR = fract(position.x * 7.7 + float(gl_VertexID) * .37) * 6.28; vec4 v = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; gl_PointSize = aC.a <= 0. ? 0. : min(420., aS * px / max(.4, -v.z)); }',
-      fragmentShader: `varying vec4 vC; varying float vR; uniform float light;
+      fragmentShader: `#include <logdepthbuf_pars_fragment>
+        varying vec4 vC; varying float vR; uniform float light;
         float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
         void main(){ vec2 q = gl_PointCoord * 2. - 1.; float r = dot(q, q); if (r > 1.) discard; float a = (1. - r) * (.35 + .9 * n(q * 2.6 + vR * 5.)); float hot = step(1.2, vC.r); gl_FragColor = vec4(vC.rgb * mix(light * (.75 + .25 * -q.y), 1., hot), min(1., a * vC.a));

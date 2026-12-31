@@ -45,10 +45,17 @@ export class Sound {
 
   bell() { for (const [f, v] of [[220, .3], [441, .2], [662, .12], [1180, .06]]) this.tone(f, f * .995, 4, v); }
 
+  dig() { this.burst(520, 90, .22, .28); this.tone(95, 55, .14, .18, 'triangle'); }
+
+  soft() { this.burst(1600, 500, .10, .10); }
+
+  splash() { this.burst(4200, 900, .5, .13, 'bandpass'); }
+
   step() { this.burst(700, 200, .07, .05); }
 
-  update(car, siren, t) {
+  update(car, siren, t, rain = 0) {
     if (!this.c) return;
+    this.a.g.gain.setTargetAtTime(.035 + .16 * rain, this.c.currentTime, .4); this.a.f.frequency.setTargetAtTime(340 + 2600 * rain, this.c.currentTime, .4);
     const n = this.c.currentTime, e = this.e;
     if (car) { const s = Math.abs(car.v), base = { tuktuk: 62, motorbike: 72, truck: 30, boat: 48 }[car.kind] ?? 42, gear = car.boat ? s / 17 : (s % 9) / 9 * .8 + Math.min(1, s / 30) * .5, f = base * (1 + gear * 1.5); e.o.frequency.setTargetAtTime(f, n, .06); e.o2.frequency.setTargetAtTime(f / 2, n, .06); e.f.frequency.setTargetAtTime(220 + s * 22 + gear * 260, n, .08); e.g.gain.setTargetAtTime(.10 + .07 * gear, n, .1); } else e.g.gain.setTargetAtTime(0, n, .15);
     this.s.o.frequency.setTargetAtTime(Math.floor(t * 2.2) % 2 ? 760 : 560, n, .02);

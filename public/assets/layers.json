@@ -76,7 +76,7 @@
 },
 {
 "name": "Corrugated",
-"tile": 1,
+"tile": 3,
 "metal": 0.35
 },
 {
@@ -147,6 +147,31 @@
 {
 "name": "Flower",
 "tile": 1,
+"metal": 0
+},
+{
+"name": "Clay",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Soil",
+"tile": 1.5,
+"metal": 0
+},
+{
+"name": "Straw",
+"tile": 0.6,
+"metal": 0
+},
+{
+"name": "Blade",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Skin",
+"tile": 0.25,
 "metal": 0
 }
 ]

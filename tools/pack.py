@@ -10,7 +10,9 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from im3d import geo
+import ultra
 
+KEEP = ("puff", "smooth", "uvraw", "slot", "fine")
 LAYERS = {l["name"]: i for i, l in enumerate(json.loads((paths.OUT / "layers.json").read_text()))}
 TILE = {l["name"]: l["tile"] for l in json.loads((paths.OUT / "layers.json").read_text())}
 CAP = {"Plaster": "BrickNew", "PaintedWood": "Wood", "OldStucco": "RuinBrick", "PaintedMetal": "Steel", "Window": "Glass"}
@@ -168,8 +170,8 @@ def side(bm, co, no, keep_pos):
     return b
 
 
-def fracture(geos, size, seed=1):
-    """Break the solids along slightly tilted planes about `size` metres apart -> {cell: [Geo]}."""
+def planes_of(geos, size, seed=1):
+    """Slightly tilted cutting planes about `size` metres apart."""
     r = np.random.default_rng(seed)
     B = np.array([g.bounds() for g in geos])
     lo, hi = B[:, 0].min(0), B[:, 1].max(0)
@@ -181,6 +183,11 @@ def fracture(geos, size, seed=1):
             c = (lo + hi) / 2
             c[ax] = lo[ax] + (hi[ax] - lo[ax]) * (i + r.uniform(-.16, .16)) / n
             planes.append((ax, Vector(c), Vector(no).normalized()))
+    return planes
+
+
+def fracture(geos, planes):
+    """Break the solids along the planes -> {cell: [Geo]}."""
     cells = {}
     for g in geos:
         a, b = g.bounds()
@@ -205,7 +212,7 @@ def fracture(geos, size, seed=1):
         for k, bm in parts:
             if len(bm.faces):
                 q = geo.Geo(bm, g.mat, None, True)
-                for f in ("puff", "smooth", "uvraw", "slot"):
+                for f in KEEP:
                     if hasattr(g, f):
                         setattr(q, f, getattr(g, f))
                 cells.setdefault(tuple(k), []).append(q)
@@ -219,7 +226,7 @@ def lod(geos, min_size, ratio):
         if (b - a).max() < min_size and not getattr(g, "keep", False):
             continue
         q = geo.Geo(g.bm.copy(), g.mat, None, True)
-        for f in ("puff", "smooth", "uvraw", "slot"):
+        for f in KEEP:
             if hasattr(g, f):
                 setattr(q, f, getattr(g, f))
         if getattr(g, "far", None) == "box":                     # wall with openings -> plain slab
@@ -251,12 +258,22 @@ def boxes(geos):
     return [[round(float(v), 2) for v in b] for b in out]
 
 
+def cell_centre(geos):
+    q = np.array([g.bounds() for g in geos])
+    a, b = q[:, 0].min(0), q[:, 1].max(0)
+    return (a + b) / 2
+
+
 class Pack:
-    def __init__(s, only=None):
-        s.v, s.i, s.nv, s.ni, s.m = [], [], 0, 0, {}
+    """shard = (k, n): build only every n-th model. ns = namespace of the caller, so that base and ultra versions can be switched."""
+    def __init__(s, ns, hd=False, shard=(0, 1), only=()):
+        s.ns, s.hd, s.shard, s.only, s.k, s.out = ns, hd, shard, only, -1, []
+        s.v, s.i, s.nv, s.ni = [], [], 0, 0
 
     def _put(s, geos, bvh, reach):
-        V, I = soup(geos, bvh, reach)
+        return s._arr(*soup(geos, bvh, reach))
+
+    def _arr(s, V, I):
         r = [s.nv, len(V), s.ni, len(I)]
         s.v.append(V)
         s.i.append(I)
@@ -264,29 +281,122 @@ class Pack:
         s.ni += len(I)
         return r
 
+    def _make(s, name, geos, hd):
+        """geos may be a function: then it is built with the same dice every time."""
+        if callable(geos):
+            ultra.install(s.ns, hd)
+            s.ns["R"] = np.random.default_rng(sum(map(ord, name)))
+            ultra.RH = np.random.default_rng(len(name))
+            geos = geos()
+        return flat(geos)
+
     def add(s, name, geos, kind="prop", chunk=None, l1=(.7, .5), l2=(1.9, .25), lods=None, reach=4.0, **meta):
-        geos = flat(geos)
+        s.k += 1
+        if s.k % s.shard[1] != s.shard[0] or (s.only and name not in s.only):
+            return
+        geos0 = s._make(name, geos, False)
+        s.v, s.i, s.nv, s.ni = [], [], 0, 0
+        planes = planes_of(geos0, chunk, len(name)) if chunk else None
+        e = s._ultra(name, geos0, s._make(name, geos, True), planes, reach) if s.hd else s._base(name, geos0, kind, planes, l1, l2, lods, reach, meta)
+        s.out.append((s.k, name, e, np.concatenate(s.v), np.concatenate(s.i)))
+        print(f"{name:16s} tris {[r[3] // 3 for r in e['lod']]} chunks {len(e.get('chunks', []))} {e.get('size', '')}", flush=True)
+
+    def _base(s, name, geos, kind, planes, l1, l2, lods, reach, meta):
         B = np.array([g.bounds() for g in geos])
         lo, hi = B[:, 0].min(0), B[:, 1].max(0)
         bvh = tree_of(geos)
         lv = [geos, *(lods if lods else [lod(geos, *l1), lod(geos, *l2)])]
+        if kind in ("building", "temple", "ruin"):                # seen from several hundred metres: only what makes the outline
+            m = min(1.3, .09 * float(max(hi - lo)))
+            big = [g for g in geos if np.sort(np.subtract(*g.bounds()[::-1]))[1] > m]
+            q, tri = lod(big or geos, 0, .12), lambda G: sum(len(f.verts) - 2 for g in flat(G) for f in g.bm.faces)
+            if tri(q) < .8 * tri(lv[2]):
+                lv.append(q)
         e = {"kind": kind, "size": [round(float(x), 3) for x in (hi - lo)], "min": [round(float(x), 3) for x in (lo[0], lo[2], -hi[1])],
              "max": [round(float(x), 3) for x in (hi[0], hi[2], -lo[1])], "lod": [s._put(flat(g), bvh, reach) for g in lv], **meta}
         if kind in ("building", "temple", "ruin"):
             e["col"] = boxes(geos)
-        if chunk:
-            cells = fracture(geos, chunk, len(name))
+        if planes is not None:
+            cells = fracture(geos, planes)
             e["chunks"] = []
             for k in sorted(cells):
                 q = np.array([g.bounds() for g in cells[k]])
                 a, b = q[:, 0].min(0), q[:, 1].max(0)
                 r = s._put(cells[k], None, reach)
                 e["chunks"].append([*r, *(round(float(x), 2) for x in (a[0], a[2], -b[1], b[0], b[2], -a[1]))])
-        s.m[name] = e
-        print(f"{name:16s} tris {[r[3] // 3 for r in e['lod']]} chunks {len(e.get('chunks', []))} size {e['size']}", flush=True)
+        return e
 
-    def save(s, stem):
-        V, I = np.concatenate(s.v), np.concatenate(s.i)
-        paths.squeeze(f"{stem}.pack", V.tobytes() + I.tobytes())
-        (paths.OUT / f"{stem}.json").write_text(json.dumps({"vertices": len(V), "indices": len(I), "models": s.m}, separators=(",", ":")))
-        print(stem, len(V), "vertices", round((V.nbytes + I.nbytes) / 1e6, 1), "MB")
+    def _ultra(s, name, base, geos, planes, reach):
+        """One vertex block; the index list is sorted by fracture chunk (same numbering as the base model), so the whole model
+        and every broken state are ranges of the same data. Big faces are really cut, fine relief is shared out by triangle."""
+        bvh = tree_of(geos)
+        if planes is None:
+            return {"lod": [s._put(geos, bvh, reach)]}
+        ref = fracture(base, planes)
+        keys = sorted(ref)
+        cen = np.array([cell_centre(ref[k]) for k in keys])
+        near = lambda k: keys.index(k) if k in ref else int(np.argmin(((np.array(k) - keys) ** 2).sum(1)))  # noqa: E731
+        coarse = fracture([g for g in geos if not getattr(g, "fine", False)], planes)
+        V, I, C, n = [], [], [], 0
+        for k in coarse:
+            v, i = soup(coarse[k], bvh, reach)
+            V.append(v)
+            I.append(i + n)
+            C.append(np.full(len(i) // 3, near(k)))
+            n += len(v)
+        fine = [g for g in geos if getattr(g, "fine", False)]
+        if fine:
+            v, i = soup(fine, bvh, reach)
+            p = np.stack([v["p"][:, 0], -v["p"][:, 2], v["p"][:, 1]], 1)[i].reshape(-1, 3, 3).mean(1)
+            cell = np.zeros((len(p), 3), int)
+            for ax, co, no in planes:
+                cell[:, ax] += (p - np.array(co)) @ np.array(no) > 0
+            u, inv = np.unique(cell, axis=0, return_inverse=True)
+            V.append(v)
+            I.append(i + n)
+            C.append(np.array([near(tuple(int(x) for x in q)) for q in u])[inv.ravel()])
+        V, I, C = np.concatenate(V), np.concatenate(I).reshape(-1, 3), np.concatenate(C)
+        del cen
+        o = np.argsort(C, kind="stable")
+        r = s._arr(V, I[o].ravel().astype(np.uint32))
+        cnt = np.bincount(C, minlength=len(keys))
+        st = np.concatenate([[0], np.cumsum(cnt)])
+        return {"lod": [r], "chunks": [[0, len(V), int(st[k]) * 3, int(cnt[k]) * 3] for k in range(len(keys))]}
+
+
+def run(part, fn, ns, argv):
+    """Build a part on 4 processes and save it (--ultra: u_ prefix)."""
+    import pickle
+    import subprocess
+    hd, only = "--ultra" in argv, [a for a in argv if a[0] != "-"]
+    paths.WORK.mkdir(exist_ok=True)
+    tmp = lambda k: paths.WORK / f"_{'u_' if hd else ''}{part}_{k}.pkl"  # noqa: E731
+    sh = [a for a in argv if a.startswith("--shard=")]
+    if sh:
+        k = int(sh[0][8:])
+        P = Pack(ns, hd, (k, 4), only)
+        ultra.install(ns, hd)
+        fn(P)
+        tmp(k).write_bytes(pickle.dumps(P.out))
+        return
+    ps = [subprocess.Popen([sys.executable, *sys.argv, f"--shard={k}"]) for k in range(4)]
+    if any([p.wait() for p in ps]):
+        sys.exit(f"{part}: a build process failed")
+    res = sorted((x for k in range(4) for x in pickle.loads(tmp(k).read_bytes())), key=lambda x: x[0])
+    for k in range(4):
+        tmp(k).unlink()
+    V, I, M, nv, ni = [], [], {}, 0, 0
+    for _, name, e, v, i in res:
+        for r in e["lod"] + e.get("chunks", []):
+            r[0] += nv
+            r[2] += ni
+        M[name] = e
+        V.append(v)
+        I.append(i)
+        nv += len(v)
+        ni += len(i)
+    stem = ("u_" if hd else "") + part + ("_try" if only else "")
+    V, I = np.concatenate(V), np.concatenate(I)
+    paths.squeeze(f"{stem}.pack", V.tobytes() + I.tobytes())
+    (paths.OUT / f"{stem}.json").write_text(json.dumps({"vertices": len(V), "indices": len(I), "models": M}, separators=(",", ":")))
+    print(stem, len(V), "vertices", ni // 3, "triangles", round((V.nbytes + I.nbytes) / 1e6, 1), "MB,", round((paths.OUT / f"{stem}.pack").stat().st_size / 1e6, 1), "MB packed")

@@ -3,17 +3,29 @@ import '@fontsource/sarabun/latin-400.css';
 import '@fontsource/sarabun/thai-700.css';
 import '@fontsource/sarabun/latin-700.css';
 import * as THREE from 'three';
-import { A, loadAll, U } from './assets.js';
-import { clamp, damp, lerp, mat, wrap } from './util.js';
+import { A, loadAll, loadUltra, U } from './assets.js';
+import { Post } from './post.js';
+import { clamp, damp, lerp, LEVEL, mat, wrap } from './util.js';
 
 const KEY = 'krungkao-save', SETKEY = 'krungkao-settings';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { const old = localStorage.getItem(k); if (old) localStorage.setItem(k + '.bak', old); localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
+
+/** First guess of the picture quality from what the browser tells about the device. */
+function guess() {
+  const coarse = matchMedia('(pointer: coarse)').matches, mem = navigator.deviceMemory ?? 4;
+  let gpu = '';
+  try { const c = document.createElement('canvas').getContext('webgl2'), e = c.getExtension('WEBGL_debug_renderer_info'); gpu = c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER) || ''; c.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* no WebGL 2: main() tells it */ }
+  if (/swiftshader|llvmpipe|basic render|software/i.test(gpu)) return 'low';
+  if (coarse) return (mem >= 6 && /Adreno \(TM\) [78]\d\d|Immortalis|Mali-G7[1-9]|Xclipse/i.test(gpu)) || /Apple M\d/.test(gpu) || (/Apple/.test(gpu) && Math.min(screen.width, screen.height) >= 744) ? 'mid' : 'low';
+  if (/RTX [2-9]0[6-9]0|RTX [2-9]0[5]0|RX (6[6-9]|7|9)\d\d|Apple M\d/i.test(gpu)) return 'ultra';
+  return /GTX 1[06]|RTX|RX \d|Radeon Pro|Arc/i.test(gpu) ? 'high' : 'mid';
+}
 
 class Input {
   constructor(g, touch) {
     this.g = g; this.k = {}; this.stick = [0, 0]; this.tb = {}; this.touch = touch;
     const cv = g.canvas;
-    addEventListener('keydown', (e) => { if (e.repeat) return; this.k[e.code] = true; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); g.key(e.code); });
+    addEventListener('keydown', (e) => { if (e.repeat) return; if (g.ui.talking) { if (['KeyE', 'Space', 'Enter', 'KeyF'].includes(e.code)) { e.preventDefault(); g.ui.nextTalk(); } return; } this.k[e.code] = true; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); g.key(e.code); });
     addEventListener('keyup', (e) => { this.k[e.code] = false; });
     addEventListener('blur', () => { this.k = {}; this.fire = this.aim = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());
@@ -38,14 +50,16 @@ class Input {
     addEventListener('pointerup', (e) => { if (look?.id === e.pointerId) look = null; });
     document.querySelectorAll('[data-k]').forEach((b) => {
       const k = b.dataset.k;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); g.sound.start(); this.tb[k] = true; const m = { car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape' }[k]; if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); g.sound.start(); this.tb[k] = true; const m = { car: 'KeyF', act: 'KeyE', map: 'KeyM', menu: 'Escape', seed: 'KeyQ' }[k]; if (k === 'full') g.fullscreen(); if (m) g.key(m); if (k === 'tool') g.tool(1); if (k === 'sprint') { this.run = !this.run; b.classList.toggle('on', this.run); } });
       for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { this.tb[k] = false; });
     });
   }
 
+  stop() { this.k = {}; this.tb = {}; this.fire = this.aim = false; }
+
   read() {
     const k = this.k, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + this.stick[0], z = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + this.stick[1];
-    return { x: clamp(x, -1, 1), z: clamp(z, -1, 1), sprint: k.ShiftLeft || k.ShiftRight || this.run, walk: k.AltLeft || k.ControlLeft, jump: k.Space || this.tb.jump, horn: k.KeyH, fire: this.fire || this.tb.fire, aim: this.aim || this.touch || (this.g.player.tool === 3) };
+    return { x: clamp(x, -1, 1), z: clamp(z, -1, 1), sprint: k.ShiftLeft || k.ShiftRight || this.run, walk: k.AltLeft || k.ControlLeft, jump: k.Space || this.tb.jump, horn: k.KeyH, act: k.KeyE || this.tb.act, fire: this.fire || this.tb.fire, aim: this.aim || this.touch || (this.g.player.tool === 3) };
   }
 }
 
@@ -62,7 +76,7 @@ class Cam {
     const g = this.g, p = g.player, car = p.car;
     this.idle += dt;
     if (car && this.idle > 1.1 && Math.abs(car.v) > 2) { this.yaw = wrap(this.yaw + wrap(car.yaw + (car.v < -1 ? Math.PI : 0) - this.yaw) * (1 - Math.exp(-2.6 * dt))); this.pitch = damp(this.pitch, .2, 2, dt); }
-    const far = car ? { truck: 11.5, boat: 10, van: 8.2, motorbike: 5 }[car.kind] ?? 7 : p.tool === 3 ? 3.1 : 4.3, up = car ? (car.kind === 'truck' ? 2.8 : 1.6) : p.swimming ? 1.2 : 1.55;
+    const far = car ? { truck: 11.5, boat: 10, van: 8.2, motorbike: 5, harvester: 10.5, tractor: 7.5 }[car.kind] ?? 7 : p.tool === 3 ? 3.1 : 4.3, up = car ? (car.kind === 'truck' || car.kind === 'harvester' ? 2.8 : 1.6) : p.swimming ? 1.2 : 1.55;
     const sx = car || p.tool < 2 ? 0 : .55, ty = damp(this.ty ?? p.y + up, (car ? car.y : p.y) + up, 14, dt), tx = (car ?? p).x - Math.cos(this.yaw) * sx, tz = (car ?? p).z + Math.sin(this.yaw) * sx;
     this.ty = Math.abs(ty - p.y) > 6 ? p.y + up : ty;
     const cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;
@@ -82,45 +96,60 @@ let M;
 class Game {
   constructor() {
     this.canvas = document.getElementById('view');
-    this.set = { q: matchMedia('(pointer: coarse)').matches ? 'low' : 'mid', sens: 1, snd: true, ...store.get(SETKEY) };
+    const q = new URLSearchParams(location.search).get('q') ?? guess();
+    this.set = { q, ...LEVEL[q], sens: 1, snd: true, fps: false, ...store.get(SETKEY) };
+    if (!LEVEL[this.set.q]) this.set.q = 'mid';
+    if (this.set.rt === undefined) Object.assign(this.set, LEVEL[this.set.q]);
     this.vehicles = []; this.shots = []; this.timers = []; this.time = 0; this.hour = 8.5; this.day = 1; this.heat = 0; this.on = false; this.paused = false;
   }
 
   size() {
-    const q = { low: .75, mid: 1, high: 2 }[this.set.q], R = this.R, w = innerWidth, h = innerHeight;
-    R.setPixelRatio(Math.min(devicePixelRatio, q) * (this.scale ?? 1));
+    const phone = matchMedia('(pointer: coarse)').matches, q = { low: phone ? 1 : .75, mid: phone ? 1.5 : 1, high: 1.5, ultra: 2 }[this.set.q], R = this.R, w = innerWidth, h = innerHeight;
+    const post = this.set.rt !== 'off' || this.set.up !== 'off', k = this.scale ?? 1;
+    R.setPixelRatio(Math.min(devicePixelRatio, q) * (post ? 1 : k));
     R.setSize(w, h, false);
+    if (post) { const P = this.post ??= new Post(R); P.rt = this.set.rt; P.up = this.set.up === 'off' ? 'native' : this.set.up; P.size(this.canvas.width, this.canvas.height, k); } else { this.post?.dispose(); this.post = null; }
     this.cam.c.aspect = w / h; this.cam.c.updateProjectionMatrix();
   }
 
   apply() {
     store.set(SETKEY, this.set);
-    const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, high: 3072 }[q];
-    this.world.detail = { low: .62, mid: 1, high: 1.45 }[q];
-    this.world.setShadow({ low: 42, mid: 70, high: 95 }[q]);
+    const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, high: 3072, ultra: 4096 }[q];
+    if (q === 'ultra' && !A.ultra) this.ultra();
+    this.world.hi = q === 'ultra' && A.ultra ? 34 : 0;
+    U.uPom.value = this.world.hi ? 1 : 0;
+    this.world.detail = { low: .62, mid: 1, high: 1.45, ultra: 1.8 }[q];
+    this.world.setShadow({ low: 42, mid: 70, high: 95, ultra: 95 }[q]);
     if (sh.mapSize.x !== n) { sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; }
-    this.crowd.maxCars = { low: 14, mid: 24, high: 32 }[q];
-    this.crowd.maxPeds = { low: 22, mid: 42, high: 60 }[q];
+    this.crowd.maxCars = { low: 12, mid: 24, high: 32, ultra: 36 }[q];
+    this.crowd.maxPeds = { low: 18, mid: 42, high: 60, ultra: 70 }[q];
     this.sound.mute(!this.set.snd);
     this.scale = 1;
     this.size();
   }
 
+  /** Fetch the ultra set once; the game goes on meanwhile. */
+  async ultra() {
+    if (this.loadingUltra) return;
+    this.loadingUltra = true;
+    try { await loadUltra((f) => this.ui.note(`กำลังโหลดชุดภาพอัลตรา ${Math.round(f * 100)}%`)); this.apply(); this.ui.note(''); this.ui.toast('ชุดภาพอัลตราพร้อมแล้ว'); } catch (e) { console.warn(e); this.ui.note(''); this.ui.toast('โหลดชุดภาพอัลตราไม่สำเร็จ ใช้ระดับสูงแทน'); this.set.q = 'high'; this.apply(); }
+    this.loadingUltra = false;
+  }
+
+  fullscreen() { const d = document, e = d.documentElement; if (d.fullscreenElement) d.exitFullscreen(); else (e.requestFullscreen ?? e.webkitRequestFullscreen)?.call(e)?.catch?.(() => {}); }
+
   begin(cont) {
     this.on = true;
     this.sound.start();
     const S = cont ? store.get(KEY) ?? store.get(KEY + '.bak') : null;
-    if (S?.version === 1) this.restore(S); else { const h = this.jobs.home, p = this.player; p.x = h.x + Math.sin(h.o.yaw) * 3; p.z = h.z + Math.cos(h.o.yaw) * 3; p.yaw = this.cam.yaw = h.o.yaw; }
+    if (S) this.restore(S);
+    if (S?.version !== 2) { const h = this.jobs.home, p = this.player; p.x = h.x + 4.6; p.z = h.z + 2.4; p.y = M.LAND + .1; p.yaw = this.cam.yaw = -2.2; this.cam.pitch = .2; }
     this.homeCar();
     this.input.lock();
-    if (!S) for (const [t, m] of [[1, 'ยินดีต้อนรับสู่กรุงเก่า ตุ๊กตุ๊กของคุณจอดอยู่ใกล้ ๆ'], [6, 'ขึ้นรถแล้วใช้งานเพื่อเริ่มงาน หรือออกสำรวจเมืองตามใจ'], [12, 'อาคารทุกหลังพังได้ แต่ระวังตำรวจ']]) this.after(t, () => this.ui.toast(m));
+    if (!S) this.after(.8, () => this.farm.meet('kaew'));
   }
 
-  homeCar() {
-    const h = this.jobs.home, n = this.near(h.x, h.z), p = M.along(n.e, clamp(n.s, 12, n.e.L - 12)), o = n.e.cls === 'soi' ? 1.6 : n.e.w / 2 - 1;
-    const sd = Math.sign((h.x - p[0]) * p[3] - (h.z - p[1]) * p[2]) || 1, yaw = Math.atan2(p[2], p[3]) + (sd > 0 ? 0 : Math.PI);
-    ['tuktuk', 'motorbike', 'truck'].forEach((k, i) => { const s = clamp(n.s + (1 - i) * 9 * sd, 10, n.e.L - 10), q = M.along(n.e, s), c = new this.Vehicle(k, q[0] + q[3] * o * sd, q[1] - q[2] * o * sd, yaw, i === 2 ? [1, 1, 1] : undefined); c.keep = true; this.vehicles.push(c); });
-  }
+  homeCar() { this.farm.spawn('tuktuk'); this.farm.spawn('motorbike'); }
 
   after(t, f) { this.timers.push([this.time + t, f]); }
 
@@ -131,7 +160,8 @@ class Game {
     if (this.paused) return;
     const p = this.player;
     if (c === 'KeyF' && p.down <= 0) { if (p.car) p.leave(); else { const v = this.nearCar(); if (v) p.enter(v); } }
-    if (c === 'KeyE') this.jobs.action()?.run();
+    if (c === 'KeyE') { const a = this.jobs.action(); if (a && !a.hold) a.run(); }
+    if (c === 'KeyQ' && !p.car) this.farm.seedPanel();
     if (c === 'KeyX') this.jobs.stop('เลิกงานแล้ว');
     const n = +c.slice(5);
     if (c.startsWith('Digit') && n >= 1 && n <= 4) p.tool = n - 1;
@@ -223,14 +253,15 @@ class Game {
 
   save() {
     const p = this.player, r = (v) => Math.round(v * 10) / 10;
-    return store.set(KEY, { version: 1, day: this.day, hour: r(this.hour), heat: r(this.heat), player: { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), hp: r(p.hp), food: r(p.food), energy: r(p.energy), money: Math.round(p.money), tool: p.tool, ammo: p.ammo }, seen: [...this.jobs.seen], stats: this.jobs.stats, total: this.destroy.total, damage: this.destroy.save() });
+    return store.set(KEY, { version: 2, farm: this.farm.save(), day: this.day, hour: r(this.hour), heat: r(this.heat), player: { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), hp: r(p.hp), food: r(p.food), energy: r(p.energy), money: Math.round(p.money), tool: p.tool, ammo: p.ammo }, seen: [...this.jobs.seen], stats: this.jobs.stats, total: this.destroy.total, damage: this.destroy.save() });
   }
 
   restore(S) {
     const { x, y, z, ...o } = S.player, p = this.player;
     Object.assign(p, o, { x, z, y: Math.max(y, M.landY(x, z)) });
     this.day = S.day; this.hour = S.hour; this.heat = Math.min(1, S.heat);
-    this.jobs.seen = new Set(S.seen); this.jobs.stats = S.stats; this.destroy.load(S.damage); this.destroy.total = S.total;
+    this.jobs.seen = new Set(S.seen); this.jobs.stats = S.stats; this.destroy.total = S.total;
+    if (S.version === 2) { this.farm.load(S.farm); this.destroy.load(S.damage); }      // version 1 had another map: keep money and progress only
     this.cam.yaw = p.yaw;
   }
 
@@ -253,6 +284,9 @@ class Game {
       if (c.dead === -1) { c.wreck = (c.wreck ?? 0) + dt; if (c.wreck > 40 && Math.hypot(c.x - p.x, c.z - p.z) > 40) this.vehicles.splice(this.vehicles.indexOf(c), 1); }
     }
     this.jobs.update(dt);
+    this.weather.update(dt);
+    this.farm.update(dt);
+    if (I.act && !p.car && p.busy <= 0) { const a = this.jobs.action(); if (a?.hold) a.run(); }
     this.updateShots(dt);
     this.destroy.update(dt, this.vehicles.filter((c) => Math.abs(c.v) > 1 && Math.hypot(c.x - p.x, c.z - p.z) < 60).slice(0, 8));
     if (this.way && Math.hypot(this.way.x - p.x, this.way.z - p.z) < 14) { this.way = null; this.ui.toast('ถึงหมุดแล้ว'); }
@@ -260,18 +294,20 @@ class Game {
     if ((this.saveT = (this.saveT ?? 45) - dt) < 0) { this.saveT = 45; if (!p.car && !this.police.stars) this.save(); }
     this.sound.ear = p;
     const cop = this.police.stars ? Math.max(0, ...this.police.cars.map((c) => this.sound.dist(c))) : 0;
-    this.sound.update(p.car, cop, this.time);
+    this.sound.update(p.car, cop, this.time, this.weather.rain);
   }
 
   render(dt) {
     U.uTime.value = this.time;
     this.cam.update(dt);
     const w = this.world, c = this.cam.c, cx = c.position.x, cz = c.position.z, D = w.detail, p = this.player;
+    this.weather.draw(c);
     w.time(this.hour, p);
     w.begin(c);
     for (const v of this.vehicles) { v.draw(w, cx, cz, D); if (v.driver && v.driver !== p) { v.seat(v.driver); v.driver.tick(dt); if (Math.hypot(v.x - cx, v.z - cz) < 80) v.driver.draw(w, cx, cz, D); } }
     for (const q of this.crowd.peds) q.draw(w, cx, cz, D);
     for (const q of this.police.men) q.draw(w, cx, cz, D);
+    this.farm.draw(w, cx, cz);
     const r = this.jobs.job?.p; if (r?.state === 'ride') r.draw(w, cx, cz, D);
     if (this.cam.d > .9) p.draw(w, cx, cz, D);
     p.tools(w);
@@ -279,14 +315,14 @@ class Game {
     this.marker(dt);
     w.finish();
     this.fx.update(dt, lerp(1, .12, U.uNight.value), this.canvas.height / (2 * Math.tan(c.fov * Math.PI / 360)));
-    this.R.render(this.scene, c);
+    if (this.post) this.post.render(this.scene, c, w.light); else this.R.render(this.scene, c);
     this.ui.update(dt);
   }
 
   marker() {
-    const m = this.jobs.mark ?? null, g = this.ringM, h = this.jobs.home;
+    const m = this.jobs.mark ?? this.farm.mark ?? null, g = this.ringM, h = this.jobs.home;
     g.visible = !!m;
-    if (m) { g.position.set(m.x, M.LAND + .1, m.z); g.scale.set(m.r, m.big ? 40 : 7, m.r); g.material.opacity = .32 + .12 * Math.sin(this.time * 3); }
+    if (m) { const c = this.cam.c.position, k = Math.min(1, Math.max(0, (Math.hypot(c.x - m.x, c.z - m.z) - m.r) / 8)); g.position.set(m.x, M.LAND + .05, m.z); g.scale.set(m.r, .7 + (m.big ? 39 : 6.3) * k, m.r); g.material.opacity = .5 + .14 * Math.sin(this.time * 3); }   // low when the camera is close, so it never covers the view
     this.homeM.position.set(h.x, M.LAND + .1, h.z);
     this.homeM.material.opacity = .25 + .1 * Math.sin(this.time * 2);
     const night = U.uNight.value;                                   // the nearest street lamps really light the street
@@ -311,6 +347,7 @@ class Game {
       if (!this.on) { this.cam.yaw += dt * .04; }
       this.render(this.paused ? 0 : dt);
       // keep the frame rate: draw fewer pixels when frames are slow
+      if (raw < .5) this.fpsV = this.fpsV ? this.fpsV + (1 / Math.max(raw, .001) - this.fpsV) * .06 : 1 / raw;
       if (raw < .5) { if (raw > .030) { slow++; fast = 0; } else { fast++; slow = Math.max(0, slow - 1); } if (slow > 50 && this.scale > .55) { this.scale *= .85; slow = 0; this.size(); } if (fast > 900 && this.scale < 1) { this.scale = Math.min(1, this.scale / .85); fast = 0; this.size(); } }
     };
     requestAnimationFrame(f);
@@ -325,8 +362,8 @@ async function main() {
   // map.js needs the model sizes, so the packs come first
   const load = document.getElementById('ui');
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
-  try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
-  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js')]);
+  try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low'); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
+  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js')]);
   M = g.M = map;
   await D.Destroy.init();
   g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad;
@@ -334,16 +371,20 @@ async function main() {
   await new Promise((r) => setTimeout(r, 30));
   g.scene = new THREE.Scene();
   g.world = new W.World(g.scene, R);
-  g.phys = new P.Physics(g.world); g.destroy = new D.Destroy(g); g.fx = new Fx.Fx(g.scene); g.sound = new So.Sound(); g.cam = new Cam(g); g.crowd = new Ac.Crowd(g); g.police = new Po.Police(g); g.jobs = new J.Jobs(g);
+  g.phys = new P.Physics(g.world); g.destroy = new D.Destroy(g); g.fx = new Fx.Fx(g.scene); g.sound = new So.Sound(); g.cam = new Cam(g); g.crowd = new Ac.Crowd(g); g.police = new Po.Police(g); g.jobs = new J.Jobs(g); g.weather = new We.Weather(g);
   g.player = new Pl.Player(g, M.lm.sanphet.x + 60, M.lm.sanphet.z + 60);
+  g.farm = new Fa.Farm(g);
   g.input = new Input(g, Ui.touch);
-  const cyl = (c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false, fog: false })); g.scene.add(m); return m; };
-  g.ringM = cyl(0xf2b705); g.homeM = cyl(0x35a35a); g.homeM.scale.set(1.4, .5, 1.4);
+  const fade = new THREE.DataTexture(new Uint8Array(Array.from({ length: 64 }, (_, i) => { const v = Math.round(255 * (1 - (i >> 2) / 15) ** 1.6); return i % 4 < 3 ? v : 255; })), 1, 16);
+  fade.magFilter = THREE.LinearFilter; fade.needsUpdate = true;
+  const cyl = (c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true).translate(0, .5, 0), new THREE.MeshBasicMaterial({ color: c, alphaMap: fade, transparent: true, opacity: .4, side: THREE.DoubleSide, depthWrite: false, fog: false })); g.scene.add(m); return m; };
+  g.ringM = cyl(0xf2b705); g.homeM = cyl(0x35a35a); g.homeM.scale.set(1.2, .5, 1.2);
   g.lampL = new THREE.SpotLight(0xfff0cf, 260, 60, .55, .6, 1.4); g.scene.add(g.lampL, g.lampL.target);
   g.street = Array.from({ length: g.set.q === 'low' ? 0 : 4 }, () => { const l = new THREE.PointLight(0xffc27a, 0, 26, 1.7); g.scene.add(l); return l; });
   g.ui.drawMap();
   g.cam.yaw = 2.4; g.cam.pitch = .12;
   addEventListener('resize', () => g.size());
+  document.addEventListener('visibilitychange', () => { if (document.hidden && g.on && !g.police.stars && !g.player.car) g.save(); });
   g.apply();
   g.ui.title(!!(store.get(KEY) ?? store.get(KEY + '.bak')));
   g.loop();

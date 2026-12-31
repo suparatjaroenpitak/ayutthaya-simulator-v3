@@ -33,7 +33,7 @@ export class Person {
   draw(world, cx, cz, D) {
     const q = Math.hypot(this.x - cx, this.z - cz);
     if (q > 170 * D) return;
-    const b = world.person(this.kind, q < 26 * D ? 0 : 1), i = b.push(mat(this.x, this.y, this.z, this.yaw), this.shirt), g = b.mesh.geometry.attributes;
+    const b = world.person(this.kind, q < world.hi * .5 ? 'h' : q < 26 * D ? 0 : 1), i = b.push(mat(this.x, this.y, this.z, this.yaw), this.shirt), g = b.mesh.geometry.attributes;
     g.iAnim.array.set([this.frame(this.last, this.lt), this.frame(this.clip, this.t), this.mix, 0], i * 4);
     g.iCs.array.set([pack(this.pants), pack(this.skin), pack(this.hair)], i * 3);
   }
@@ -49,6 +49,8 @@ export function mul(a, b) { const o = new Array(16); for (let c = 0; c < 4; c++)
 
 // ---------------------------------------------------------------- vehicles
 let ids = 0;
+export const CAPACITY = { tuktuk: 10, motorbike: 4, hatch: 8, sedan: 8, van: 26, pickup: 30, truck: 60, boat: 40, police: 6, tractor: 6 };
+const HOLD = { tuktuk: [0, .62, -.55, 2, 2, 2], motorbike: [0, .86, -.62, 1, 1, 2], pickup: [0, .78, -1.25, 2, 3, 3], truck: [0, 1.1, -.6, 3, 6, 3], boat: [0, .3, 1.5, 1, 6, 2] }, ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 export class Vehicle {
   constructor(kind, x, z, yaw, c) {
     const m = A.models[kind];
@@ -163,7 +165,7 @@ export class Vehicle {
   }
 
   wheelMat(w) {
-    const cs = Math.cos(this.spin), sn = Math.sin(this.spin), st = w[2] > .5 && !this.boat ? this.steer : 0;
+    const sp = this.spin * (this.m.wheels[0][1] / w[1]), cs = Math.cos(sp), sn = Math.sin(sp), st = w[2] > .5 && !this.boat ? this.steer : 0;
     return mul(mat(w[0], w[1], w[2], st), [1, 0, 0, 0, 0, cs, sn, 0, 0, -sn, cs, 0, 0, 0, 0, 1]);
   }
 
@@ -175,9 +177,19 @@ export class Vehicle {
   draw(world, cx, cz, D) {
     const q = Math.hypot(this.x - cx, this.z - cz);
     if (q > 420 * D) return;
-    const l = q < 38 * D ? 0 : q < 130 * D ? 1 : 2, B = this.body, w = this.m.wheel && q < 230 * D ? world.batch(this.m.wheel, q < 22 * D ? 0 : q < 70 * D ? 1 : 2) : null;
+    const hi = q < world.hi * .8, l = hi ? 'h' : q < 38 * D ? 0 : q < 130 * D ? 1 : 2, B = this.body, wl = hi ? 'h' : q < 22 * D ? 0 : q < 70 * D ? 1 : 2, w = this.m.wheel && q < 230 * D ? world.batch(this.m.wheel, wl) : null, w2 = w && this.m.wheel2 ? world.batch(this.m.wheel2, wl) : w;
     world.batch(this.kind, l)?.push(B, this.dead ? [.05, .05, .05] : this.c);
-    if (w) for (const k of this.m.wheels) w.push(mul(B, this.wheelMat(k)));
+    if (w) this.m.wheels.forEach((k, i) => (i > 1 ? w2 : w)?.push(mul(B, this.wheelMat(k))));
+    if (this.cargo && q < 90 * D) this.load(world, B);
+  }
+
+  /** Sacks and boxes lying on the vehicle. */
+  load(world, B) {
+    const P = HOLD[this.kind];
+    if (!P) return;
+    const n = Object.values(this.cargo).reduce((a, b) => a + b, 0), cap = CAPACITY[this.kind], L = [];
+    for (const k in this.cargo) for (let i = 0, m = Math.ceil(this.cargo[k] / cap * P[3] * P[4] * P[5]); i < m; i++) L.push(k);
+    if (n) L.slice(0, P[3] * P[4] * P[5]).forEach((k, i) => { const a = i % P[3], b = Math.floor(i / P[3]) % P[4], h = Math.floor(i / P[3] / P[4]), s = k === 'paddy' || k === 'rice'; world.batch(s ? 'sack' : 'box_' + k, 0)?.push(mul(B, mul(mat(P[0] + (a - (P[3] - 1) / 2) * .66, P[1] + h * .36, P[2] - b * .5, s ? (i % 3 - 1) * .1 : 0), s ? [1, 0, 0, 0, 0, .55, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : ONE)), k === 'paddy' ? [1, .86, .6] : undefined); });
   }
 
   /** Put a person on the driver's seat. */

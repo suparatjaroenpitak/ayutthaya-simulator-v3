@@ -43,7 +43,7 @@ export class Destroy {
     d.live = () => L.filter((c) => d.alive[c.i]).map((c) => c.b);
     P.damaged.set(o, d);
     this.g.world.remove(o);
-    const g = rangeGeometry(m.pack, []);
+    const g = rangeGeometry((A.ultra && m.hd ? m.hd : m).pack, []);
     d.mesh = new THREE.InstancedMesh(g, this.g.world.mat, 1);
     d.mesh.setMatrixAt(0, new THREE.Matrix4().fromArray(o.mx));
     d.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(o.c ?? [1, 1, 1]), 3);
@@ -56,8 +56,8 @@ export class Destroy {
   }
 
   rebuild(d) {
-    const pack = A.models[d.o.m].pack, live = d.L.filter((c) => d.alive[c.i]), col = A.models[d.o.m].col;
-    const old = d.mesh.geometry, g = rangeGeometry(pack, live.map((c) => c.r));
+    const m = A.models[d.o.m], hd = A.ultra && m.hd, pack = hd ? hd.pack : m.pack, live = d.L.filter((c) => d.alive[c.i]), col = A.models[d.o.m].col;
+    const old = d.mesh.geometry, g = rangeGeometry(pack, live.map((c) => (hd ? hd.chunks[c.i] : c.r)));
     d.mesh.geometry = g;
     old.setIndex(null);
     old.dispose();

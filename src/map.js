@@ -148,6 +148,12 @@ export const landmarks = [
   { id: 'police', name: 'สถานีตำรวจ', x: 440, z: 305, w: 70, d: 60, city: true, items: [['policestation', 0, 6, 0]] },
   { id: 'school', name: 'โรงเรียนกรุงเก่า', x: 440, z: 550, w: 120, d: 90, city: true, items: [['school', 0, 14, 0]] },
 ];
+// the player's farm (12 plots of 4 x 3 tiles, 3 m each) and the rice mill, both by the northern country road
+export const farm = { x: 380, z: -1207, w: 132, d: 96, mill: { x: 510, z: -1112 } };
+export const plots = Array.from({ length: 12 }, (_, i) => ({ i, x: farm.x - 36 + (i % 4) * 16, z: farm.z + 4 - Math.floor(i / 4) * 14 }));
+export const farmBed = (x, z) => (Math.abs(x - farm.x + 4) < 4.4 && z > farm.z + 28 && z < farm.z + 54) || (Math.abs(x - farm.mill.x) < 23.5 && Math.abs(z - farm.mill.z + 6) < 29) || plots.some((p) => p.own && Math.abs(x - p.x) < 6.6 && Math.abs(z - p.z) < 5.1);
+landmarks.push({ id: 'farm', name: 'ไร่นาของเรา', x: farm.x, z: farm.z, w: farm.w, d: farm.d, city: true, farm: true, items: [['hut', -44, 26, 0], ['barn', -22, 27, 0], ['board', 9, 43, 0], ['pump', -54, 6, 0], ['scarecrow', -28, -3, .3], ['scarecrow', 4, -17, -.4]] },
+  { id: 'mill', name: 'โรงสีข้าวเฮงเจริญ', x: farm.mill.x, z: farm.mill.z, w: 66, d: 66, city: true, farm: true, items: [['mill', 0, 6, Math.PI]] });
 export const RAIL_X = 1470;
 export const lm = Object.fromEntries(landmarks.map((l) => [l.id, l]));
 
@@ -226,7 +232,7 @@ for (const e of order) {
 
 // ---------------------------------------------------------------- ground
 const HN = new Float32Array(GN * GN);
-export const FIELD = (x, z) => (inRing(x, z) ? 0 : smooth(60, 120, sample(roadD, x, z)) * smooth(24, 60, sample(water, x, z)) * (noise2(x / 420 + 9, z / 420) > .36 ? 1 : 0));
+export const FIELD = (x, z) => (inRing(x, z) ? 0 : smooth(60, 120, sample(roadD, x, z)) * smooth(24, 60, sample(water, x, z)) * (noise2(x / 420 + 9, z / 420) > .36 || Math.hypot(x - farm.x, z - farm.z) < 420 ? 1 : 0));
 for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
   const x = G0 + i * GRID, z = G0 + j * GRID, w = water[j * GN + i];
   let h = LAND;
@@ -240,9 +246,9 @@ export const landY = (x, z) => sample(HN, x, z);
 export function groundMix(x, z) {
   const w = sample(water, x, z), rd = sample(roadD, x, z), n = noise2(x / 23, z / 23), n2 = noise2(x / 90 + 50, z / 90);
   let dirt = smooth(10, 0, rd) * .8 + smooth(18, 4, w) * .8 + smooth(.62, .8, n) * .7, pav = 0;
-  const pad = FIELD(x, z), den = density(x, z);
+  const pad = Math.abs(x - farm.x) < farm.w / 2 && Math.abs(z - farm.z) < farm.d / 2 ? 0 : FIELD(x, z), den = density(x, z);
   if (den > .9) { dirt += .35; pav = smooth(.3, .7, n2) * .8 * smooth(40, 5, rd); }
-  for (const l of landmarks) { const a = Math.abs(x - l.x) - l.w / 2, b = Math.abs(z - l.z) - l.d / 2, k = Math.max(a, b); if (k < 6) { if (l.city || l.live) pav = Math.max(pav, smooth(6, -4, k)); else dirt = Math.max(dirt * .5, smooth(.45, .75, n) * .8); } }
+  for (const l of landmarks) { const a = Math.abs(x - l.x) - l.w / 2, b = Math.abs(z - l.z) - l.d / 2, k = Math.max(a, b); if (k < 6) { if (l.farm) dirt = Math.max(dirt * .6, smooth(.35, .75, n) * .75 * smooth(6, -2, k), 1.2 * smooth(6, 3, Math.abs(x - farm.x + 4 - 2.5 * Math.sin(z * .1))) * smooth(farm.z + 22, farm.z + 30, z)); else if (l.city || l.live) pav = Math.max(pav, smooth(6, -4, k)); else dirt = Math.max(dirt * .5, smooth(.45, .75, n) * .8); } }
   dirt = clamp(dirt, 0, 1) * (1 - pav);
   const p = pad * (1 - dirt) * (1 - pav);
   return [Math.max(0, 1 - dirt - pav - p), dirt, p, pav];
@@ -271,6 +277,7 @@ for (const e of edges) {
 }
 for (const n of nodes) if (n.e.length > 3 && Math.abs(n.x) < 1300 && Math.abs(n.z) < 1000) { n.light = true; for (const [a, b, y] of [[1, 1, 0], [-1, -1, Math.PI], [1, -1, Math.PI / 2], [-1, 1, -Math.PI / 2]]) { const o = put('trafficlight', n.x + a * 7.6, n.z + b * 7.6, y); o.node = n.id; } }
 for (const l of landmarks) {
+  if (l.farm) continue;
   for (let i = 0; i < (l.city ? 6 : 26); i++) { const e = r() < .5, x = l.x + (e ? (r() < .5 ? -1 : 1) * (l.w / 2 - 3 - r() * 8) : (r() - .5) * l.w), z = l.z + (e ? (r() - .5) * l.d : (r() < .5 ? -1 : 1) * (l.d / 2 - 3 - r() * 8)); if (!l.items.some(([m, dx, dz]) => Math.hypot(x - l.x - dx, z - l.z - dz) < Math.max(...S(m).slice(0, 2)) / 2 + 3)) tree(r.pick(l.live ? ['bodhi', 'bougainvillea', 'mango'] : ['raintree', 'bodhi', 'sugarpalm', 'raintree']), x, z, .85); }
   if (!l.city && !l.live) for (const s of [-1, 1]) for (let x = -l.w / 2 + 9; x < l.w / 2 - 8; x += 18) if (r() < .55) { const o = put('ruinwall', l.x + x, l.z + s * (l.d / 2 - 1), 0); o.lm = l.id; }
 }
@@ -278,7 +285,7 @@ for (let k = 0; k < 15500; k++) {                              // clusters, then
   const x = (r() - .5) * 4950, z = (r() - .5) * 4950, w = sample(water, x, z), rd = sample(roadD, x, z);
   if (w < 9 || rd < 5.5 || Math.abs(x - RAIL_X) < 8) continue;
   const o = occ[cell(z) * ON + cell(x)], cl = noise2(x / 130 + 7, z / 130 + 3), f = FIELD(x, z);
-  if (o === 5 || o === 4 || o === 3) continue;
+  if (o === 5 || o === 4 || o === 3 || Math.hypot(x - farm.x, z - farm.z) < 60) continue;
   if (f > .5 && r() > (cl > .7 ? .5 : .06)) continue;
   if (cl < .38 && r() < .6) continue;
   const river = w < 34, q = r();
@@ -289,6 +296,13 @@ for (let k = 0; k < 15500; k++) {                              // clusters, then
   tree(m, x, z);
 }
 for (let k = 0; k < 900; k++) { const x = (r() - .5) * 4900, z = (r() - .5) * 4900; if (FIELD(x, z) > .9 && r() < .5 && free(x, z, 4, 4)) put('haystack', x, z, r() * 6, undefined, landY(x, z) - .05); }
+{ // life on the farm
+  const F = (m, dx, dz, yaw = 0, c) => put(m, farm.x + dx, farm.z + dz, yaw, c, landY(farm.x + dx, farm.z + dz) - .03);
+  F('buffalo', 47, 14, .6); F('buffalo', 54, 4, -1.2); F('buffalo_lie', 42, -2, 2.1); F('haystack', 34, 6, 1); F('haystack', 38, 12, 2);
+  for (const [m, x, z, k] of [['mango', -60, 40, 1], ['raintree', 50, 34, .9], ['coconut', -61, 20, 1], ['coconut', -58, -14, .9], ['banana', -60, -4, 1], ['banana', -57, 32, 1], ['sugarpalm', 30, -34, 1], ['sugarpalm', 62, -22, 1.1], ['bougainvillea', -33, 41, .7], ['mango', 36, -14, .9]]) tree(m, farm.x + x, farm.z + z, k);
+  for (let k = 0; k < 60; k++) { const a = r() * 6.28, q = 60 + r() * 260, x = farm.x + Math.cos(a) * q, z = farm.z + Math.sin(a) * q; if (FIELD(x, z) > .9 && free(x, z, 1, 1)) F('egret', x - farm.x, z - farm.z, r() * 6.28); }
+  paved.push([farm.mill.x, farm.mill.z - 18, 46, 32, 0, 1]);
+}
 for (let k = 0; k < 110; k++) { const a = r() * 6.28, q = .5 + r() * .42, x = LAKE.x + Math.cos(a) * LAKE.a * q, z = LAKE.z + Math.sin(a) * LAKE.b * q; if (sample(water, x, z) < -4) put('lotus', x, z, a, undefined, 0); }
 put('sala', LAKE.x, LAKE.z - 25, 0, undefined, landY(LAKE.x, LAKE.z - 25));
 for (const o of items.filter((q) => ['thai', 'modern', 'woodhouse'].includes(q.m))) if (r() < .3) { const c = Math.cos(o.yaw), s = Math.sin(o.yaw), dx = 6.5, dz = 6; put('spirithouse', o.x + dx * c + dz * s, o.z - dx * s + dz * c, o.yaw); }
@@ -316,6 +330,7 @@ export const isBuilding = (m) => ['building', 'temple', 'ruin'].includes(A.model
 export function place(x, z) {
   for (const l of landmarks) if (Math.abs(x - l.x) < l.w / 2 + 20 && Math.abs(z - l.z) < l.d / 2 + 20) return l.name;
   if (sample(water, x, z) < 0) return x > 900 && z < 700 ? 'แม่น้ำป่าสัก' : z < -430 && x > -1500 ? 'คลองเมือง' : Math.hypot(x - LAKE.x, z - LAKE.z) < 150 ? 'บึงพระราม' : 'แม่น้ำเจ้าพระยา';
+  if (Math.hypot(x - farm.x, z - farm.z) < 420) return 'ทุ่งนาบ้านเรา';
   if (inRing(x, z)) return x > 180 ? 'ย่านตัวเมืองเก่า' : x > -500 ? 'อุทยานประวัติศาสตร์' : 'ฝั่งตะวันตกของเกาะเมือง';
   return z < -500 ? 'ทุ่งนาทางเหนือ' : z > 900 ? 'ฝั่งใต้นอกเกาะเมือง' : x > 1000 ? 'ย่านสถานีรถไฟ' : 'ทุ่งนาฝั่งตะวันตก';
 }

@@ -1,9 +1,20 @@
 // Loads the packs made by tools/*.py and builds the one material that everything in the city shares.
 import * as THREE from 'three';
 
-export const U = { uNight: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uMetal: { value: [] } };
-export const A = { layers: [], L: {}, models: {}, clips: {}, geo: {} };
+export const U = { uNight: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uMetal: { value: [] }, uRel: { value: [] }, uTile: { value: [] }, uPom: { value: 0 }, uWet: { value: 0 }, uDith: { value: -1 } };
+export const A = { layers: [], L: {}, models: {}, clips: {}, geo: {}, ultra: false };
 const base = import.meta.env?.BASE_URL ?? './';
+// A second output for the screen-space passes: view normal (octahedral), roughness, reflectance. Transparent things leave it alone.
+THREE.ShaderChunk.logdepthbuf_pars_fragment += `
+layout(location = 1) out highp vec4 gInfo;
+vec2 octa(vec3 n){ n /= abs(n.x) + abs(n.y) + abs(n.z); return n.z >= 0. ? n.xy : (1. - abs(n.yx)) * vec2(n.x >= 0. ? 1. : -1., n.y >= 0. ? 1. : -1.); }
+`;
+THREE.ShaderChunk.tonemapping_fragment += `
+gInfo = vec4(0.);
+#if defined(STANDARD) && defined(OPAQUE)
+gInfo = vec4(octa(normal), material.roughness, max(.04, metalnessFactor));
+#endif
+`;
 const url = (p) => base + 'assets/' + p;
 
 async function get(p, kind, onBytes) {
@@ -18,28 +29,31 @@ async function get(p, kind, onBytes) {
   return d;
 }
 
-async function textureArray(names, suffix, srgb, onStep) {
-  const N = 512, data = new Uint8Array(N * N * 4 * names.length);
+async function textureArray(names, suffix, srgb, onStep, N = 512, dir = 'tex', height = false) {
+  const data = new Uint8Array(N * N * 4 * names.length);
   const cv = document.createElement('canvas');
   cv.width = cv.height = N;
   const cx = cv.getContext('2d', { willReadFrequently: true });
-  const ims = await Promise.all(names.map((n) => get(`tex/${n}_${suffix}.webp`, 'blob', onStep).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))));
+  const ims = await Promise.all(names.map((n) => get(`${dir}/${n}_${suffix}.webp`, 'blob', onStep).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))));
+  const hs = height ? await Promise.all(names.map((n) => get(`${dir}/${n}_h.webp`, 'blob', onStep).then((b) => createImageBitmap(b)))) : null;
   ims.forEach((im, i) => {
     cx.setTransform(1, 0, 0, -1, 0, N);              // v = 1 is the top of the picture
     cx.clearRect(0, 0, N, N);
-    cx.drawImage(im, 0, 0);
+    cx.drawImage(im, 0, 0, N, N);
+    im.close();
     const d = cx.getImageData(0, 0, N, N).data, sum = [0, 0, 0, 0];
     // a canvas forgets the colour of clear texels; give them the average leaf colour or leaves get black rims
     for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 200) { sum[0] += d[k]; sum[1] += d[k + 1]; sum[2] += d[k + 2]; sum[3]++; }
     if (sum[3] && sum[3] < N * N) for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 40) for (let c = 0; c < 3; c++) d[k + c] = sum[c] / sum[3];
     data.set(d, i * N * N * 4);
+    if (hs) { cx.drawImage(hs[i], 0, 0, N, N); hs[i].close(); const h = cx.getImageData(0, 0, N, N).data; for (let k = 0, o = i * N * N * 4 + 3; k < h.length; k += 4, o += 4) data[o] = h[k]; }   // height rides in alpha
   });
   const t = new THREE.DataArrayTexture(data, N, N, names.length);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
+  t.anisotropy = N > 512 ? 12 : N < 512 ? 2 : 4;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.needsUpdate = true;
   t.onUpdate = () => { t.image.data = null; };       // the GPU has it now
@@ -85,25 +99,31 @@ export function rangeGeometry(pack, ranges, bounds) {
   return g;
 }
 
-export async function loadAll(progress) {
+const packs = ['buildings', 'props', 'trees', 'vehicles', 'farm', 'people'];
+const REL = { RuinBrick: .035, BrickNew: .018, Paving: .012, OldStucco: .014, Concrete: .005, Soil: .06, Wood: .008, PaintedWood: .005, Bark: .035, Straw: .02, RoofTile: .025, Asphalt: .008 };
+
+export async function loadAll(progress, small = false) {
   const L = await get('layers.json', 'json');
   A.layers = L;
   L.forEach((l, i) => { A.L[l.name] = i; });
   let done = 0;
-  const packs = ['buildings', 'props', 'trees', 'vehicles', 'people'], total = L.length * 2 + packs.length * 2 + 1;
+  const N = small ? 256 : 512, total = L.length * 2 + packs.length * 2 + 1;
   const step = () => progress?.(++done / total);
   const [c, n, clips, ...ps] = await Promise.all([
-    textureArray(L.map((l) => l.name), 'c', true, step), textureArray(L.map((l) => l.name), 'n', false, step), get('clips.pack', 'arrayBuffer', step),
+    textureArray(L.map((l) => l.name), 'c', true, step, N), textureArray(L.map((l) => l.name), 'n', false, step, N), get('clips.pack', 'arrayBuffer', step),
     ...packs.map(async (p) => [p, await get(p + '.json', 'json', step), await get(p + '.pack', 'arrayBuffer', step)]),
   ]);
   U.uC.value = c;
   U.uN.value = n;
   U.uMetal.value = L.map((l) => l.metal);
+  U.uRel.value = L.map((l) => REL[l.name] ?? 0);
+  U.uTile.value = L.map((l) => l.tile);
   for (const [p, info, buf] of ps) {
     const pack = packGeometry(info, buf, p === 'people');
     for (const k in info.models) {
       const m = info.models[k];
       m.pack = pack;
+      m.reach = Math.max(m.size?.[0] ?? 1, m.size?.[1] ?? 1) / 2;
       m.id = k;
       m.geo = m.lod.map((r) => (r[3] ? rangeGeometry(pack, [r]) : null));
       A.models[k] = m;
@@ -120,6 +140,28 @@ export async function loadAll(progress) {
       A.boneW = w;
     }
   }
+}
+
+/** The ultra set: 1024 px textures with height, and a very dense extra level of every model. About 60 MB, once. */
+export async function loadUltra(progress) {
+  if (A.ultra) return;
+  const L = A.layers.map((l) => l.name), total = L.length * 3 + packs.length * 2;
+  let done = 0;
+  const step = () => progress?.(++done / total);
+  const [c, n, ...ps] = await Promise.all([textureArray(L, 'c', true, step, 1024, 'texu'), textureArray(L, 'n', false, step, 1024, 'texu', true),
+    ...packs.map(async (p) => [p, await get(`u_${p}.json`, 'json', step), await get(`u_${p}.pack`, 'arrayBuffer', step)])]);
+  for (const [k, t] of [['uC', c], ['uN', n]]) { U[k].value.dispose(); U[k].value = t; }
+  for (const [p, info, buf] of ps) {
+    const pack = packGeometry(info, buf, p === 'people');
+    for (const k in info.models) {
+      const m = A.models[k], e = info.models[k];
+      if (!m) continue;
+      m.geo.h = rangeGeometry(pack, [e.lod[0]]);
+      m.hd = { pack, chunks: e.chunks };                            // same chunk numbers as the base model
+    }
+  }
+  U.uPom.value = 1;
+  A.ultra = true;
 }
 
 // ------------------------------------------------------------------ the shared material
@@ -157,12 +199,14 @@ wpA = instanceMatrix * wpA;
 #endif
 vWorld = (modelMatrix * wpA).xyz;`;
 const FHEAD = /* glsl */`
-uniform highp sampler2DArray uC; uniform highp sampler2DArray uN; uniform float uMetal[NL]; uniform float uNight;
+uniform highp sampler2DArray uC; uniform highp sampler2DArray uN; uniform float uMetal[NL]; uniform float uRel[NL]; uniform float uTile[NL]; uniform float uNight, uPom, uWet, uDith;
+// Leaves far away: the averaged alpha would turn them into solid plates, so the edge is scattered (and smoothed again by the temporal pass)
+float cut(vec2 uv){ float k = clamp(log2(max(1., length(fwidth(uv)) * (512. + 512. * uPom))) * .4, 0., 1.); return mix(.42, uDith < 0. ? .60 : .34 + .62 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + uDith, vec2(.06711056, .00583715)))), k); }
 varying vec2 vUvA; varying vec3 vTint; varying float vAO; varying vec3 vWorld; flat varying float vLayer; flat varying float vFlag; flat varying float vSeed;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }`;
 
 function leafRange(s) {
-  const k = [A.L.Leaf, A.L.Palm, A.L.Grass, A.L.Flower];
+  const k = [A.L.Leaf, A.L.Palm, A.L.Grass, A.L.Flower, A.L.Blade];
   return s.replace('aLay.x >= LEAF0. && aLay.x <= LEAF1.', '(' + k.map((i) => `abs(aLay.x - ${i}.) < .5`).join(' || ') + ')').replaceAll('iC1()', 'instanceColor');
 }
 
@@ -171,7 +215,7 @@ export function cityMaterial({ skin = false, depth = false } = {}) {
   m.side = THREE.DoubleSide;
   if (depth) m.alphaTest = .4;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uTime: U.uTime, uBones: U.uBones, uLeaf: { value: skin ? 0 : 1 } });
+    Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uRel: U.uRel, uTile: U.uTile, uPom: U.uPom, uDith: U.uDith, uWet: U.uWet, uTime: U.uTime, uBones: U.uBones, uLeaf: { value: skin ? 0 : 1 } });
     s.defines = { ...(s.defines ?? {}), NL: A.layers.length };
     const D = `#define NL ${A.layers.length}\n`;
     let v = s.vertexShader.replace('#include <common>', '#include <common>\n' + VHEAD(skin)).replace('#include <begin_vertex>', leafRange(VPOS(skin)));
@@ -180,17 +224,32 @@ export function cityMaterial({ skin = false, depth = false } = {}) {
     }
     s.vertexShader = v;
     let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD);
-    const isLeaf = '(' + ['Leaf', 'Palm', 'Grass', 'Flower'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
+    const isLeaf = '(' + ['Leaf', 'Palm', 'Grass', 'Flower', 'Blade'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
     if (depth) {
-      f = f.replace('#include <map_fragment>', `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < .4) discard;`);
+      f = f.replace('#include <map_fragment>', `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < cut(vUvA)) discard;`);
     } else {
       f = f.replace('#include <color_fragment>', '').replace('#include <map_fragment>', /* glsl */`
         bool leaf = ${isLeaf};
-        vec4 tc = texture(uC, vec3(vUvA, vLayer));
-        if (leaf) { float a = tc.a * (1. + .35 * max(0., length(fwidth(vUvA)) * 512. - 1.)); if (a < .42) discard; }
+        vec2 uvA = vUvA, gx = dFdx(vUvA), gy = dFdy(vUvA);
+        float rel = uRel[int(vLayer + .5)] * uPom;
+        if (rel > 0. && vViewPosition.z < 16.) {                    // relief mapping: walk the eye ray through the height map
+          vec3 N0 = normalize(vNormal); if (!gl_FrontFacing) N0 = -N0;
+          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), a1 = cross(q1, N0), a0 = cross(N0, q0);
+          vec3 T = a1 * gx.x + a0 * gy.x, Bt = a1 * gx.y + a0 * gy.y; float dt = max(dot(T, T), dot(Bt, Bt)), sc = dt == 0. ? 0. : inversesqrt(dt);
+          vec3 V = normalize(vViewPosition), Vt = vec3(dot(V, T * sc), dot(V, Bt * sc), max(.18, dot(V, N0)));
+          vec2 dir = -Vt.xy / Vt.z * rel / uTile[int(vLayer + .5)] * smoothstep(16., 9., vViewPosition.z);
+          float n = mix(18., 7., Vt.z), st = 1. / n, h = 1., p = 1., ph = 1., pp = 1.;
+          for (int i = 0; i < 18; i++) { float tx = textureGrad(uN, vec3(uvA + dir * (1. - h), vLayer), gx, gy).a; p = tx; if (p >= h) break; pp = p; ph = h; h -= st; }
+          float w = clamp((ph - pp) / max(1e-4, (ph - pp) + (p - h)), 0., 1.); uvA += dir * (1. - mix(ph, h, w));
+        }
+        vec4 tc = textureGrad(uC, vec3(uvA, vLayer), gx, gy);
+        if (leaf && tc.a < cut(vUvA)) discard;
         diffuseColor.rgb = tc.rgb * vTint;
-        vec3 tn = texture(uN, vec3(vUvA, vLayer)).xyz;`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(tn.z, .05, 1.);')
+        vec3 tn = textureGrad(uN, vec3(uvA, vLayer), gx, gy).xyz;
+        vec2 pq = vWorld.xz * .42, pi = floor(pq), pf = smoothstep(0., 1., fract(pq)); float puddle = smoothstep(.50, .66, mix(mix(h21(pi), h21(pi + vec2(1., 0.)), pf.x), mix(h21(pi + vec2(0., 1.)), h21(pi + 1.), pf.x), pf.y) + .12 * (.5 - tn.z));
+        float wetK = uWet > .01 && !leaf ? uWet * smoothstep(.55, .95, inverseTransformDirection(normalize(vNormal), viewMatrix).y) * vAO : 0.;
+        diffuseColor.rgb *= 1. - .42 * wetK;`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(tn.z, mix(.38, .05, puddle), wetK * .95), .05, 1.);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = uMetal[int(vLayer + .5)];')
         .replace('#include <normal_fragment_begin>', /* glsl */`
           vec3 normal = normalize(vNormal);
@@ -202,7 +261,7 @@ export function cityMaterial({ skin = false, depth = false } = {}) {
             vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
             vec3 T = q1p * s0.x + q0p * s1.x, Bt = q1p * s0.y + q0p * s1.y;
             float dt = max(dot(T, T), dot(Bt, Bt)), sc = dt == 0. ? 0. : inversesqrt(dt);
-            vec2 nm = (tn.xy * 2. - 1.) * (1. - smoothstep(25., 90., vViewPosition.z));
+            vec2 nm = (tn.xy * 2. - 1.) * (1. + .25 * uPom) * (1. - wetK * mix(.55, .97, puddle)) * (1. - smoothstep(25., 90., vViewPosition.z));
             normal = normalize(T * sc * nm.x + Bt * sc * nm.y + normal * sqrt(max(.05, 1. - dot(nm, nm))));
           }`)
         .replace('#include <emissivemap_fragment>', /* glsl */`

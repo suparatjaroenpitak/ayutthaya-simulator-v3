@@ -1,5 +1,7 @@
 """All PBR surfaces of the game, made with the pbr-material-generator skill (im3d.pbr) -> layers of one texture array.
-{layer}_c.webp = base colour (+ alpha for leaves), {layer}_n.webp = normal x, normal y, roughness."""
+{layer}_c.webp = base colour (+ alpha for leaves), {layer}_n.webp = normal x, normal y, roughness.
+python tools/make_textures.py [layer ...]          512 px, folder tex
+python tools/make_textures.py --ultra [layer ...]  1024 px + {layer}_h.webp height, folder texu"""
 import json
 import math
 import sys
@@ -9,13 +11,16 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from im3d import pbr
 
-N = 512
+ULTRA = "--ultra" in sys.argv           # 1024 px set with height maps, loaded only by the ultra quality level
+N = 1024 if ULTRA else 512
+K = N // 512
+LAST = {}
 FONT = "/usr/share/fonts/opentype/tlwg/Loma-Bold.otf"
 SIGNS = [("สะดวกซื้อ 24 ชม.", "#0b7a4b", "#ffffff"), ("ก๋วยเตี๋ยวเรืออยุธยา", "#a8231c", "#ffe9a8"), ("ร้านทอง", "#b3151b", "#ffd24a"),
          ("โรตีสายไหม", "#e84f8a", "#ffffff"), ("สถานีตำรวจ", "#5b1a1a", "#ffffff"), ("สถานีรถไฟอยุธยา", "#23314f", "#ffffff"),
          ("ปั๊มน้ำมัน", "#1257a5", "#ffffff"), ("ตลาดเจ้าพรหม", "#1c5e3a", "#ffe066"), ("โรงเรียนกรุงเก่า", "#204a8a", "#ffffff"),
          ("โรงพยาบาลเมืองเก่า", "#ffffff", "#0b6b46"), ("ซ่อมรถ", "#f2b705", "#1b1b1b"), ("ร้านยา", "#ffffff", "#148a3c"),
-         ("เสื้อผ้า", "#6a2c91", "#ffffff"), ("กาแฟโบราณ", "#4b2e1a", "#f6d9a6"), ("ตุ๊กตุ๊ก", "#0c7f86", "#fff2a0"), ("ให้เช่า", "#e9e4d4", "#b3151b")]
+         ("โรงสีข้าวเฮงเจริญ", "#7a2f16", "#ffe066"), ("กาแฟโบราณ", "#4b2e1a", "#f6d9a6"), ("ตุ๊กตุ๊ก", "#0c7f86", "#fff2a0"), ("ข้าว ผลไม้ จากนาเรา", "#f3e7c4", "#2f6b2f")]
 # name: spec for pbr.generate, or a function below. tile_m = real size of one repeat
 P = {
     "Plaster": dict(preset="plaster", color=[.93, .92, .89], tile_m=3), "Concrete": dict(preset="concrete", color=[.66, .64, .61], tile_m=3),
@@ -27,6 +32,7 @@ P = {
     "Glass": "glass", "RuinBrick": "ruin", "OldStucco": "stucco", "Corrugated": "corrugated", "Gold": "gold", "Bark": "bark",
     "Leaf": "leaf", "Palm": "palm", "Grass": "grassblade", "Sign": "sign", "Shutter": "shutter", "Window": "window",
     "GGrass": "ggrass", "GDirt": "gdirt", "GPaddy": "gpaddy", "Asphalt": "asphalt", "Paving": "paving", "Flower": "flower",
+    "Clay": "clay", "Soil": "soil", "Straw": "straw", "Blade": "blade", "Skin": "skin",
 }
 METAL = {"Steel": .9, "Gold": .95, "Corrugated": .35, "PaintedMetal": .15}
 
@@ -42,6 +48,7 @@ def mix(a, b, t):
 
 
 def pack(base, h, rough, tile, alpha=None, k=1.0):
+    LAST["h"] = np.asarray(h, np.float32)
     n = pbr.normal_from_height(np.asarray(h, np.float32), tile, k)
     ao = pbr.ao_from_height(np.asarray(h, np.float32))
     return np.clip(base, 0, 1) * (.55 + .45 * ao[..., None]), n, np.clip(rough, .03, 1), alpha
@@ -76,8 +83,8 @@ def stucco(r):
 
 def corrugated(r):
     x = np.arange(N)[None] / N
-    w = np.sin(x * 2 * np.pi * 13)
-    rust = np.clip(noise(r, 2.2, 1, None, (1, 3)) * 2.4 - 1.45, 0, 1)
+    w = np.sin(x * 2 * np.pi * 39)                                           # 13 waves a metre
+    rust = np.clip(noise(r, 2.2, 1, None, (1, 3)) * 2.4 - 1.62, 0, .45)
     return pack(mix(np.full((N, N, 3), .86) * (.93 + .07 * noise(r, 1)[..., None]), [.42, .22, .12], rust), np.repeat(w * .009, N, 0), .42 + .4 * rust, 1.0)
 
 
@@ -155,7 +162,7 @@ def poly(d, x, y, ang, L, W, col, n=8):
             w = W * math.sin(math.pi * min(1, t * .92 + .04)) ** .8 * s
             pts.append((x + ca * L * t - sa * w, y + sa * L * t + ca * w))
     d.polygon(pts, col)
-    d.line([(x, y), (x + ca * L * .9, y + sa * L * .9)], tuple(int(c * .86) for c in col[:3]) + (255,), 2)
+    d.line([(x, y), (x + ca * L * .9, y + sa * L * .9)], tuple(int(c * .86) for c in col[:3]) + (255,), 2 * K)
 
 
 def leaf(r):
@@ -192,7 +199,7 @@ def palm(r):
             for s in (1, -1):
                 g = r.uniform(.7, 1.05)
                 poly(d, x, M / 2, s * (1.28 - .75 * t + r.uniform(-.06, .06)), L, M * .0105, (int(92 * g), int(132 * g), int(48 * g), 255))
-        d.line([(0, M / 2), (M * .97, M / 2)], (150, 150, 80, 255), 12)
+        d.line([(0, M / 2), (M * .97, M / 2)], (150, 150, 80, 255), 12 * K)
     return sprites(p, r)
 
 
@@ -202,7 +209,7 @@ def grassblade(r):
             x, g = r.uniform(.04, .96) * M, r.uniform(.6, 1.1)
             h, b = M * r.uniform(.35, .95), M * r.uniform(-.09, .09)
             c = (int(118 * g), int(142 * g), int(58 * g), 255)
-            d.polygon([(x - 6, M), (x + 6, M), (x + b * .5 + 4, M - h * .6), (x + b, M - h), (x + b * .5 - 4, M - h * .6)], c)
+            d.polygon([(x - 6 * K, M), (x + 6 * K, M), (x + b * .5 + 4 * K, M - h * .6), (x + b, M - h), (x + b * .5 - 4 * K, M - h * .6)], c)
     return sprites(p, r)
 
 
@@ -214,16 +221,16 @@ def sign(r):
     for i, (t, bg, fg) in enumerate(SIGNS):
         x, y = (i % 2) * w, (i // 2) * h
         d.rectangle([x, y, x + w, y + h], bg)
-        d.rectangle([x + 14, y + 14, x + w - 14, y + h - 14], outline=fg, width=5)
-        s = 150
+        d.rectangle([x + 14 * K, y + 14 * K, x + w - 14 * K, y + h - 14 * K], outline=fg, width=5 * K)
+        s = 150 * K
         while True:
             f = ImageFont.truetype(FONT, s, layout_engine=ImageFont.Layout.RAQM)
             b = d.textbbox((0, 0), t, font=f, language="th")
-            if b[2] - b[0] < w - 100 and b[3] - b[1] < h - 60:
+            if b[2] - b[0] < w - 100 * K and b[3] - b[1] < h - 60 * K:
                 break
-            s -= 6
+            s -= 6 * K
         d.text((x + (w - b[2] - b[0]) / 2, y + (h - b[3] - b[1]) / 2), t, fg, font=f, language="th")
-    a = np.asarray(im.resize((1024, 1024), Image.LANCZOS).resize((N, N), Image.LANCZOS), np.float32) / 255
+    a = np.asarray(im.resize((2 * N, 2 * N), Image.LANCZOS).resize((N, N), Image.LANCZOS), np.float32) / 255
     return a, np.dstack([np.zeros((N, N, 2)), np.ones((N, N))]), np.full((N, N), .45), None
 
 
@@ -260,6 +267,40 @@ def paving(r):
     return pack((mix([.36, .34, .31], [.66, .62, .56], s) * t[..., None]) * (.85 + .25 * noise(r, 1.4, 3)[..., None]), s * .006 + noise(r, 1, 10) * .002, .85 + 0 * s, 2.4)
 
 
+def clay(r):
+    """Fired clay of single roof tiles and pots, near white: the model tint gives the colour."""
+    a, b = noise(r, 2), noise(r, 1, 12)
+    stain = np.clip(noise(r, 2.3, 1, None, (1, 3)) * 2 - 1, 0, 1)
+    return pack(mix(np.full((N, N, 3), .92) * (.74 + .26 * a + .12 * (b - .5))[..., None], [.42, .40, .36], stain * .55), b * .003 + noise(r, .6, 40) * .001, .78 - .15 * a, 1.0)
+
+
+def soil(r):
+    """Freshly turned field soil: clods and straw bits."""
+    a, c = noise(r, 1.5, 5), noise(r, .8, 24)
+    h = np.clip(a * 1.5 - .3, 0, 1) * .05 + c * .02
+    return pack(mix([.17, .115, .075], [.40, .285, .19], np.clip(h / .06, 0, 1)) * (.8 + .4 * c[..., None]), h, .93 + 0 * a, 1.5)
+
+
+def straw(r):
+    a, b = noise(r, .9, 6, None, (1, 14)), noise(r, 1.4, 4, None, (1, 9))
+    return pack(mix([.45, .33, .15], [.92, .78, .45], np.clip(a * 1.3 - .15, 0, 1)) * (.8 + .3 * b[..., None]), a * .012, .85 + 0 * a, .6)
+
+
+def blade(r):
+    """One leaf blade, near white-green: veins along v, midrib at u = .5. For modelled leaves (rice, banana, palm leaflets)."""
+    y, x = np.mgrid[0:N, 0:N] / N
+    v = .5 + .5 * np.cos(x * 2 * np.pi * 14)
+    mid = np.exp(-((x - .5) / .035) ** 2)
+    a = noise(r, 2)
+    base = mix([.50, .66, .30], [.72, .82, .44], np.clip(.35 * v + .5 * a, 0, 1)) * (.85 + .2 * noise(r, 1, 10)[..., None])
+    return pack(mix(base, [.85, .88, .60], mid * .7), v * .002 + mid * .01, .55 + .2 * a, .3)
+
+
+def skin(r):
+    a, b = noise(r, 1.8, 2), noise(r, .7, 60)
+    return pack(np.stack([.93 + .05 * a, .90 + .07 * a, .88 + .08 * a], -1) * (.95 + .07 * b[..., None]), b * .0006, .52 + .12 * a, .25)
+
+
 def one(a):
     i, name, spec = a
     r = np.random.default_rng(1000 + i)
@@ -273,19 +314,24 @@ def one(a):
     b = (np.clip(base, 0, 1) * 255 + .5).astype(np.uint8)
     if alpha is not None:
         b = np.dstack([b, (np.clip(alpha, 0, 1) * 255).astype(np.uint8)])
-    d = paths.OUT / "tex"
+    d = paths.OUT / ("texu" if ULTRA else "tex")
     d.mkdir(parents=True, exist_ok=True)
     Image.fromarray(b).save(d / f"{name}_c.webp", quality=84, method=6, exact=True)
     nn = np.dstack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, rough])
     Image.fromarray((np.clip(nn, 0, 1) * 255 + .5).astype(np.uint8)).save(d / f"{name}_n.webp", quality=82, method=6)
+    if ULTRA:                                              # height for relief mapping; flat for leaves, signs and glass
+        h = np.asarray(m["Height"] if isinstance(spec, dict) else LAST.get("h", np.zeros((N, N))), np.float32)
+        h = h if h.ndim == 2 and h.shape == (N, N) and alpha is None and name not in ("Sign", "Window", "Glass", "Blade") else np.ones((N, N), np.float32)
+        lo, hi = np.percentile(h, [.5, 99.5])
+        Image.fromarray((np.clip((h - lo) / (hi - lo), 0, 1) * 255 if hi - lo > 1e-6 else np.full((N, N), 255.)).astype(np.uint8)).save(d / f"{name}_h.webp", quality=80, method=6)
     return name
 
 
 if __name__ == "__main__":
-    want = sys.argv[1:]
+    want = [a for a in sys.argv[1:] if a != "--ultra"]
     jobs = [(i, n, s) for i, (n, s) in enumerate(P.items()) if not want or n in want]
     with ProcessPoolExecutor(4) as ex:
         print(len(list(ex.map(one, jobs))), "layers")
-    tiles = {"RoofTile": 1.6, "Glass": 2, "RuinBrick": 1.6, "OldStucco": 3, "Corrugated": 1, "Gold": 1, "Bark": 1.2, "Leaf": 1, "Palm": 1, "Grass": 1, "Sign": 1, "Shutter": 1.4, "Window": 1,
-             "GGrass": 5, "GDirt": 5, "GPaddy": 5, "Asphalt": 4, "Paving": 2.4, "Flower": 1}
+    tiles = {"RoofTile": 1.6, "Glass": 2, "RuinBrick": 1.6, "OldStucco": 3, "Corrugated": 3, "Gold": 1, "Bark": 1.2, "Leaf": 1, "Palm": 1, "Grass": 1, "Sign": 1, "Shutter": 1.4, "Window": 1,
+             "GGrass": 5, "GDirt": 5, "GPaddy": 5, "Asphalt": 4, "Paving": 2.4, "Flower": 1, "Clay": 1, "Soil": 1.5, "Straw": .6, "Blade": 1, "Skin": .25}
     (paths.OUT / "layers.json").write_text(json.dumps([{"name": n, "tile": s["tile_m"] if isinstance(s, dict) else tiles[n], "metal": METAL.get(n, 0)} for n, s in P.items()], indent=0))

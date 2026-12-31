@@ -4,9 +4,10 @@ import { A, Batch, U, cityMaterial } from './assets.js';
 import * as M from './map.js';
 import { clamp, hash2, lerp, noise2, smooth } from './util.js';
 
+const HI = { tree: 1.7, building: 1.3, temple: 2, ruin: 1.6, plant: .8 };           // ultra level: farther for the big things
 const CS = 125, CN = 40;                                       // cells
 export const cellOf = (x, z) => clamp(Math.floor((z + 2500) / CS), 0, CN - 1) * CN + clamp(Math.floor((x + 2500) / CS), 0, CN - 1);
-const FAR = { building: [95, 300, 2600], temple: [190, 600, 4500], ruin: [150, 480, 4500], tree: [55, 170, 1150], plant: [40, 80, 130], pole: [70, 170, 420], prop: [50, 100, 190], prop0: [120, 400, 900] };
+const FAR = { crop: [22, 60, 170], tool: [18, 45, 80], building: [95, 300, 2600], temple: [190, 600, 4500], ruin: [150, 480, 4500], tree: [55, 170, 1150], plant: [40, 80, 130], pole: [70, 170, 420], prop: [50, 100, 190], prop0: [120, 400, 900] };
 
 /** Collects quads in the vertex format of the city material. */
 class Quads {
@@ -37,7 +38,9 @@ export class World {
     this.scene = scene;
     this.renderer = renderer;
     this.detail = 1;
+    this.rain = 0;
     this.mat = cityMaterial();
+    this.hi = 0;                                                // > 0: metres in which the ultra level is drawn
     this.depth = cityMaterial({ depth: true });
     this.skinMat = cityMaterial({ skin: true });
     this.skinDepth = cityMaterial({ skin: true, depth: true });
@@ -55,7 +58,8 @@ export class World {
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.skyU,
       vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }',
-      fragmentShader: `varying vec3 d; uniform vec3 sun, top, hor, glow; uniform float uTime, night;
+      fragmentShader: `#include <logdepthbuf_pars_fragment>
+        varying vec3 d; uniform vec3 sun, top, hor, glow; uniform float uTime, night;
         float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
         float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * n(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
@@ -87,7 +91,7 @@ export class World {
     this.envScene = new THREE.Scene();
     this.envHour = -99;
     // water
-    const w = new THREE.MeshStandardMaterial({ color: 0x4a4a33, roughness: .12, metalness: 0, transparent: true, opacity: .93 });
+    const w = new THREE.MeshStandardMaterial({ color: 0x4a4a33, roughness: .1, metalness: 0 });
     w.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = U.uTime;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz;');
@@ -121,11 +125,15 @@ export class World {
     mix(this.skyU.top.value, [.006, .011, .032], [.085, .235, .60], [.10, .13, .33]);
     mix(this.skyU.hor.value, [.022, .030, .058], [.50, .62, .74], [.80, .40, .20]);
     mix(this.skyU.glow.value, [0, 0, 0], [.55, .50, .40], [1.1, .48, .15]);
+    const rn = this.rain;
+    if (rn > 0) for (const [k, v] of [['top', [.17, .20, .24]], ['hor', [.33, .36, .40]], ['glow', [0, 0, 0]]]) { const c = this.skyU[k].value, f = .12 + .88 * day; c.lerp(new THREE.Color(v[0] * f, v[1] * f, v[2] * f), rn * .92); }
+    this.scene.fog.density = .00042 + .0022 * rn;
     this.scene.fog.color.copy(this.skyU.hor.value);
     const L = this.sun, night = sunY < -.06;
     L.color.setRGB(1, lerp(.60, .95, smooth(.05, .5, sunY)), lerp(.32, .86, smooth(.05, .5, sunY)));
     L.intensity = night ? .75 : 3.6 * smooth(-.06, .22, sunY);
     if (night) L.color.setRGB(.55, .68, 1);
+    L.intensity *= 1 - .86 * rn;
     const d = night ? dir.clone().multiplyScalar(-1) : dir.clone();
     d.y = Math.max(d.y, .16);
     d.normalize();
@@ -135,8 +143,8 @@ export class World {
     this.hemi.color.setRGB(lerp(.34, .75, day), lerp(.42, .86, day), lerp(.66, 1, day));
     this.hemi.groundColor.setRGB(lerp(.24, .46, day), lerp(.22, .42, day), lerp(.24, .33, day));
     this.hemi.intensity = lerp(1.15, .85, day);
-    if (Math.abs(h - this.envHour) > .4) {
-      this.envHour = h;
+    if (Math.abs(h - this.envHour) + Math.abs(rn - (this.envRain ?? 0)) * 2 > .4) {
+      this.envHour = h; this.envRain = rn;
       const p = this.dome.parent;
       this.envScene.add(this.dome);
       const rt = this.pm.fromScene(this.envScene, 0, .1, 10);
@@ -146,6 +154,8 @@ export class World {
       this.env = rt;
     }
     this.scene.environmentIntensity = lerp(.5, .55, day);
+    const E = this.light ??= { sun: new THREE.Vector3(), color: new THREE.Color() };       // for the screen-space passes
+    E.sun.copy(d); E.direct = clamp(L.intensity / 2, 0, 1); E.color.copy(L.color).multiplyScalar(L.intensity / 3.6); E.shafts = night ? 0 : .10 + .22 * dusk;
   }
 
   // ---------------------------------------------------------------- ground
@@ -280,6 +290,9 @@ export class World {
     g.M = null;
   }
 
+  /** A new building while the game runs. */
+  add(o) { this.insert(o); this.solid[cellOf(o.x, o.z)].push(o); this.nb?.clear(); this.gc?.clear(); this.lc?.clear(); }
+
   remove(o) {
     const g = this.cells[cellOf(o.x, o.z)].t.get(o.m), i = g ? g.list.indexOf(o) : -1;
     if (i >= 0) { g.list.splice(i, 1); g.M = null; }
@@ -287,17 +300,17 @@ export class World {
 
   batch(m, l) {
     const k = m + l;
-    if (!(k in this.batches)) { const g = A.models[m].geo[l]; this.batches[k] = g ? new Batch(this.scene, g, this.mat, this.depth, { cast: l < 2, cap: 16 }) : null; }
+    if (!(k in this.batches)) { const g = A.models[m].geo[l]; this.batches[k] = g ? new Batch(this.scene, g, this.mat, this.depth, { cast: l !== 2 && l !== 3, cap: 16 }) : l === 'h' ? this.batch(m, 0) : null; }
     return this.batches[k];
   }
 
-  person(m, l) { const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.scene, A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l < 1, cap: 16 }); return this.batches[k]; }
+  person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.scene, A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1, cap: 16 }); return this.batches[k]; }
 
   /** Start of a frame: fill all batches with what the camera can see. Moving things are pushed by their owners, then finish(). */
   begin(camera) {
     for (const k in this.batches) this.batches[k]?.begin();
     this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const cx = camera.position.x, cz = camera.position.z, D = this.detail;
+    const cx = camera.position.x, cz = camera.position.z, D = this.detail, E = D * (D < .7 ? .55 : 1);                  // phones change to the lighter levels sooner, but see as far
     this.seen = 0;
     for (const c of this.cells) {
       const d = Math.max(0, Math.hypot(Math.max(0, Math.abs(c.x - cx) - CS / 2), Math.max(0, Math.abs(c.z - cz) - CS / 2)));
@@ -305,15 +318,15 @@ export class World {
       for (const [m, g] of c.t) {
         const F = FAR[A.models[m].kind], n = g.list.length;
         if (!n || d > F[2] * D) continue;
-        const k = d > F[1] * D ? 2 : -1;
-        if (k === 2) {
-          const b = this.batch(m, 2);
+        const k = d > F[1] * E ? (d > F[1] * E * 1.6 && A.models[m].geo[3] ? 3 : 2) : -1;
+        if (k > 0) {
+          const b = this.batch(m, k);
           if (!b) continue;
           if (!g.M) { g.M = new Float32Array(n * 16); g.C = new Float32Array(n * 3).fill(1); g.list.forEach((o, i) => { g.M.set(o.mx, i * 16); if (o.c) g.C.set(o.c, i * 3); }); }
           b.many(g.M, g.C, n);
           this.seen += n;
         } else for (const o of g.list) {
-          const q = Math.hypot(o.x - cx, o.z - cz), l = q < F[0] * D ? 0 : q < F[1] * D ? 1 : 2;
+          const q = Math.hypot(o.x - cx, o.z - cz), l = q - A.models[o.m].reach * (o.s ?? 1) < this.hi * (HI[A.models[o.m].kind] ?? 1) ? 'h' : q < F[0] * E ? 0 : q < F[1] * E ? 1 : 2;
           if (q > F[2] * D) continue;
           this.batch(m, l)?.push(o.mx, o.c);
           this.seen++;
@@ -321,12 +334,13 @@ export class World {
       }
     }
     this.grass(cx, cz, D);
+    if (this.hi) this.lawn(cx, cz);
     for (const q of this.chunks) { const s = q.geometry.boundingSphere, d = Math.hypot(s.center.x - cx, s.center.z - cz); q.geometry.setIndex(q.userData.ix[d < 520 ? 0 : 1]); }
     this.dome.position.copy(camera.position);
   }
 
   grass(cx, cz, D) {
-    const R = Math.min(62, 46 * D), S = 2.1, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
+    const R = this.hi ? 74 : Math.min(62, 46 * D), S = 2.1, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
     this.gc ??= new Map();
     if (this.gc.size > 9000) this.gc.clear();
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -335,7 +349,7 @@ export class World {
       if (g === undefined) {
         g = null;
         const x = (i + hash2(i, j)) * S, z = (j + hash2(i + 99, j)) * S, w = M.sample(M.water, x, z);
-        if (w > 3 && M.sample(M.roadD, x, z) > 4.2) {
+        if (w > 3 && M.sample(M.roadD, x, z) > 4.2 && !M.farmBed(x, z)) {
           const mx = M.groundMix(x, z), f = mx[2] > .5;
           if (hash2(i, j + 77) < (f ? 1 : mx[0] * (.35 + .9 * noise2(x / 9, z / 9))) && this.openGround(x, z)) { const s = f ? .95 + .4 * hash2(j, i) : .45 + .7 * hash2(j, i), a = hash2(i + 5, j) * 6.28, c = Math.cos(a) * s, t = Math.sin(a) * s; g = { f, m: [c, 0, -t, 0, 0, s, 0, 0, t, 0, c, 0, x, M.landY(x, z) - .05, z, 1], x, z }; }
         }
@@ -343,7 +357,28 @@ export class World {
       }
       if (!g) continue;
       const q = Math.hypot(g.x - cx, g.z - cz);
-      if (q < R) this.batch(g.f ? 'grass1' : 'grass0', q < R * .4 ? 0 : 1).push(g.m);
+      if (q < R) this.batch(g.f ? 'grass1' : 'grass0', q < (this.hi ? 16 : 0) ? 'h' : q < R * .4 ? 0 : 1).push(g.m);
+    }
+  }
+
+  /** Ultra: a carpet of single blades round the camera. */
+  lawn(cx, cz) {
+    const S = 1.9, R = 23, b = this.batch('lawn', 'h');
+    this.lc ??= new Map();
+    if (this.lc.size > 6000) this.lc.clear();
+    for (let j = Math.floor((cz - R) / S); j <= (cz + R) / S; j++) for (let i = Math.floor((cx - R) / S); i <= (cx + R) / S; i++) {
+      const k = j * 8192 + i;
+      let g = this.lc.get(k);
+      if (g === undefined) {
+        const x = (i + .5) * S, z = (j + .5) * S;
+        g = null;
+        if (M.sample(M.water, x, z) > 4 && M.sample(M.roadD, x, z) > 2.6 && !M.farmBed(x, z) && this.openGround(x, z)) {
+          const m = M.groundMix(x, z), f = m[0] + m[2];
+          if (f > .3 + .3 * hash2(i, j)) { const a = Math.floor(hash2(i + 3, j) * 4) * Math.PI / 2, c = Math.cos(a), t = Math.sin(a), h = (.45 + f * .7 + .5 * noise2(x / 7, z / 7)) * (m[2] > .5 ? 2.2 : 1), v = .8 + .35 * hash2(j, i); g = { x, z, m: [c, 0, -t, 0, 0, h, 0, 0, t, 0, c, 0, x, M.landY(x, z) - .02, z, 1], c: [v * (1 + .3 * noise2(x / 11, z / 11)), v, v * .8] }; }
+        }
+        this.lc.set(k, g);
+      }
+      if (g && Math.hypot(g.x - cx, g.z - cz) < R) b.push(g.m, g.c);
     }
   }
 

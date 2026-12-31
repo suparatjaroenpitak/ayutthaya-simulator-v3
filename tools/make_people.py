@@ -2,6 +2,7 @@
 clips (character-animation). Generic people: nobody's photo or likeness is used. -> people.pack/json, clips.pack
 Vertex layout = pack.VT followed by 4 bone indices + 4 weights (u1). Slots: 1 shirt, 2 trousers/skirt, 3 skin, 4 hair."""
 import json
+import sys
 import math
 import paths
 import bpy  # noqa: F401
@@ -10,6 +11,7 @@ from im3d import anim, geo, rig
 import pack
 from pack import soup, tree_of, flat
 
+ULTRA = "--ultra" in sys.argv                    # one very dense level of the same people: u_people.pack
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 T = json.loads((paths.SK / "character-tpose-rigging/templates/joints.json").read_text())["joints"]
 sk = rig.Skeleton({k: v for k, v in T.items() if not any(f in k for f in rig.FINGERS)})
@@ -146,6 +148,13 @@ def person(f=False, police=False, skirt=False, hat=None, seg=16):
         th = geo.sweep([(.725, y - .03, z - .004), (.765, y - .062, z - .014), (.805, y - .074, z - .028)], .0125, 6, skin, taper=lambda t: 1 - .3 * t)
         th.slot, th.smooth = 3, 80
         put(th, only(f"hand_{sd}"))
+        if seg >= 30:                                             # ultra: fingers, nails, cuffs
+            for i, (dy, l) in enumerate(((-.030, .082), (-.010, .092), (.010, .086), (.029, .068))):  # noqa: E741
+                fg = geo.sweep([(.828, y + dy, z - .010), (.828 + l * .45, y + dy * 1.05, z - .013), (.828 + l * .8, y + dy * 1.05, z - .026), (.828 + l, y + dy, z - .042)], .0098, 10, skin, taper=lambda t: 1.02 - .30 * t)
+                fg.slot, fg.smooth = 3, 80
+                put(fg, only(f"hand_{sd}"))
+            cf = limb([(.368, y, z - .004, .122 * k, .126 * k), (.392, y, z - .004, .122 * k, .126 * k)], shirt, 1, A)
+            put(cf, arm(sd))
         lx = .105
         tr = [(.085, .02, .955, .165, .22), (.095, .018, .90, .182, .225), (lx, .01, .78, .172, .19), (lx + .003, -.005, .62, .142, .16), (lx + .004, -.022, .49, .124, .135), (lx + .006, -.008, .34, .122, .138), (lx + .008, .008, .16, .112, .128), (lx + .009, .012, .075, .118, .132)]
         if skirt:
@@ -159,6 +168,20 @@ def person(f=False, police=False, skirt=False, hat=None, seg=16):
         o.append((tube([(0, .02, .985, .325, .23), (0, .02, .90, .37, .26), (0, .01, .74, .385, .27), (0, .0, .60, .40, .29), (0, .0, .56, .405, .295)], cloth, 2, 2.4, seg), dress))
     else:
         o.append((tube([(0, .02, .87, .30, .22), (0, .02, .93, .335 * w + .008, .24), (0, .02, .965, .33 * w, .232)], cloth, 2, 2.4, seg), only("pelvis")))
+    if seg >= 30:
+        for i in range(5):                                        # shirt placket, buttons, collar, pocket
+            b = geo.cylinder(.0055, .003, 12, .0008, 1, "Plastic#e9e4d8").rot("X", 90).move(0, -(.098 + .012 * (i in (1, 2, 3)) + (.012 if f and i > 2 else 0)), 1.02 + i * .085)
+            o.append((b, torso))
+        for sx in (-1, 1):
+            c = geo.sheet(lambda u, v, sx=sx: (sx * (.006 + .066 * u) * (1 + .12 * v), -.062 + .075 * u - .018 * v, 1.468 - .012 * u - .040 * v * (1 - .5 * u)), 6, 3, .004, shirt)
+            c.slot, c.smooth = 1, 60
+            o.append((c, head))
+            for k in range(26):                                   # locks of hair
+                a = sx * (.25 + 2.7 * k / 26)
+                q = [(.074 * math.sin(a) * t, .012 - .096 * math.cos(a) * t, h) for t, h in ((.35, 1.776), (.80, 1.758), (1.06, 1.716), (1.10, 1.672 if abs(a) > .9 else 1.700))]
+                h = geo.sweep(q, .0095, 6, "Fabric", taper=lambda t: 1.1 - .75 * t)
+                h.slot, h.smooth = 4, 70
+                o.append((h, only("head")))
     bl = tube([(0, .02, .955, .345 * w + .01, .246), (0, .02, .992, .345 * w + .004, .24)], "Leather#241c18", 0, 2.4, seg)
     o.append((bl, only("pelvis")))
     if police:
@@ -207,6 +230,8 @@ def custom():
     work = {"upperarm_r": [-46, 0, 0], "lowerarm_r": [0, 0, 60], "upperarm_l": [-40, 0, 0], "lowerarm_l": [0, 0, -55], "spine_02": [6, 0, 0], "head": [10, 0, 0]}
     work2 = {**work, "upperarm_r": [-58, 0, 8], "lowerarm_r": [0, 0, 40], "head": [6, 0, 8]}
     swim = [{"pelvis": [68, 0, 0], "upperarm_l": [-170 + a, 0, 0], "upperarm_r": [-170 + 180 - a, 0, 0], "thigh_l": [-14 * s, 0, 0], "thigh_r": [14 * s, 0, 0], "calf_l": [12, 0, 0], "calf_r": [12, 0, 0], "head": [-40, 0, 0]} for a, s in ((0, 1), (90, -1), (180, 1), (90, -1), (0, 1))]
+    bend = {"spine_02": [26, 0, 0], "spine_03": [22, 0, 0], "spine_04": [14, 0, 0], "thigh_l": [-48, 0, 4], "calf_l": [62, 0, 0], "thigh_r": [-44, 0, -4], "calf_r": [58, 0, 0], "upperarm_r": [-74, 0, 0], "lowerarm_r": [0, 0, 16], "upperarm_l": [-62, 0, 0], "lowerarm_l": [0, 0, -24], "head": [6, 0, 0]}
+    pour = {"upperarm_r": [-50, 0, 0], "lowerarm_r": [-30, 0, 22], "upperarm_l": [-14, 0, 0], "spine_02": [8, 0, 0], "spine_03": [8, 0, 0], "head": [12, 0, 0]}
     c = lambda n, keys, loop=False, feet=False: {"name": n, "loop": loop, "start": "stand", "feet_on_ground": feet, "keys": keys}  # noqa: E731
     dz = -.80
     return [
@@ -214,6 +239,10 @@ def custom():
         c("Ride", [K(0, ride, [0, 0, dz]), K(1, {**ride, "head": [0, 0, 5]}, [0, 0, dz]), K(2, ride, [0, 0, dz])], True),
         c("Swing", [K(0, {}), K(.28, up, [0, .03, -.006]), K(.5, dn, [0, -.06, -.08]), K(.62, dn, [0, -.06, -.08]), K(.95, {})], feet=True),
         c("Throw", [K(0, {}), K(.36, {"upperarm_r": [50, 0, -60], "lowerarm_r": [0, 0, 95], "upperarm_l": [-60, 0, 0], "spine_03": [-6, 0, -26]}), K(.68, {"upperarm_r": [-110, 0, 10], "lowerarm_r": [0, 0, 8], "spine_02": [10, 0, 14], "spine_03": [8, 0, 14]}, [0, -.08, -.04]), K(1.15, {})], feet=True),
+        c("Hoe", [K(0, {}), K(.32, up, [0, .03, -.006]), K(.6, {**dn, "spine_02": [26, 0, 0]}, [0, -.06, -.10]), K(.78, {**dn, "spine_02": [24, 0, 0], "upperarm_r": [-34, 0, 0], "upperarm_l": [-32, 0, -14]}, [0, -.04, -.09]), K(1.05, {})], feet=True),
+        c("Plant", [K(0, {}), K(.35, bend, [0, .10, -.30]), K(.55, {**bend, "upperarm_r": [-88, 0, 6]}, [0, .10, -.33]), K(.7, bend, [0, .10, -.30]), K(1.05, {})], feet=True),
+        c("Water", [K(0, {}), K(.25, pour), K(.55, {**pour, "spine_03": [8, 0, 12]}), K(.85, {**pour, "spine_03": [8, 0, -10]}), K(1.05, {})], feet=True),
+        c("Reap", [K(0, {}), K(.3, {**bend, "upperarm_r": [-60, 0, -34], "lowerarm_r": [0, 0, 20]}, [0, .10, -.28]), K(.55, {**bend, "upperarm_r": [-62, 0, 34], "lowerarm_r": [0, 0, 62], "spine_04": [0, 0, 12]}, [0, .10, -.30]), K(1.0, {})], feet=True),
         c("Aim", [K(0, aim), K(1, {**aim, "spine_03": [1, 0, -8]}), K(2, aim)], True, True),
         c("Fear", [K(0, fear, [0, 0, -.16]), K(.2, {**fear, "spine_03": [3, 4, 0]}, [0, 0, -.17]), K(.4, fear, [0, 0, -.16])], True, True),
         c("Fall", [K(0, {}), K(.22, {"pelvis": [-34, 0, 0], "spine_03": [18, 0, 0], "upperarm_l": [-70, -30, 0], "upperarm_r": [-70, 30, 0], "thigh_l": [-26, 0, 0], "calf_l": [36, 0, 0]}, [0, .22, -.20]), K(.5, lie, [0, .5, -.80]), K(.6, lie, [0, .5, -.76]), K(.75, lie, [0, .5, -.80])]),
@@ -248,12 +277,13 @@ def main():
                 m[i, :, 3] = C @ (H - R @ sk.J[b])
             rows.append(m)
     M = np.array(rows, np.float32)
-    paths.squeeze("clips.pack", M.tobytes())
-    kinds = {"man": {}, "man_cap": dict(hat="cap"), "woman": dict(f=True), "woman_skirt": dict(f=True, skirt=True), "vendor": dict(f=True, skirt=True, hat="ngob"), "officer": dict(police=True)}
+    if not ULTRA:
+        paths.squeeze("clips.pack", M.tobytes())
+    kinds = {"man": {}, "man_cap": dict(hat="cap"), "woman": dict(f=True), "woman_skirt": dict(f=True, skirt=True), "vendor": dict(f=True, skirt=True, hat="ngob"), "officer": dict(police=True), "farmer": dict(hat="ngob")}
     Vs, Is, Ws, nv, ni, models = [], [], [], 0, 0, {}
     for n, k in kinds.items():
         e = {"kind": "person", "lod": []}
-        for seg in (18, 8):
+        for seg in ((40,) if ULTRA else (18, 8)):
             parts = person(**k, seg=seg)
             V, I, W = weighted(parts, tree_of([g for g, _ in parts]) if seg > 8 else None)
             top = np.argsort(-W, 1)[:, :4]
@@ -274,9 +304,9 @@ def main():
         r = anim.check(sk, c, P, W)
         print(f"{n:6s} {info[n]['frames']:4d} frames", r["issues"])
     V, I, W = np.concatenate(Vs), np.concatenate(Is), np.concatenate(Ws)
-    paths.squeeze("people.pack", V.tobytes() + I.tobytes() + W.tobytes())
+    paths.squeeze(("u_" if ULTRA else "") + "people.pack", V.tobytes() + I.tobytes() + W.tobytes())
     J = {b: [float(x) for x in C @ sk.J[b]] for b in BONES}
-    (paths.OUT / "people.json").write_text(json.dumps({"vertices": len(V), "indices": len(I), "models": models, "bones": BONES, "joints": J, "clips": info, "frames": len(M), "fps": anim.FPS}, separators=(",", ":")))
+    (paths.OUT / (("u_" if ULTRA else "") + "people.json")).write_text(json.dumps({"vertices": len(V), "indices": len(I), "models": models, "bones": BONES, "joints": J, "clips": info, "frames": len(M), "fps": anim.FPS}, separators=(",", ":")))
     print("people", len(V), "vertices;", len(M), "frames;", len(BONES), "bones")
 
 

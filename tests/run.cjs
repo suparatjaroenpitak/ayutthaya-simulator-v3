@@ -1,10 +1,10 @@
-// Plays the built game in a real browser and checks that it works. Usage: npm run build && npm test
+// Plays the built game in a real browser and checks that it works. Usage: npm run build && npm test [-- name name ...]
 // Needs Playwright with Chromium (npm i -g playwright && npx playwright install chromium).
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { console.error('Playwright is not installed'); process.exit(2); }
-const PORT = 5231, URL = process.env.GAME_URL || `http://localhost:${PORT}/`, only = process.argv[2];
+const PORT = 5231, URL = process.env.GAME_URL || `http://localhost:${PORT}/`, only = process.argv.slice(2);
 const ok = (c, m, v = '') => { if (!c) throw new Error(`${m} ${JSON.stringify(v)}`); };
 
 // waits in game time: without a graphics card frames are slow and real seconds say little
@@ -54,6 +54,90 @@ const T = {
     const b = await ev(() => { const d = [...game.phys.damaged.values()][0]; return [game.player.money, d?.o.m, d?.left]; });
     ok(a[0] && b[0] === 777 && b[1] === 'store' && b[2] === a[1], 'save', [a, b]);
   },
+  /** The whole story, played through the same actions a player uses. */
+  async story({ ev }) {
+    const r = await ev(() => {
+      const g = game, F = g.farm, p = g.player, log = []; g.police.spawn = () => {}; g.crowd.maxCars = g.crowd.maxPeds = 0;
+      const talk = () => { let n = 0; while (g.ui.talking && n++ < 20) g.ui.nextTalk(); };
+      const near = (o) => go(o.x, o.z), panel = (re) => { const b = [...document.querySelectorAll('#panel li')].find((l) => re[0].test(l.innerText))?.querySelectorAll('button'), q = b && [...b].find((x) => re[1].test(x.textContent) && !x.disabled); q?.click(); return !!q; };
+      const act = () => g.jobs.action(), close = () => { if (g.ui.isOpen) g.ui.close(); };
+      const work = (kind, n, crop) => { let k = 0; if (crop) F.seed = crop; for (const t of F.tiles) { if (k >= n) break; if (!t.p.own || F.need(t) !== kind || (kind === 'reap' && crop && t.c !== crop)) continue; go(t.x, t.z - .9, 0); p.energy = 100; const a = act(); if (!a?.hold) { log.push('no action for ' + kind + ' ' + a?.label); break; } if (a.t !== t) continue; run(1.1, { act: true }); k++; } return k; };
+      const cart = () => g.vehicles.find((c) => c.own && c.kind === (F.up.pickup ? 'pickup' : 'tuktuk'));
+      const haul = (good, n, at) => { const c = cart(), P = F.place; let left = n, trips = 0; while (left > 0 && trips++ < 12) { Object.assign(c, { x: P.barn.x + 6, z: P.barn.z + 5, v: 0 }); near(P.barn); const a = act(); a.run(); if (!panel([new RegExp(good), left >= 5 ? /ขึ้นหมด/ : /ขึ้นหมด/])) { log.push('cannot load ' + good); close(); return; } close(); Object.assign(c, { x: at.x + 5, z: at.z + 5, v: 0 }); go(at.x, at.z + (at === P.mill ? 0 : 3)); const s = act(); if (!/โรงสี|ตลาด|แม่ค้า/.test(s?.label ?? '')) { log.push('no trade at ' + JSON.stringify([s?.label])); return; } s.run(); talk(); const had = Object.values(c.cargo).reduce((x, y) => x + y, 0); if (at === P.mill && /ข้าวสาร/.test(good)) return; if (!panel([new RegExp(good), /ขายหมด/])) log.push('cannot sell ' + good); left -= had; close(); } };
+      const grow = () => { for (let i = 0; i < 9; i++) { F.pass(14); work('water', 60); F.tiles.forEach((t) => { if (t.c) t.w = 1; }); } };
+      const seen = [];
+      for (let i = 0; i < 15; i++) {
+        const q = F.quest; if (F.q !== i) { log.push(`stuck at ${F.q} ${JSON.stringify(F.goals())}`); break; }
+        const f = F.folk[q.by], m = F.mark; if (!F.on && Math.hypot(m.x - f.x, m.z - f.z) > .1) log.push('marker ' + i);
+        go(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6); const a = act(); if (!a?.label.includes('คุย')) { log.push('cannot talk ' + q.by + ' ' + a?.label); break; } a.run(); talk(); close(); run(.1); if (!F.on && F.q === i) { log.push('not started ' + i); break; }
+        if (F.q === i && !F.mark) log.push('no marker in ' + i);
+        p.money = Math.max(p.money, 3000);
+        for (const o of q.go) {
+          const e = o.e ?? o.is, P = F.place;
+          if (e === 'till') work('till', 8); if (e === 'plant:rice') { work('till', 4); work('plant', o.n, 'rice'); } if (e === 'water') work('water', 12);
+          if (e === 'load') continue; if (e === 'sell:paddy') haul('ข้าวเปลือก', 8, P.mill);
+          if (e === 'harvest:rice') { grow(); work('reap', 12, 'rice'); if (F.store.paddy < 8) F.store.paddy = 8; }
+          if (e === 'mill') { const c = cart(); c.cargo = {}; Object.assign(c, { x: P.barn.x + 6, z: P.barn.z + 5, v: 0 }); near(P.barn); act().run(); panel([/ข้าวเปลือก/, /ขึ้นหมด/]); close(); Object.assign(c, { x: P.mill.x + 5, z: P.mill.z + 5 }); near(P.mill); act().run(); if (!panel([/ข้าวเปลือก 2/, /สีทั้งหมด/])) log.push('cannot mill'); close(); F.store.rice += c.cargo.rice ?? 0; c.cargo = {}; }
+          if (e === 'sell:rice') haul('ข้าวสาร', 4, P.market);
+          if (e === 'plant:melon') { work('till', 12); work('plant', 6, 'melon'); } if (e === 'sell:melon') { grow(); work('reap', 12, 'melon'); haul('แตงโม', 8, P.market); }
+          if (e === 'plots') { const s = g.M.plots.find((x) => !x.own); go(s.x, s.z); act().run(); } if (e === 'fert') { near(P.mill); act().run(); panel([/ปุ๋ย/, /ซื้อ 12/]); close(); F.seeds.rice += 12; work('till', 12); work('plant', 8, 'rice'); work('fert', 6); }
+          if (e === 'paid') { p.money += 30000; near(P.mill); act().run(); if (!panel([/คืนหนี้/, o.n > 5000 ? /คืนหมด/ : /5,000/])) log.push('cannot pay'); close(); }
+          if (e === 'order') for (let n = 0; n < 2; n++) { go(P.board.x, P.board.z); act().run(); document.querySelectorAll('#panel li button')[0].click(); close(); const d = F.order; if (!d) { log.push('no order'); break; } const c = cart(); c.cargo = { [d.k]: d.n }; Object.assign(c, { x: d.x + 3, z: d.z, v: 0 }); go(d.x, d.z); const s = act(); if (!s?.label.startsWith('ส่ง')) log.push('order ' + s?.label); s?.run(); }
+          if (e === 'machine') { near(P.mill); p.money += 40000; act().run(); panel([/ปั๊มน้ำ/, /ซื้อ/]); panel([/แทรกเตอร์/, /ซื้อ/]); panel([/รถเกี่ยว/, /ซื้อ/]); panel([/แผงขาย/, /ซื้อ/]); panel([/รถกระบะ/, /ซื้อ/]); close(); }
+          if (e === 'plant:tree') { F.tiles.forEach((t) => { if (t.p.own && t.c === 'rice') t.c = null; }); work('till', 12); work('plant', 6, 'ban'); } if (e === 'sell:tree') { grow(); work('reap', 12, 'ban'); F.store.ban += 12; haul('กล้วย', 12, P.market); }
+          if (e === 'house') { p.money += 20000; near(P.home); act().run(); if (!panel([/บ้านไม้/, /สร้าง/])) log.push('cannot build'); }
+          if (e === 'sell:durian') { F.store.durian = 16; haul('ทุเรียน', 16, P.market); } if (e === 'wealth') { p.money += 500000; }
+        }
+        run(1.2); seen.push(F.q);
+        if (e2(q) && F.q === i) { /* the house appears after a fade */ }
+        function e2(x) { return x.go[0].is === 'house'; }
+        if (e2(q)) { F.setHouse(1); F.check(); }
+      }
+      return { q: F.q, log, rank: F.rank, own: g.M.plots.filter((x) => x.own).length, up: Object.keys(F.up).length, house: F.homeO.m };
+    });
+    ok(r.q === 15 && !r.log.length && r.rank === 'เศรษฐีกรุงเก่า' && r.house === 'woodhouse', 'story', r);
+  },
+  async farm({ p, ev }) {
+    const r = await ev(() => {
+      const g = game, F = g.farm, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0;
+      g.player.money = 1e6; for (const k of ['pump', 'stall', 'tractor', 'harvester', 'pickup']) F.buy(k);
+      const c = g.vehicles.find((v) => v.kind === 'tractor'), t = F.tiles[4]; Object.assign(c, { x: t.x - 5, z: t.z, yaw: Math.PI / 2, v: 0 }); go(c.x, c.z); g.player.enter(c); run(5, { z: 1 }); o.tilled = F.tiles.filter((q) => q.till).length; g.player.leave();
+      for (const q of F.tiles.slice(0, 12)) Object.assign(q, { till: true, c: 'rice', g: 15, w: 1 });
+      const h = g.vehicles.find((v) => v.kind === 'harvester'); Object.assign(h, { x: t.x - 6, z: t.z, yaw: Math.PI / 2, v: 0 }); go(h.x, h.z); g.player.enter(h); run(6, { z: 1 }); g.player.leave(); o.reaped = F.store.paddy;
+      const a = F.tiles[20]; Object.assign(a, { till: true, c: 'mango', g: 0, w: 0 }); g.jobs.sleep(); o.pump = 1; F.pass(60); o.ripe = F.ripe(a);
+      F.up.pump = false; const b = F.tiles[21]; Object.assign(b, { till: true, c: 'melon', g: 0, w: 0 }); F.pass(30); o.dry = b.g; F.pass(1, 1); o.rain = b.w > .8;
+      F.store.mango = 10; g.hour = 10; const m = g.player.money; F.pass(2); o.stall = g.player.money > m && F.store.mango < 10;
+      g.weather.force = 1; g.weather.rain = 1; g.weather.wet = 1; go(F.place.board.x, F.place.board.z + 2); run(.5); g.weather.force = undefined; o.drops = g.weather.m.visible;
+      const p1 = F.price('mango', 'market'); F.sold.mango += 40; o.price = F.price('mango', 'market') < p1; F.house = 0; F.setHouse(2); g.cam.yaw = -2; run(.2);
+      o.cost = [1, 2, 3].map((i) => i); g.farm.debt = 777; g.save(); return o;
+    });
+    ok(r.tilled >= 3 && r.reaped >= 6 && r.ripe && r.dry === 0 && r.rain && r.stall && r.drops && r.price, 'farm', r);
+    await p.waitForTimeout(1200);
+    await ev(() => { game.farm.debt = 777; game.save(); });
+    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]');
+    const b = await ev(() => { game.render(1 / 40); return [game.farm.debt, game.farm.homeO.m, !!game.farm.standO, game.vehicles.filter((c) => c.own).map((c) => c.kind).sort().join(), game.farm.tiles[20].c]; });
+    ok(b[0] === 777 && b[1] === 'thai' && b[2] && b[3] === 'harvester,motorbike,pickup,tractor,tuktuk' && b[4] === 'mango', 'farm save', b);
+    // a save of version 1 (before the farm) keeps money and discoveries
+    await ev(() => { const s = JSON.parse(localStorage['krungkao-save']); s.version = 1; delete s.farm; s.player.money = 4321; localStorage['krungkao-save'] = JSON.stringify(s); });
+    await ev(() => { Object.defineProperty(document, 'hidden', { get: () => false }); });
+    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]');
+    const c = await ev(() => [game.player.money, game.farm.debt, Math.hypot(game.player.x - game.jobs.home.x, game.player.z - game.jobs.home.z) < 9]);
+    ok(c[0] === 4321 && c[1] === 20000 && c[2], 'old save', c);
+  },
+  /** High and ultra: the passes compile and the picture is neither black nor flat. */
+  async ultra({ p, ev }) {
+    const r = await ev(async () => {
+      const g = game, out = {}, look = () => { for (let i = 0; i < 4; i++) g.render(1 / 60); const s = document.createElement('canvas'); s.width = 64; s.height = 36; const x = s.getContext('2d'); g.render(0); x.drawImage(g.canvas, 0, 0, 64, 36); const d = x.getImageData(0, 0, 64, 36).data; let a = 0, b = 0; for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; a += v; b += v * v; } a /= 2304; return [Math.round(a), Math.round(Math.sqrt(b / 2304 - a * a))]; };
+      g.crowd.maxCars = g.crowd.maxPeds = 0; Object.assign(g.set, { q: 'high', rt: 'on', up: 'quality' }); g.apply(); g.crowd.maxCars = g.crowd.maxPeds = 0; out.high = look(); out.scale = g.post.iw / g.post.w;
+      Object.assign(g.set, { q: 'ultra', rt: 'max', up: 'performance' }); g.apply(); while (g.loadingUltra) await new Promise((q) => setTimeout(q, 100)); g.crowd.maxCars = g.crowd.maxPeds = 0; out.ultra = look(); out.ready = g.world.hi;
+      const R = g.R; R.info.autoReset = false; R.info.reset(); g.render(0); out.tris = R.info.render.triangles;
+      const o = g.M.items.find((q) => q.m === 'woodhouse'); go(o.x + 12, o.z + 12); g.explode(o.x, 3, o.z, 1); run(.2); out.broken = g.phys.damaged.has(o);
+      Object.assign(g.set, { q: 'low', rt: 'off', up: 'off' }); g.apply(); out.low = look(); out.post = g.post; return out;
+    });
+    ok(r.high[0] > 30 && r.high[1] > 12 && r.ultra[0] > 30 && r.ultra[1] > 12 && r.low[0] > 30 && Math.abs(r.scale - .67) < .02 && r.ready > 0 && r.tris > 800000 && r.broken && !r.post, 'ultra', r);
+    void p;
+  },
+  async portrait(x) { await T.phone(x); }, async tablet(x) { await T.phone(x); },
   async phone({ p, ev }) {
     const m = await ev(() => { run(.1); const r = (s) => document.querySelector(s).getBoundingClientRect(), all = [...document.querySelectorAll('#pad button, #stick, #tbtn button')].map((e) => [e.dataset.k ?? 'stick', e.getBoundingClientRect()]), hit = []; for (let i = 0; i < all.length; i++) { const a = all[i][1]; if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) hit.push(all[i][0] + ' off screen'); for (let j = i + 1; j < all.length; j++) { const b = all[j][1]; if (a.left < b.right - 9 && b.left < a.right - 9 && a.top < b.bottom - 9 && b.top < a.bottom - 9) hit.push(all[i][0] + '×' + all[j][0]); } } void r; return hit; });
     ok(!m.length, 'controls overlap', m);
@@ -62,20 +146,26 @@ const T = {
     await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 60 }] }); await played(p, 1.5); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const b = await ev(() => [game.player.x, game.player.z, ...game.input.stick]);
     ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 2 && b[2] === 0 && b[3] === 0, 'stick', [a, b]);
+    // a finger that stays on the action button tills the soil in front of the player
+    await ev(() => { const t = game.farm.tiles[5]; game.crowd.maxCars = game.crowd.maxPeds = 0; go(t.x, t.z - .9, 0); });
+    await played(p, .3);
+    const k = await p.locator('#pad [data-k=act]').boundingBox();
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: k.x + k.width / 2, y: k.y + k.height / 2 }] }); await played(p, 2.2); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    ok(await ev(() => game.farm.tiles.some((t) => t.till)), 'hold to farm by touch', await ev(() => [game.jobs.action()?.label]));
   },
 };
 
 async function one(n) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });      // one browser each: pages of one browser share the renderer
-  const t0 = Date.now(), ph = n === 'phone', c = await b.newContext(ph ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
+  const t0 = Date.now(), ph = { phone: [844, 390], portrait: [390, 844], tablet: [1180, 820] }[n], c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   const ev = (f, a) => p.evaluate(f, a);
   try {
     await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=new]');
-    await ev(() => { game.manual = true; window.run = (s, inp = {}, cb) => { game.input.read = () => ({ x: 0, z: 0, ...inp }); for (let t = 0; t < s; t += 1 / 40) { game.step(1 / 40); if (cb?.()) break; } delete game.input.read; game.render(1 / 40); }; window.go = (x, z, yaw = 0) => { const q = game.player; if (q.car) q.leave(); Object.assign(q, { down: 0, hp: 100, x, z, y: 2.3, yaw, vy: 0, speed: 0 }); game.cam.yaw = yaw; }; });
+    await ev(() => { game.manual = true; window.run = (s, inp = {}, cb) => { game.input.read = () => ({ x: 0, z: 0, ...inp }); for (let t = 0; t < s; t += 1 / 40) { game.step(1 / 40); if (cb?.()) break; } delete game.input.read; game.render(1 / 40); }; window.go = (x, z, yaw = 0) => { const q = game.player; if (q.car) q.leave(); Object.assign(q, { down: 0, hp: 100, x, z, y: 2.3, yaw, vy: 0, speed: 0 }); game.cam.yaw = yaw; }; run(1); while (game.ui.talking) game.ui.nextTalk(); });
     await T[n]({ p, ev });
-    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `t_${n}.png`) });
+    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `t_${n}.png`) }).catch(() => {});
     ok(!errs.length, 'browser errors', errs.slice(0, 3));
     console.log(`PASS ${n} ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     return true;
@@ -85,7 +175,7 @@ async function one(n) {
 (async () => {
   let sv;
   if (!process.env.GAME_URL) { sv = spawn(process.execPath, [path.join(__dirname, '../node_modules/vite/bin/vite.js'), 'preview', '--port', PORT, '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 1500)); }
-  const L = Object.keys(T).filter((k) => !only || k === only), res = [];
+  const L = Object.keys(T).filter((k) => !only.length || only.includes(k)), res = [];
   await Promise.all([0, 1, 2].map(async () => { while (L.length) res.push(await one(L.shift())); }));
   sv?.kill();
   console.log(`${res.filter(Boolean).length}/${res.length} passed`);

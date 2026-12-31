@@ -1,5 +1,7 @@
 """Buildings, ruins, trees, street furniture and vehicles, built with the im3d kits (mesh-first-modeling, realistic-architecture,
-realistic-hard-surface). Metres, Z up, front = -Y. Run: python tools/make_world.py [name ...] (names = quick partial build)"""
+realistic-hard-surface). Metres, Z up, front = -Y.
+python tools/make_world.py buildings|props|trees|vehicles|farm [--ultra]
+--ultra builds the same models with the modelled detail of tools/ultra.py into u_*.pack (only the ultra quality level loads them)."""
 import math
 import sys
 import paths  # noqa: F401
@@ -9,7 +11,10 @@ import numpy as np
 from im3d import geo
 import architecture_kit as ak
 import hard_surface_kit as hk
-from pack import Pack, flat
+from pack import Pack, flat, run
+import ultra
+
+HD = False                                       # True while the ultra version of a model is being built
 
 B = lambda x, y, z, w, d, h, m, bv=0: geo.box(w, d, h, bv, 1, m, base=True).move(x, y, z)  # noqa: E731  x,y centre, z bottom
 R = np.random.default_rng(7)
@@ -132,6 +137,13 @@ def shophouse(units=4, fl=3, wood=False, signs=(1, 2, 3, 11)):
         o += sign(signs[i % len(signs)], 3.4, .85, x, -d / 2 - .95, .16 + h - .75)
         a = slope(3.8, 1.5, .5, ["Fabric#c9302c", "Fabric#2f6fb5", "Fabric#e0b23a", "Fabric#3b8b5a"][i % 4], 0, .04)
         o += [a.move(x, -d / 2 - .9, 2.95)]
+        if HD:
+            o += [geo.cylinder(.045, fl * h, 10, 0, 1, "Plastic#b9bcbc").move(x + 1.9, -d / 2 - .06, .16), geo.sweep([(x - 1.9, -d / 2 - .1, h * 1.02 + .3), (x, -d / 2 - .14, h * 1.02 + .18), (x + 1.9, -d / 2 - .1, h * 1.02 + .3)], .016, 6, "Rubber")]
+            for f in range(1, fl):                              # air conditioners with fan guards, plants on the balcony
+                q = .16 + f * h
+                o += [B(x + 1.05, -d / 2 - .55, q + .02, .8, .32, .56, "Plastic#e9e9e4", .025), *[geo.sweep([(x + .93 + r * math.cos(a), -d / 2 - .72, q + .3 + r * math.sin(a)) for a in np.arange(13) * math.pi / 6], .006, 5, "Steel") for r in (.08, .2)]]
+                o += [geo.lathe([(0, 0), (.12, 0), (.17, .26), (.19, .27), (.17, .24), (0, .22)], 12, "Clay#b5623a").move(x - 1.3 + .55 * k, -d / 2 - .62, q) for k in range(2)]
+                o += [ultra.weeds([(x - 1.3 + .55 * k, -d / 2 - .62, q + .22) for k in range(2)], 14, "#7fae5a")]
     return o
 
 
@@ -164,6 +176,11 @@ def house_thai():
     o += [B(x, -Y - 2.5, F, .12, .12, H - .55, "Wood") for x in (-X, 0, X)]
     o += [B(-2.6, -Y - 2.55, F + z, 4.6, .06, .08, "Wood") for z in (.3, .8)] + [B(3.5, -Y - 2.55, F + z, 2.2, .06, .08, "Wood") for z in (.3, .8)]
     o += [g.move(1.1, -Y - 2.55, 0) for g in ak.stair(1.5, F, 8, .27, rail=0)]
+    if HD:
+        for x0, w0 in ((-X, 5.0), (2.0, 2.5)):
+            o += [g.move(x0, -Y - 2.55, F) for g in ak.balustrade(w0, .85, int(w0 * 4), "Wood")]
+        o += [geo.box(.05, .05, H * 1.2, .005, 1, "Wood").move(-X - .02 + i * 1.12, s * (Y + .08), F + H * .5) for i in range(9) for s in (-1, 1)]
+        o += [geo.lathe([(0, 0), (.17, .0), (.22, .22), (.2, .24), (0, .2)], 14, "Clay#a8562f").move(-X + .5 + i * .55, -Y - 2.3, F) for i in range(3)] + [ultra.weeds([(-X + .5 + i * .55, -Y - 2.3, F + .2) for i in range(3)], 24, "#86b45c")]
     o += [geo.lathe([(.0, 0), (.34, .02), (.48, .4), (.42, .75), (.30, .85), (.30, .92), (0, .92)], 14, "RuinBrick#c97b4a").move(x, Y - 1, 0) for x in (-1, 0)]
     return o
 
@@ -322,6 +339,20 @@ def ubosot(L=22, W=11, white=True, roof="RoofTile#b0441f", edge="RoofTile#1f6b43
         o += [slope(L + 4, 3.4, 1.7, roof, .2, .16, 3).move(0, -3.7, z0 + H + 1.5).rot("Z", s), slope(L + 4.4, .7, .4, edge, 0, .2).move(0, -6.7, z0 + H - .1).rot("Z", s)]
     for s in (-1, 1):
         o += [B(s * (L / 2 + 2.6 + .5 * i), 0, 0, .5, 4, 1.5 - .3 * i, "Plaster") for i in range(5)]
+    if HD:
+        for x in np.linspace(-L / 2 - .7, L / 2 + .7, 8):           # lotus capitals and column bases
+            for s in (-1, 1):
+                q = (x, s * (W / 2 + .9))
+                o += [geo.lathe([(.3, 0), (.42, .12), (.5, .45), (.44, .5), (.36, .3), (.3, .3)], 10, "Gold", True).move(*q, z0 + H - 1.7), B(*q, z0, .72, .72, .28, "Plaster", .05), B(*q, z0 + .28, .64, .64, .12, "Gold", .03)]
+        for s in (-1, 1):
+            o += [g.move(-L / 2 - 1.2, s * (W / 2 + 1.25), z0) for g in ak.balustrade(L + 2.4, .85, int(L * 1.5), "Plaster")]
+            for i in range(9):                                      # gilded ornament on the gables
+                for j in range(9 - i):
+                    y, z = (j - (8 - i) / 2) * .72, -4.1 + i * .43
+                    o.append(geo.prism([(-.22, 0), (0, -.2), (.22, 0), (0, .3)], .1, .03, 1, "Gold#ffdf9a").rot("Z", 90).move(s * (L / 2 + 1.62), y, zt + z))
+        for x in np.linspace(-L / 2 + 2, L / 2 - 2, 6):               # pointed window crowns
+            for s in (-1, 1):
+                o += [geo.prism([(-.95 + .3 * k, 0), (.95 - .3 * k, 0), (.4 - .1 * k, .5), (0, 1.3 - .3 * k), (-.4 + .1 * k, .5)], .16 + .08 * k, .03, 1, "Gold").move(x + (.0), s * (W / 2 + .1), z0 + 4.1) for k in (0, 1)]
     return o
 
 
@@ -339,6 +370,7 @@ def ring(rs, mat, seg=28, jit=0):
 def chedi(h=38., mat="OldStucco", base="RuinBrick", tip="OldStucco", stairs=True, jit=.05):
     """Sri Lankan style bell chedi of Ayutthaya (as at Wat Phra Si Sanphet)."""
     k = h / 38
+    globals()["FINE"] = max(.65, .34 / k)                       # relief of about 35 cm on small chedis, coarser on big ones
     o = [ring([(0, 0), (12.6, 0), (12.6, 1.2), (11.9, 1.6), (11.9, 3.2), (12.2, 3.6), (0, 3.6)], base, 8, jit),
          ring([(0, 3.6), (10.6, 3.6), (10.6, 5.6), (10.9, 6), (9.8, 6.3), (9.4, 8.2), (9.7, 8.6), (0, 8.6)], base, 8, jit)]
     pr = []
@@ -354,6 +386,13 @@ def chedi(h=38., mat="OldStucco", base="RuinBrick", tip="OldStucco", stairs=True
         r, z = 2.2 * (1 - i / 13.5), 24.4 + i * .62
         rr += [(r, z), (r, z + .36), (r * .84, z + .44), (r * .84, z + .62)]
     o.append(ring([*rr, (.28, 31.9), (.22, 35), (.38, 35.4), (.10, 38), (0, 38)], tip, 16))
+    if HD:
+        ped = [(q * math.cos(a), q * math.sin(a), z) for q, z in ((12.1, 3.5), (12.1, 1.55), (10.2, 6.1), (8.7, 10.0), (13.6, 0)) for a in np.arange(40) * math.pi / 20]
+        o += [ultra.weeds(ped, 60)] if "Stucco" in mat or "Brick" in mat else []
+        o += ultra.bricks(ped, 40, .25, "RuinBrick") if "Brick" in base else []
+        pet = [(5.95 * math.cos(a), 5.95 * math.sin(a), a) for a in np.arange(36) * math.pi / 18]          # lotus row under the bell
+        o += [geo.prism([(-.48, 0), (.48, 0), (.4, .5), (0, 1.0), (-.4, .5)], .16, .04, 1, mat).rot("X", -14).rot("Z", math.degrees(a) + 90).move(x, y, 13.35) for x, y, a in pet]
+        o += [geo.lathe([(6.35, 0), (6.6, .06), (6.6, .2), (6.35, .26)], 40, mat, True).move(0, 0, z) for z in (12.9,)]
     if stairs:
         for a in range(4):
             o += at([B(0, -12.4 + 1.35 - i * -.42, 0, 2.6, 1.6, .55 * (i + 1), base) for i in range(0, 15, 2)] + [B(0, -8.4, 8.4, 3.4, 3.6, 4.6, mat), geo.prism([(-2.1, 0), (2.1, 0), (0, 2.6)], 3.8, 0, 1, mat).move(0, -8.4, 13), B(0, -10.25, 8.6, 1.5, .1, 3, "RuinBrick#554a42")], r=90 * a)
@@ -394,6 +433,17 @@ def prang(h=34., mat="RuinBrick", top="OldStucco", broken=False):
                 + [B(0, -9.4 + .5 * i - .9, 0, 3.4, 1.2, .76 * (i + 1), mat) for i in range(0, 15, 2)], r=90 * a)
     for g in o:
         g.smooth = 30
+    if HD:
+        o = [ultra.erode(g, max(.75, .36 / k), .05, .3 if "Brick" in g.mat else 0) for g in o]
+        for i in range(n):
+            t = i / 7
+            w = 8.3 * math.sqrt(max(.05, 1 - t ** 2.1))
+            o += ultra.petals(w * 1.02, 18.2 + i * 2.0 + 1.7, 1.25 * (1 - .4 * t), top)
+        o += ultra.petals(8.9, 18.1, 1.3, top) + ultra.petals(12, 11.4, .9, mat, 7)
+        for a in range(4):                                          # pilasters and mouldings of the shrine body
+            o += [g.rot("Z", 90 * a) for g in ([B(x, -4.05, 12.8, .3, .3, 4.4, top, .05) for x in (-2.75, 2.75)] + [B(0, -5.1, z, 5.1, 2.8, .16, top, .05) for z in (11.9, 12.5, 15.9)])]
+        led = [(q * sx, y, z) for q, z in ((9.0, 3.6), (7.6, 7.4), (5.8, 11.5)) for sx in (-1, 1) for y in np.linspace(-q, q, 12)] + [(y, q * sx, z) for q, z in ((9.0, 3.6), (7.6, 7.4), (5.8, 11.5)) for sx in (-1, 1) for y in np.linspace(-q, q, 12)]
+        o += [ultra.weeds(led, 70)] + ultra.bricks(led + [(x * 1.12, y * 1.12, 0) for x, y, z in led if z < 4], 60, .2)
     return [g.scale(k, k, k) for g in o]
 
 
@@ -413,6 +463,15 @@ def wihan(L=34, W=14, h=7.):
             o += [geo.cylinder(.55, hh, 8, 0, 1, "OldStucco" if R.random() < .4 else "RuinBrick").move(x, s * W * .24, 1.4), B(x, s * W * .24, 1.4, 1.5, 1.5, .4, "RuinBrick")]
         o.append(geo.prism([(0, 0), (4.4, 0), (4.2, h * .9), (3.2, h * 1.3), (0, h * 1.7)] if s > 0 else [(-4.4, 0), (0, 0), (0, h * 1.6), (-3, h * 1.1), (-4.2, h * .6)], 1.2, 0, 1, "RuinBrick").rot("Z", 90).move(L / 2 - .6, s * 1.6 - s * .2, 1.4))
     o += [B(-L / 2 + 4, 0, 1.4, 4, 5.4, 1.5, "RuinBrick"), B(-L / 2 + 4, 0, 2.9, 3, 4.2, .7, "OldStucco")] + [B(L / 2 + 1.8 + .45 * i, 0, 0, .45, 4, 1.1 - .28 * i, "RuinBrick") for i in range(4)]
+    if HD:
+        tops = []
+        for g in o:
+            a, b = g.bounds()
+            if b[2] - a[2] > 1.2:
+                ultra.erode(g, .55, .06, .22 if "Brick" in g.mat else 0)
+                tops += [tuple(v.co) for v in g.bm.verts if v.normal.z > .55 and v.co.z > a[2] + 1]
+        floor = [(x, y, 1.42) for x in np.linspace(-L / 2, L / 2, 18) for y in np.linspace(-W / 2, W / 2, 7)]
+        o += ultra.bricks(tops, 260, .05) + ultra.bricks(floor, 90, .5) + [ultra.weeds(tops, 60), ultra.weeds(floor, 120)]
     return o
 
 
@@ -423,7 +482,13 @@ def ruinwall():
         a, b = R.uniform(1, 2.6, 2)
         o.append(geo.prism([(0, 0), (w, 0), (w, a), (w / 2, max(a, b) + .15), (0, b)], .8, 0, 1, "RuinBrick").move(x, 0, 0))
         x += w
-    return o + [B(R.uniform(-8, 8), R.choice([-1, 1]) * R.uniform(.9, 2), 0, *R.uniform(.3, .8, 2), R.uniform(.15, .4), "RuinBrick") for _ in range(9)]
+    o += [B(R.uniform(-8, 8), R.choice([-1, 1]) * R.uniform(.9, 2), 0, *R.uniform(.3, .8, 2), R.uniform(.15, .4), "RuinBrick") for _ in range(9)]
+    if HD:
+        o = [ultra.erode(g, .35, .05, .2) for g in o]
+        tops = [tuple(v.co) for g in o for v in g.bm.verts if v.normal.z > .55 and v.co.z > .7]
+        foot = [(x, s * 1.1, 0) for x in np.linspace(-8, 8, 20) for s in (-1, 1)]
+        o += ultra.bricks(tops, 90, .04) + ultra.bricks(foot, 50, .35) + [ultra.weeds(tops, 20), ultra.weeds(foot, 40)]
+    return o
 
 
 def sala():
@@ -490,6 +555,14 @@ def cards(c, r, n, size, mat="Leaf", tint=""):
 def broadleaf(P, name, h, trunk, crowns, tint="", mat="Leaf", dens=1.0, card=1.5, **k):
     bk, lv = [], [[], [], []]
     top = h * .42
+    if HD:
+        o = [ultra.trunk(top + .2, trunk, (.03 * h, 0))]
+        for c, r in crowns:
+            c, r = np.array(c) * h, np.array(r) * h
+            a = float(r[0] * r[1] + r[0] * r[2] * 2)
+            o += ultra.crown(globals(), c, r, round(a * dens * 5), card * .62, mat, tint, (.02 * h, 0, top * .9), trunk)
+        P.add(name, o, "tree")
+        return
     bk.append(geo.sweep([(0, 0, -.3), (.05 * h * .3, 0, top * .5), (0, 0, top)], trunk, 8, "Bark", taper=lambda t: 1.35 - .6 * t))
     for c, r in crowns:
         c = np.array(c) * h
@@ -523,6 +596,18 @@ def palmtree(P, name, h, r, n, L, w, droop, tint="", nuts=None, **k):
         g.puff = (0, 0, h - 1.5)
         return g
     lean = h * .05
+    if HD:
+        o = [ultra.trunk(h, r, (0, 0), 1.7)] if name != "banana" else [geo.sweep([(-lean, 0, -.3), (-lean * .3, 0, h * .5), (0, 0, h)], r * 1.1, 10, "Blade#b9c98a", taper=lambda t: 1.3 - .6 * t)]
+        if name == "banana":
+            for i in range(n + 2):
+                o.append(ultra.big_leaf(L * ultra.RH.uniform(.85, 1.1), w * .95, droop, 1.15 - 1.1 * i / n, "#a9d06a", 14, split=.12).rot("Z", math.degrees(i * 2.39996)).move(0, 0, h - .1))
+        else:
+            o += ultra.palm_crown(h, L, w, droop, n + 4, 46 if n < 24 else 30, "#8fb35e" if name == "coconut" else "#9db884")
+            o += [geo.lathe([(r * 1.02, 0), (r * 1.12, .05), (r * 1.02, .1)], 14, "Bark#8a7a64", True).scale(k, k, 1).move(0, 0, z) for z, k in ((z, 1.24 - .53 * z / h) for z in np.arange(.8, h - .3, .34))]
+        if nuts:
+            o += [geo.sphere(.15 * q, 6, 4, nuts, 1.2).move((.30 + .1 * (i % 2)) * math.cos(i * .8), (.30 + .1 * (i % 2)) * math.sin(i * .8), h - .25 - .22 * (i % 3)) for i, q in enumerate(ultra.RH.uniform(.8, 1.1, 14))]
+        P.add(name, o, "tree")
+        return
     tr = geo.sweep([(-lean, 0, -.3), (-lean * .3, 0, h * .5), (0, 0, h)], r, 8, "Bark#cfc4b4", taper=lambda t: 1.25 - .4 * t)
     lo = geo.sweep([(-lean, 0, -.3), (0, 0, h)], r, 4, "Bark#cfc4b4")
     ex = [geo.sphere(.2, 7, 5, nuts).move(.32 * math.cos(a), .32 * math.sin(a), h - .3) for a in range(0, 6)] if nuts else []
@@ -532,14 +617,31 @@ def palmtree(P, name, h, r, n, L, w, droop, tint="", nuts=None, **k):
 def trees(P):
     broadleaf(P, "raintree", 14, .55, [((.28, 0, .72), (.33, .30, .13)), ((-.27, .12, .70), (.32, .30, .13)), ((0, -.27, .74), (.32, .27, .13)), ((.02, .22, .82), (.32, .28, .13))], dens=1.9, card=1.25)
     broadleaf(P, "bodhi", 12, .5, [((.14, 0, .66), (.24, .24, .20)), ((-.16, .08, .64), (.24, .24, .20)), ((0, -.02, .84), (.22, .22, .16))], "#d8f0b0", dens=2.0, card=1.05)
-    broadleaf(P, "mango", 7.5, .26, [((0, 0, .66), (.34, .34, .30))], "#b8d49a", dens=2.6, card=.75)
+    broadleaf(P, "mango", 7.5, .26, [((0, 0, .66), (.34, .34, .30))], "#b8d49a", dens=5.2 if HD else 2.6, card=.75)
     broadleaf(P, "bougainvillea", 2.6, .07, [((0, 0, .55), (.5, .5, .42))], mat="Flower", dens=8, card=.42)
     broadleaf(P, "flametree", 9, .32, [((.14, 0, .72), (.36, .34, .14)), ((-.18, .1, .70), (.34, .34, .14))], "#ff9a6a", mat="Flower", dens=2.4, card=.9)
     palmtree(P, "coconut", 11, .19, 20, 4.2, .85, 1.7, nuts="Plastic#7f8f3a")
     palmtree(P, "sugarpalm", 15, .32, 26, 2.3, 1.05, .9, "#c4d8b8", nuts="Plastic#2c2420")
     palmtree(P, "banana", 2.6, .13, 9, 2.5, .42, 1.5, "#dcff9a")
+    if HD:
+        o = [cards((0, 0, .5), (.8, .8, .5), 90, .3, "Leaf", "#c8e09a")] + [ultra.tube([(0, 0, 0), (.3 * math.cos(a), .3 * math.sin(a), .3), (.6 * math.cos(a), .6 * math.sin(a), .7)], .03, .008, 6) for a in range(7)]
+        P.add("bush", o, "plant")
+        def lawn(n, h, tint):                                        # 2 x 2 m of short blades
+            V, F, U = [], [], []
+            for x, y in R.uniform(-1.05, 1.05, (n, 2)):
+                a, l, b, o = R.uniform(0, 6.28), h * R.uniform(.5, 1.3), R.uniform(.2, .9), len(V)  # noqa: E741
+                c, s, w = math.cos(a), math.sin(a), .0075
+                V += [(x - s * w, y + c * w, 0), (x + s * w, y - c * w, 0), (x + c * l * b * .35 - s * w * .8, y + s * l * b * .35 + c * w * .8, l * .6), (x + c * l * b * .35 + s * w * .8, y + s * l * b * .35 - c * w * .8, l * .6), (x + c * l * b, y + s * l * b, l * (1 - .25 * b))]
+                F += [(o, o + 1, o + 3, o + 2), (o + 2, o + 3, o + 4)]
+                U += [((0, 0), (1, 0), (1, .6), (0, .6)), ((0, .6), (1, .6), (.5, 1))]
+            return ultra.mesh(V, F, U, "Blade" + tint, uvraw=True, puff=(0, 0, -6), fine=True)
+        P.add("lawn", [lawn(520, .13, "#86a552")], "plant")
+        P.add("grass0", [ultra.tuft(46, .55, "#8fae5e")], "plant")
+        P.add("grass1", [ultra.tuft(54, .85, "#c9c46a")], "plant")
+        return
     bush = [cards((0, 0, .5), (.8, .8, .5), n, s, "Leaf", "#c8e09a") for n, s in ((16, .55), (8, .8), (3, 1.2))]
     P.add("bush", [bush[0]], "plant", lods=[[bush[1]], [bush[2]]])
+    P.add("lawn", [B(0, 0, 0, .01, .01, .01, "Blade")], "plant")
     for i, (n, s, m) in enumerate(((5, .55, "Grass"), (6, .85, "Grass#e8e07a"))):
         def tuft(n):
             q = []
@@ -556,6 +658,10 @@ def trees(P):
 # ---------------------------------------------------------------- vehicles (front = -Y)
 
 def wheel(P, name, r, w, spokes=5, rim="Steel"):
+    if HD:
+        P.add(name, [hk.tyre(r, w, r * .62, 44, segs=64), hk.rim(r * .64, w * .86, spokes, rim, segs=48), [geo.cylinder(.012, .012, 6, 0, 1, "Steel").rot("Y", 90 * s).move(s * w * .36, r * .16 * math.cos(a), r * .16 * math.sin(a)) for a in np.arange(5) * 1.2566 for s in (-1, 1)],
+                     geo.cylinder(r * .42, .02, 36, .002, 1, "Steel#9a9a9a").rot("Y", 90).move(-.01, 0, 0)], "part")
+        return
     P.add(name, [hk.tyre(r, w, r * .62, 0, segs=20), hk.rim(r * .64, w * .86, spokes, rim, segs=16), [geo.box(w * .7, .03, .02, 0, 1, "Rubber").move(0, 0, r).rot("X", a) for a in range(0, 360, 20)]], "part", l1=(.2, .35), l2=(.4, .12))
 
 
@@ -567,6 +673,18 @@ def car(P, name, L, W, zb, belt, H, cab, wb, r, wh, paint="PaintedMetal!", extra
     st = [(f, W * .80, .34, zb + .34, 5), (f + .08, W * .92, .50, zb + .36, 5), (f + .35, W * .985, hood - zb - .1, (zb + hood - .1) / 2, 6), (cab[0], W, belt - zb, (zb + belt) / 2, 6),
           (cab[3], W, belt - zb, (zb + belt) / 2, 6), (b - .3, W * .985, belt - zb - .05, (zb + belt - .05) / 2, 6), (b - .06, W * .93, .56, zb + .40, 5), (b, W * .84, .40, zb + .40, 5)]
     ax = (-wb / 2, wb / 2)
+    if HD:                                                       # the same stations, joined by curves
+        n = 88
+        fine = []
+        for i in range(len(st) - 1):
+            for j in range(m := 3 if abs(st[i + 1][0] - st[i][0]) < .5 else 9):
+                t = j / m
+                e = t * t * (3 - 2 * t)
+                fine.append(tuple(np.array(st[i]) * (1 - e) + np.array(st[i + 1]) * e)[1:])
+                fine[-1] = (st[i][0] + (st[i + 1][0] - st[i][0]) * t, *fine[-1])
+        st = [*fine, st[-1]]
+    if HD:
+        geo.curvy = False
     body = hk.body_shell(st, mat=paint, n=n)
     cut = [hk.arch_cutter(r * 1.17, .34, 18).move(s * (W / 2 - .1), y, r) for y in ax for s in (-1, 1)]
     if bed:
@@ -593,12 +711,30 @@ def car(P, name, L, W, zb, belt, H, cab, wb, r, wh, paint="PaintedMetal!", extra
               B(s * (W / 2 - .01), ym - .2, belt - .16, .03, .16, .03, "Steel")]
     o += [B(0, f + .02, zb + .22, W * .55, .1, .14, "Plastic#1b1d20"), B(0, f + .02, zb + .06, W * .84, .12, .14, "Plastic#33373b"), B(0, b - .02, zb + .08, W * .86, .12, .2, "Plastic#33373b"), B(0, 0, zb - .02, W * .8, L * .86, .1, "Plastic#222222"),
           B(0, f - .035, zb + .1, .36, .02, .12, "PaintedMetal#f2f2f2"), B(0, b + .045, zb + .28, .36, .02, .12, "PaintedMetal#f2f2f2")]
+    if HD:
+        dk = "PaintedMetal#0d0e10"
+        ym = (cab[1] + cab[2]) / 2
+        for s in (-1, 1):
+            xo = s * (W / 2 + .001)
+            for y in (cab[0] + .12, ym, *((cab[2] + .1,) if not bed else ())):              # door gaps, handles, sills, mirrors
+                o.append(geo.box(.012, .009, belt - zb - .16, 0, 1, dk, True).move(xo - s * .003, y, zb + .13))
+            o += [geo.box(.012, abs(cab[2] - cab[0]), .009, 0, 1, dk).move(xo - s * .003, (cab[0] + cab[2]) / 2 + .06, zb + .14), B(s * W * .49, 0, zb + .05, .06, wb - r * 2.6, .07, "Plastic#1b1d20", .02)]
+            o += [geo.box(.02, .19, .022, .008, 1, "Steel").move(xo + s * .012, y, belt - .13) for y in (ym - .2, (cab[2] - .1 if not bed else ym - .2))]
+            o += [B(s * (W / 2 + .09), cab[0] + .19, belt + .03, .15, .015, .1, "Glass", 0), geo.box(.02, abs(cab[2] - cab[1]) + .5, .02, .004, 1, "Steel").move(s * (W / 2 - .05), (cab[1] + cab[2]) / 2, belt + .005)]
+            o += [geo.sphere(.055, 14, 8, "PaintedMetal#fffbe8*").scale(1, .5, 1).move(s * W * q, f + .0, zb + .495) for q in (.30, .41)] + [geo.box(.14, .03, .05, .01, 1, "PaintedMetal#ff9a1f*").move(s * W * .43, f + .05, zb + .36)]
+            o += [geo.sweep([(s * .1, cab[0] - .02, belt + .015), (s * .1 + .5, cab[0] + .1, belt + .10)], .008, 6, "Rubber")]
+            for y in ax:                                          # wheel arch lips
+                o.append(geo.sweep([(s * (W / 2 - .005), y + r * 1.18 * math.cos(a), r + r * 1.18 * math.sin(a)) for a in np.linspace(-.1, math.pi + .1, 18)], .016, 6, paint))
+        o += [geo.box(W * .5, .02, .012, .003, 1, "Steel").move(0, f - .02, zb + .24 + .03 * i) for i in range(4)] + [geo.box(W * .8, .012, .010, 0, 1, dk).move(0, cab[0] - .08, belt - .015)]
+        o += [geo.cylinder(.028, .16, 14, .002, 1, "Steel").rot("X", 90).move(W * .3, b + .02, zb + .06), geo.sweep([(-W * .3, cab[2], H), (-W * .3, cab[2] + .25, H + .28)], .004, 5, "Rubber"), geo.cylinder(.045, .01, 20, .002, 1, "Steel").rot("X", 90).move(0, f - .045, zb + .34)]
     P.add(name, o + list(extra), "vehicle", l1=(.3, .5), l2=(.9, .22), wheels=[[s * (W / 2 - .13), round(r, 3), round(-y, 3)] for y in ax for s in (-1, 1)], wheel=wh, **k)
 
 
 def tuktuk(P):
     """Ayutthaya's round-nosed three-wheeler."""
     p = "PaintedMetal!"
+    if HD:
+        geo.curvy = True
     nose = geo.loft([geo.superellipse(0, z, w, h, 3, 24, y=y) for y, w, h, z in ((-1.55, .35, .3, .62), (-1.48, .75, .62, .66), (-1.25, 1.12, .86, .72), (-.95, 1.26, .92, .74), (-.72, 1.28, .92, .74))], p)
     o = [nose, B(0, .35, .32, 1.3, 2.3, .12, p, .02), B(0, 1.45, .4, 1.3, .1, .62, p, .02), *[B(s * .63, .75, .4, .06, 1.4, .5, p, .02) for s in (-1, 1)],
          B(0, -.42, .44, .8, .5, .4, "Leather#7a2320", .04), B(0, -.14, .84, .8, .08, .42, "Leather#7a2320", .03), *[B(s * .42, .72, .44, .4, 1.3, .36, "Leather#7a2320", .04) for s in (-1, 1)], *[B(s * .59, .72, .85, .07, 1.3, .4, "Leather#7a2320", .03) for s in (-1, 1)]]
@@ -627,8 +763,16 @@ def vehicles(P):
          *[geo.sweep([(s * 1.17, -3.46, 1.74), (s * 1.08, -3.08, 2.76)], .06, 5, y) for s in (-1, 1)], *[geo.sweep([(s * 1.17, -1.64, 1.74), (s * 1.08, -1.68, 2.76)], .06, 5, y) for s in (-1, 1)], B(0, .4, .62, 1.1, 7, .3, "Plastic#26282b"),
          B(0, 1.2, .95, 2.45, 4.8, .15, "Steel"), *[B(s * 1.2, 1.2, 1.1, .1, 4.8, 1.0, y) for s in (-1, 1)], B(0, -1.15, 1.1, 2.4, .1, 1.5, y), B(0, 3.55, 1.1, 2.4, .1, 1.0, y),
          B(0, -4.0, .35, 2.7, .25, 1.05, "Steel", .03), B(0, -4.14, .35, 2.8, .08, .16, "PaintedMetal#c4161c"), *[B(s * .9, -3.52, 1.0, .35, .08, .22, "PaintedMetal#fff6dc*") for s in (-1, 1)], *[B(s * 1.0, 3.62, .9, .25, .05, .14, "PaintedMetal#d9261c*") for s in (-1, 1)], *[B(s * .6, -3.75, .55, .2, .6, .2, "Steel") for s in (-1, 1)]]
+    if HD:
+        for s in (-1, 1):
+            t += [geo.sweep([(s * 1.2, -3.3, 1.9), (s * 1.5, -3.4, 2.1), (s * 1.5, -3.4, 2.6)], .022, 8, "Steel"), B(s * 1.52, -3.38, 2.0, .06, .22, .5, "Plastic#1b1d20", .02), B(s * 1.52, -3.26, 2.03, .05, .01, .44, "Glass")]
+            t += [B(s * 1.28, -.9 + .62 * i, 1.12, .07, .08, .96, y, .015) for i in range(8)] + [B(s * 1.27, 1.2, 2.05, .12, 4.9, .09, y, .02), B(s * 1.02, 3.75, .3, .5, .03, .5, "Rubber"), geo.cylinder(.28, 1.1, 18, .02, 1, "Steel").rot("X", 90).move(s * .95, .95, .62)]
+            t += [geo.cylinder(.012, .012, 6, 0, 1, "Steel").rot("X", 90).move(s * (.2 + .3 * i), -4.13, .9) for i in range(4)] + [B(s * 1.2, -2.9, .42 + .3 * i, .28, .42, .05, "Steel") for i in range(2)]
+        t += [geo.box(1.7, .03, .05, .01, 1, "Steel").move(0, -3.52, 1.15 + .09 * i) for i in range(6)] + [geo.sweep([(.95, -1.35, 1.2), (.95, -1.35, 3.0), (.95, -1.2, 3.15)], .06, 10, "Steel")] + [geo.sphere(.06, 10, 6, "PaintedMetal#ff9a1f*").move(.45 * i, -3.0, 2.86) for i in (-2, -1, 0, 1, 2)]
     P.add("truck", t, "vehicle", l1=(.3, .5), l2=(.9, .3), wheels=[[s * 1.02, .52, v] for v in (2.5, -1.5, -2.7) for s in (-1, 1)], wheel="wheel_l", mass=9000, power=7, top=25, seat=[.5, .95, 2.2])
     m = "PaintedMetal!"
+    if HD:
+        geo.curvy = True
     P.add("motorbike", [geo.loft([geo.superellipse(0, z, w, h, 3, 14, y=y) for y, w, h, z in ((-.42, .10, .3, .62), (-.3, .26, .42, .62), (-.05, .22, .26, .50), (.25, .28, .34, .60), (.72, .18, .16, .72), (.86, .06, .08, .76))], m), geo.box(.27, .72, .09, .03, 1, "Leather#2b2624").move(0, .28, .80),
                        geo.box(.36, .05, .5, .02, 1, m).rot("X", -20).move(0, -.45, .62), geo.sweep([(-.32, -.36, 1.02), (0, -.45, .98), (.32, -.36, 1.02)], .016, 6, "Rubber"), *[geo.sweep([(s * .07, -.42, .95), (s * .07, -.62, .29)], .02, 5, "Steel") for s in (-1, 1)], geo.box(.2, .1, .14, .03, 1, "PaintedMetal#fff6dc*").move(0, -.5, .92),
                        geo.box(.14, .05, .08, .01, 1, "PaintedMetal#d9261c*").move(0, .86, .74), geo.box(.24, .34, .26, .03, 1, "Steel").move(0, .05, .34), geo.sweep([(.13, .05, .28), (.15, .75, .34)], .035, 6, "Steel"), geo.box(.12, .5, .04, .01, 1, "Plastic#222222").move(0, -.62, .62), geo.box(.06, .5, .06, 0, 1, "Steel").move(-.1, .4, .3)],
@@ -641,37 +785,384 @@ def vehicles(P):
     tuktuk(P)
 
 
+# ---------------------------------------------------------------- the farm
+
+def hut():
+    """Poor farmer's hut on short posts: bamboo walls, thatch."""
+    w, d, F, H = 5.4, 4.4, .9, 2.2
+    X, Y = w / 2, d / 2
+    m = "PaintedWood#a58c5c!"
+    o = [B(x, y, 0, .16, .16, F + H, "Wood") for x in (-X, 0, X) for y in (-Y, Y)] + [B(0, -.7, F - .12, w + .3, d + 1.6, .12, "Wood")]
+    o += shell(w, d, H, .08, m, [("d", 2.2, 0, .95, 1.9), ("w", .6, .8, .9, .9), ("w", 3.9, .8, .9, .9)], [("w", 2.2, .8, .9, .9)], [("w", 1.7, .8, .9, .9)], [("w", 1.7, .8, .9, .9)], F, frame="Wood", trim="Wood")
+    o += gable(w + 1.4, Y + 1.0, 2.2, F + H + 1.72, "Straw#e8cf98", .12, m, .7, "Straw#c9a862")
+    o += [slope(w + 1.2, 1.7, .5, "Straw#e8cf98", .03).move(0, -Y - .1, F + H + .05)] + [B(x, -Y - 1.4, 0, .12, .12, F + H - .35, "Wood") for x in (-X, X)]
+    o += [g.move(0, -Y - 1.45, 0) for g in ak.stair(1.2, F, 3, .26, rail=0)]
+    o += [geo.lathe([(0, 0), (.34, .02), (.48, .4), (.42, .75), (.30, .85), (.30, .92), (0, .92)], 14, "Clay#a8562f").move(X + .75, -Y + .3 + k, 0) for k in (0, 1.1)]
+    if HD:
+        o += [geo.cylinder(.03, H, 8, .004, 1, "PaintedWood#c2a868").move(-X + .1 + i * .21, s * (Y + .07), F) for i in range(26) for s in (1,)]
+        th = [(x, s * (Y + .98), F + H + 1.72 - 2.2 - .05) for x in np.linspace(-X - .7, X + .7, 60) for s in (-1, 1)]
+        o += [ultra.mesh([v for q in th for v in ((q[0] - .035, q[1], q[2] + .1), (q[0] + .035, q[1], q[2] + .1), (q[0] + ultra.RH.normal(0, .02), q[1] * 1.03, q[2] - ultra.RH.uniform(.1, .28)))], [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(th))], [((0, 0), (.1, 0), (.05, .3))] * len(th), "Straw#e8cf98", fine=True)]
+    return o
+
+
+def barn():
+    """Rice barn: closed loft on posts, open bay for sacks and carts."""
+    w, d, F, H = 9., 7., 2.9, 2.6
+    m = "PaintedWood#8f5f3a!"
+    o = [B(0, 0, 0, w + 1, d + 1, .18, "Concrete")] + [B(x, y, .18, .28, .28, F - .2, "Wood") for x in (-w / 2 + .2, 0, w / 2 - .2) for y in (-d / 2 + .2, d / 2 - .2)] + [B(0, 0, F, w, d, .16, "Wood")]
+    o += shell(w, d, H, .12, m, [("d", 3.8, 0, 1.4, 2.0)], [], [("w", 2.6, 1.2, 1.4, .8)], [("w", 2.6, 1.2, 1.4, .8)], F + .16, frame="Wood", trim="Wood")
+    o += gable(w + 1.4, d / 2 + .9, 2.5, F + H + 2.1, "Corrugated#c98a6a", wall_mat=m, over=.8, ridge="Steel")
+    o += [B(-3.4 + i * .8, 2.4 - .8 * (j % 2) * .5, .18 + .32 * j, .72, .48, .32, "Fabric#e9dfc4", .1) for i in range(5) for j in range(3)]
+    o += [g.rot("Z", 90).move(w / 2 - .4, -1.2, .18) for g in ak.stair(1.0, F - .1, 9, .25, rail=0)]
+    return o
+
+
+def mill():
+    """Rice mill: big shed, two silos with elevator, sign."""
+    W, D = 26., 16.
+    m = "Corrugated#cfd8dc!"
+    o = [B(0, 0, 0, W + 14, D + 6, .15, "Concrete")] + at(shell(W, D, 6.6, .15, m, [("o", 3, 0, 5, 4.6), ("s", 11, 0, 4.4, 4.4), ("d", 18, 0, 1.2, 2.2), ("w", 20.5, 1.0, 3.2, 1.4)], [("s", 10, 0, 5, 4.4)], [("w", 3, 3.6, 9, 1.2)], [("w", 3, 3.6, 9, 1.2)], .15), -5, 0)
+    o += [g.move(-5) for g in gable(W + .8, D / 2 + .6, 2.6, 9.4, m, wall_mat=m, over=.4, ridge="Steel")]
+    for y in (-3.4, 3.4):
+        o += [geo.cylinder(2.7, 9, 28, 0, 1, "Corrugated").move(12.4, y, .9), geo.lathe([(0, 11.6), (.4, 11.6), (2.85, 9.9), (2.7, 9.8), (0, 9.8)], 28, "Steel"
+              ).move(12.4, y, 0)] + [B(12.4 + 2 * math.cos(a), y + 2 * math.sin(a), .15, .3, .3, .9, "Steel") for a in np.arange(6) * math.pi / 3]
+        o += [geo.lathe([(r, 0), (r + .07, .04), (r, .08)], 28, "Steel", True).move(12.4, y, 1.4 + 1.2 * i) for r in (2.7,) for i in range(7)] if HD else []
+    o += [B(9.2, 0, .15, .9, .9, 13.4, "PaintedMetal#d9a21b"), geo.sweep([(9.2, 0, 13.3), (12.4, 3.4, 11.5)], .16, 6, "Steel"), geo.sweep([(9.2, 0, 13.3), (12.4, -3.4, 11.5)], .16, 6, "Steel")]
+    o += [B(-13.5 + (i % 4) * 1.0, -1 + (i // 4) * .8, .15 + .35 * k, .9, .6, .35, "Fabric#efe6cf", .1) for i in range(12) for k in range(3 - (i % 2))]
+    o += [B(-1, -D / 2 - 3.4, .15, 3.2, 3.2, .12, "Steel"), B(1.1, -D / 2 - 3.4, .15, .25, .25, 1.3, "PaintedMetal#3b6ea5"), B(1.1, -D / 2 - 3.5, 1.4, .5, .12, .35, "PaintedMetal#101418*")]
+    return o + sign(12, 11, 2.2, -5, -D / 2 - .2, 5.0, .2)
+
+
+def farmstand():
+    o = [B(0, 0, 0, 5, 3, .12, "Wood")] + [B(x, y, .1, .12, .12, 2.5, "Wood") for x in (-2.3, 2.3) for y in (-1.3, 1.3)]
+    o += [slope(5.6, 2.1, .5, "Straw#e8cf98", .03).move(0, .2, 3.1), slope(5.6, 1.6, .5, "Straw#e8cf98", .03).rot("Z", 180).move(0, .2, 3.1), B(0, -1.0, .12, 4.6, 1.0, .75, "PaintedWood#7fae7a"), B(0, -1.0, .87, 4.8, 1.2, .06, "Wood"), B(0, 1.1, .12, 4.6, .5, 1.4, "Wood")]
+    for i, (c, r, k) in enumerate((("Clay#ffb52e", .1, 9), ("Plastic#2f6b2a", .19, 4), ("Plastic#e9c33a", .1, 9), ("Plastic#8a9a3a", .17, 4))):
+        o += [B(-1.7 + i * 1.13, -1.0, .93, 1.0, .8, .12, "Wood#d9b98a")] + [geo.sphere(r, 9, 6, c).move(-2.05 + i * 1.13 + (j % 3) * .34 * (1 if k > 5 else 1.05), -1.25 + (j // 3) * (.25 if k > 5 else .42), 1.05 + r) for j in range(k)]
+    return o + sign(15, 3.4, .7, 0, -1.45, 2.3, .06)
+
+
+def blades(pts, h, n, tint, lean=.35, w=.012, seg=3):
+    """Modelled leaf blades growing from the points."""
+    V, F, U = [], [], []
+    for x, y in pts:
+        for _ in range(n):
+            a, l, b, o = R.uniform(0, 6.28), h * R.uniform(.7, 1.15), lean * R.uniform(.4, 1.6), len(V)  # noqa: E741
+            c, s = math.cos(a), math.sin(a)
+            px, py = x + R.normal(0, .025), y + R.normal(0, .025)
+            for k in range(seg + 1):
+                t = k / seg
+                r, z = l * b * t ** 1.8, l * t * (1 - .35 * b * t)
+                for m in (-1, 1):
+                    V.append((px + c * r - s * w * m * (1.02 - t), py + s * r + c * w * m * (1.02 - t), z))
+            for k in range(seg):
+                F.append((o + 2 * k, o + 2 * k + 1, o + 2 * k + 3, o + 2 * k + 2))
+                U.append([(0, k / seg), (1, k / seg), (1, (k + 1) / seg), (0, (k + 1) / seg)])
+    return ultra.mesh(V, F, U, "Blade" + tint, uvraw=True, puff=(0, 0, -3), fine=True)
+
+
+def ears(pts, h, tint, n=3, grains=9):
+    """Drooping rice panicles: grains as small double pyramids."""
+    V, F, U = [], [], []
+    for x, y in pts:
+        for _ in range(n):
+            a = R.uniform(0, 6.28)
+            c, s, l = math.cos(a), math.sin(a), h * R.uniform(.92, 1.1)
+            for k in range(grains):
+                t = k / grains
+                r, z = .05 + .20 * t, l + .06 * math.sin(math.pi * min(1, t * 1.1)) - .16 * t * t
+                p, o, q = np.array([x + c * r + R.normal(0, .012), y + s * r + R.normal(0, .012), z]), len(V), .011
+                V += [tuple(p + d) for d in ((0, 0, .022), (q, 0, 0), (0, q, 0), (-q, 0, 0), (0, -q, 0), (0, 0, -.022))]
+                for i in range(4):
+                    F += [(o, o + 1 + i, o + 1 + (i + 1) % 4), (o + 5, o + 1 + (i + 1) % 4, o + 1 + i)]
+                    U += [((0, 0), (.1, 0), (0, .1))] * 2
+    return ultra.mesh(V, F, U, "Clay" + tint, uvraw=True, fine=True)
+
+
+def standing(n, h, tint, mat="Grass"):
+    """Cards for a crop tile seen from afar."""
+    q = []
+    for i in range(n):
+        a = i * 1.1
+        x, y, c, s = (i % 3 - 1) * .95, (i // 3 % 3 - 1) * .95, math.cos(a) * .8, math.sin(a) * .8
+        q.append(([(x - c, y - s, 0), (x + c, y + s, 0), (x + c, y + s, h), (x - c, y - s, h)], [(0, 0), (2, 0), (2, 1), (0, 1)]))
+    g = raw(q, mat + tint)
+    g.puff = (0, 0, -3)
+    return g
+
+
+def rows(k, s=3.0):
+    return [((i + .5) / k * s - s / 2 + R.normal(0, .02), (j + .5) / k * s - s / 2 + R.normal(0, .02)) for i in range(k) for j in range(k)]
+
+
+def fruit_tree(h, r, n, fruit=None, tint="#b8d49a"):
+    """Orchard tree in one 3 m tile."""
+    o = [ultra.trunk(h * .45, .035 * h, (0, 0), 1.5)] if HD else [geo.sweep([(0, 0, -.1), (0, 0, h * .5)], .035 * h, 6, "Bark")]
+    c, q = (0, 0, h * .68), (r, r, h * .32)
+    for i in range(7 if HD else 4):
+        a = i * 2.4
+        o.append(geo.sweep([(0, 0, h * .36), (r * .4 * math.cos(a), r * .4 * math.sin(a), h * .55), (r * .8 * math.cos(a), r * .8 * math.sin(a), h * (.6 + .05 * (i % 3)))], .018 * h, 5, "Bark", taper=lambda t: 1 - .8 * t))
+    o.append(cards(c, q, int(n * (4 if HD else 1.6)), .26 * h ** .5 * (.62 if HD else 1.15), "Leaf", tint))
+    if fruit:
+        for i in range(16 if HD else 9):
+            a, e = i * 2.4, -.5 + .9 * ((i * 7) % 10) / 10
+            p = (r * .93 * math.cos(a) * math.cos(e), r * .93 * math.sin(a) * math.cos(e), h * .64 + h * .3 * math.sin(e))
+            if fruit == "mango":
+                o += [geo.sphere(.085, 8, 6, "Clay#ffb52e", 1.45).move(p[0], p[1], p[2] - .12), geo.sweep([(p[0], p[1], p[2]), (p[0] * .9, p[1] * .9, p[2] + .18)], .006, 4, "Bark")]
+            elif i % 2 == 0:
+                o += durian(.17, (p[0] * .7, p[1] * .7, p[2] - .15))
+    return o
+
+
+def durian(r, at_, n=0):
+    n = n or (110 if HD else 34)
+    V, F, U = [], [], []
+    for i in range(n):
+        z = 1 - 2 * (i + .5) / n
+        a, q = i * 2.39996, math.sqrt(1 - z * z)
+        d = np.array([q * math.cos(a), q * math.sin(a), z])
+        u = np.cross(d, [.3, .2, 1])
+        u /= np.linalg.norm(u)
+        v, w, o = np.cross(d, u), r * 2.1 / math.sqrt(n), len(V)
+        sc = np.array([1, 1, 1.25])
+        V += [tuple((d * r * .97 + (u * a1 + v * b1) * w) * sc + at_) for a1, b1 in ((1, 0), (0, 1), (-1, 0), (0, -1))] + [tuple(d * r * 1.28 * sc + at_)]
+        for k in range(4):
+            F.append((o + k, o + (k + 1) % 4, o + 4))
+            U.append(((0, 0), (.1, 0), (.05, .1)))
+    return [geo.sphere(r, 10, 7, "Clay#7d8a35", 1.25).move(*at_), ultra.mesh(V, F, U, "Clay#8f9a3c", fine=True, smooth=20)]
+
+
+def melon(x, y, r=.19):
+    o = [geo.sphere(r, 16, 10, "Clay#4f8f3c", .95).move(x, y, r * .9)]
+    for i in range(9):
+        a = i * math.pi / 4.5
+        o.append(geo.sweep([(x + r * 1.006 * math.sin(t) * math.cos(a), y + r * 1.006 * math.sin(t) * math.sin(a), r * .9 + r * .955 * math.cos(t)) for t in np.linspace(.25, 2.9, 8)], .017, 4, "Clay#17401c", taper=lambda t: .35 + .65 * math.sin(math.pi * t)))
+    return o
+
+
+def vines(n, k):
+    """Creeping vines with lobed leaves."""
+    V, F, U, st = [], [], [], []
+    for i in range(n):
+        a, p, q = i * 6.28 / n + R.uniform(-.2, .2), np.array([0., 0, .03]), []
+        for j in range(k):
+            q.append(tuple(p))
+            a += R.normal(0, .35)
+            p = p + np.array([math.cos(a), math.sin(a), 0]) * .22
+            p[:2] = np.clip(p[:2], -1.4, 1.4)
+            b, s, o, h = R.uniform(0, 6.28), R.uniform(.09, .17), len(V), R.uniform(.06, .2)
+            V.append((p[0], p[1], h + .02))
+            for e in range(10):
+                l = s * (1 if e % 2 == 0 else .62)  # noqa: E741
+                V.append((p[0] + l * math.cos(b + e * .628), p[1] + l * math.sin(b + e * .628), h - .03 * (e % 2)))
+            for e in range(10):
+                F.append((o, o + 1 + e, o + 1 + (e + 1) % 10))
+                U.append(((.5, .5), (.3, .9), (.7, .9)))
+        if len(q) > 1:
+            st.append(geo.sweep(q, .009, 4, "Blade#7fa850"))
+    return [ultra.mesh(V, F, U, "Blade#7fae58", uvraw=True, puff=(0, 0, -4), fine=True), *st]
+
+
+def pineapple(x, y, k, fruit=False):
+    V, F, U = [], [], []
+    m = 26 if HD else 14
+    for i in range(m):
+        a, e = i * 2.39996, 1.25 - 1.0 * i / m
+        l, o, c, s = k * R.uniform(.8, 1.1), len(V), math.cos(a), math.sin(a)  # noqa: E741
+        for j in range(4):
+            t = j / 3
+            r, z = l * math.cos(e) * t + .05, l * (math.sin(e) * t - .25 * t * t)
+            for q in (-1, 1):
+                w = .028 * (1.05 - t) * q
+                V.append((x + c * r - s * w, y + s * r + c * w, z + .02))
+        for j in range(3):
+            F.append((o + 2 * j, o + 2 * j + 1, o + 2 * j + 3, o + 2 * j + 2))
+            U.append([(0, j / 3), (1, j / 3), (1, (j + 1) / 3), (0, (j + 1) / 3)])
+    o = [ultra.mesh(V, F, U, "Blade#8fae7a", uvraw=True, puff=(x, y, -.3), fine=True)]
+    if fruit:
+        o += [geo.lathe([(0, .30), (.06, .31), (.095, .38), (.10, .48), (.085, .57), (.04, .62), (0, .63)], 12, "Clay#d98f2b").move(x, y, 0)]
+        for i in range(60 if HD else 0):
+            a, z = i * 2.39996, .33 + .27 * i / 60
+            r = .098 * math.sin(math.pi * min(1, (z - .27) / .40)) ** .4
+            o.append(geo.box(.026, .026, .022, .006, 1, "Clay#e0a23a").rot("Z", math.degrees(a)).move(x + r * math.cos(a), y + r * math.sin(a), z))
+        o.append(blades([(x, y)], .2, 14, "#7fa860", .9, .012, 2).move(0, 0, .6))
+    return o
+
+
+def banana(h, n, bunch=False):
+    o = [geo.sweep([(0, 0, -.1), (.03, 0, h * .5), (0, .02, h)], .10 * h ** .5 * .75, 8, "Blade#b9c98a", taper=lambda t: 1.25 - .6 * t)]
+    for i in range(n):
+        o.append(ultra.big_leaf(h * .75 * R.uniform(.85, 1.1), .11 * h, 1.5, 1.2 - 1.1 * i / n, "#a9d06a", 14 if HD else 5, split=.12 if HD else 0).rot("Z", math.degrees(i * 2.39996)).move(0, 0, h * .96))
+    if bunch:
+        o.append(geo.sweep([(0, 0, h * .97), (.28, 0, h * 1.02), (.42, 0, h * .86), (.42, 0, h * .42)], .03, 6, "Blade#a9b46a"))
+        o.append(geo.lathe([(0, 0), (.05, .03), (.065, .1), (.03, .2), (0, .22)], 8, "Leather#7a2340").move(.42, 0, h * .42 - .2))
+        for j in range(6):
+            for i in range(9 if HD else 6):
+                a = i * 6.283 / (9 if HD else 6) + j * .3
+                c, s, z = math.cos(a), math.sin(a), h * (.80 - .06 * j)
+                o.append(geo.sweep([(.42 + .05 * c, .05 * s, z), (.42 + .13 * c, .13 * s, z + .01), (.42 + .155 * c, .155 * s, z + .09)], .019, 5, "Plastic#e9c33a", taper=lambda t: .55 + .8 * math.sin(math.pi * min(1, t * .9 + .05))))
+    return o
+
+
+def buffalo(lie=False):
+    m = "Leather#8b817c"
+    se = lambda y, w, h, z: geo.superellipse(0, z, w, h, 2.4, 18, y=y)  # noqa: E731
+    dz = -.62 if lie else 0
+    o = [geo.loft([se(1.02, .2, .3, 1.12 + dz), se(.92, .5, .62, 1.06 + dz), se(.55, .74, .82, 1.0 + dz), se(.1, .82, .90, .96 + dz), se(-.4, .74, .84, 1.0 + dz), se(-.78, .52, .66, 1.08 + dz), se(-1.0, .34, .48, 1.12 + dz)], m)]
+    hy, hz = (-1.5, 1.12 + dz * .7) if lie else (-1.42, .74)
+    o += [geo.sweep([(0, -.85, 1.14 + dz), (0, -1.15, (1.14 + dz + hz) / 2 + .12), (0, hy + .1, hz + .08)], .25, 14, m, taper=lambda t: 1.15 - .42 * t)]
+    hd = geo.loft([geo.superellipse(0, 0, w, h, 2.4, 14, y=y) for y, w, h in ((.17, .2, .2), (.08, .30, .30), (-.06, .30, .31), (-.20, .23, .24), (-.31, .21, .19), (-.37, .22, .17), (-.41, .13, .1))], m)
+    o.append(hd.rot("X", 50 if not lie else 24).move(0, hy, hz))
+    for s in (-1, 1):
+        o += [geo.sweep([(s * .1, hy + .12, hz + .15), (s * .40, hy + .22, hz + .17), (s * .62, hy + .44, hz + .24), (s * .58, hy + .70, hz + .36), (s * .44, hy + .86, hz + .46)], .055, 8, "Plastic#5a5248", taper=lambda t: 1 - .8 * t)]
+        o += [geo.sphere(.1, 8, 6, m, .45).scale(1.2, .6, 1).move(s * .24, hy + .08, hz + .02), geo.sphere(.02, 6, 5, "Plastic#0c0a0a").move(s * .115, hy - .02, hz + .06)]
+        for y in (-.62, .72):
+            if lie:
+                o.append(geo.sweep([(s * .3, y, .35), (s * .5, y - .25, .16), (s * .42, y - .65, .09)], .1, 8, m, taper=lambda t: 1 - .45 * t))
+            else:
+                o += [geo.sweep([(s * .24, y, .95), (s * .24, y + (.05 if y > 0 else -.02), .5), (s * .24, y, .06)], .12, 10, m, taper=lambda t: 1.1 - .62 * t), geo.cylinder(.075, .09, 10, .01, 1, "Plastic#1c1a19").move(s * .24, y - .01, 0)]
+    o.append(geo.sweep([(0, 1.0, 1.2 + dz), (.02, 1.12, .95 + dz * .6), (0, 1.1, .55 + dz * .4)], .025, 6, m, taper=lambda t: 1 - .5 * t))
+    for g in o:
+        g.smooth = 70
+    return o
+
+
+def egret():
+    w = "Plastic#f7f6f1"
+    o = [geo.loft([geo.superellipse(0, z, a, b, 2.2, 10, y=y) for y, a, b, z in ((.26, .03, .02, .36), (.12, .10, .10, .39), (-.02, .13, .14, .42), (-.14, .06, .07, .47))], w), geo.sweep([(0, -.12, .47), (0, -.2, .56), (0, -.13, .68), (0, -.2, .76)], .019, 6, w), geo.sphere(.03, 8, 6, w).move(0, -.21, .77), geo.sweep([(0, -.23, .77), (0, -.34, .755)], .008, 5, "Plastic#e2a81f", taper=lambda t: 1 - .8 * t)]
+    o += [geo.cylinder(.007, .33, 5, 0, 1, "Plastic#1e1e1c").move(s * .03, 0, 0) for s in (-1, 1)]
+    for g in o:
+        g.smooth = 80
+    return o
+
+
+def tractor():
+    p = "PaintedMetal#d9541e"
+    o = [geo.loft([geo.superellipse(0, z, w, h, 5, 20, y=y) for y, w, h, z in ((-1.62, .5, .5, .98), (-1.55, .6, .62, .98), (-1.0, .64, .68, 1.0), (-.35, .66, .70, 1.02))], p), B(0, -1.1, .5, .5, 1.3, .3, "Steel#5a5d60"), B(0, .35, .55, .62, 1.3, .35, "Steel#5a5d60"), B(0, -.22, .72, .74, .2, .75, p, .03)]
+    o += [B(0, .62, .95, .5, .5, .12, "Leather#1c1c1e", .04), B(0, .88, 1.05, .5, .1, .5, "Leather#1c1c1e", .04), geo.sweep([(0, -.1, 1.3), (0, .12, 1.52)], .025, 8, "Steel"), geo.sweep([(.19 * math.cos(a), .12 + .10 * math.sin(a), 1.52 + .16 * math.sin(a)) for a in np.arange(17) * math.pi / 8], .016, 6, "Rubber")]
+    for s in (-1, 1):
+        o += [geo.sheet(lambda u, v, s=s: (s * (.42 + .42 * u), .62 + .72 * math.cos(math.pi * (.12 + .8 * v)), .62 + .78 * math.sin(math.pi * (.12 + .8 * v))), 1, 10, .03, p), geo.sweep([(s * .5, 1.05, 1.0), (s * .5, 1.05, 2.25)], .03, 8, "Steel"), geo.sphere(.07, 10, 6, "PaintedMetal#fff6dc*").move(s * .2, -1.6, 1.05), B(s * .44, .3, .5, .34, .5, .04, "Steel")]
+    o += [geo.sweep([(-.5, 1.05, 2.25), (.5, 1.05, 2.25)], .03, 8, "Steel"), geo.sheet(lambda u, v: (1.5 * (u - .5), -.35 + 1.75 * v, 2.28 + .06 * math.sin(math.pi * u)), 5, 1, .04, p), geo.sweep([(.5, -.3, 1.2), (.5, -.35, 2.25)], .022, 6, "Steel"), geo.sweep([(-.5, -.3, 1.2), (-.5, -.35, 2.25)], .022, 6, "Steel"), geo.sweep([(.22, -1.0, 1.3), (.22, -1.0, 1.95)], .035, 8, "Steel")]
+    o += [B(0, -1.65, .62 + .09 * i, .44, .03, .04, "Plastic#17181a") for i in range(7)]
+    o += [B(0, 1.75, .62, 1.9, .55, .1, "PaintedMetal#1f5fa8", .02), B(0, 2.02, .3, 1.9, .04, .4, "PaintedMetal#1f5fa8"), geo.cylinder(.05, 1.8, 8, 0, 1, "Steel").rot("Y", 90).move(-.9, 1.75, .3), B(0, 1.3, .55, .1, .7, .1, "Steel")]       # rotary tiller
+    for i in range(12):
+        for k in range(4):
+            a = k * math.pi / 2 + i * .4
+            o.append(geo.sweep([(-.82 + i * .15, 1.75, .3), (-.82 + i * .15, 1.75 + .17 * math.cos(a), .3 + .17 * math.sin(a)), (-.78 + i * .15, 1.75 + .22 * math.cos(a + .3), .3 + .22 * math.sin(a + .3))], .014, 4, "Steel"))
+    return o
+
+
+def harvester():
+    p = "PaintedMetal#c9302c"
+    o = [B(0, .5, 1.0, 2.0, 3.4, 1.25, p, .06), B(0, 1.2, 2.25, 1.9, 1.9, .55, p, .06), B(0, -.35, .75, 1.7, 4.4, .3, "Steel#5a5d60"), geo.loft([[(-.95, -1.85, 1.45), (.15, -1.85, 1.45), (.15, -.95, 1.45), (-.95, -.95, 1.45)], [(-.9, -1.65, 2.75), (.1, -1.65, 2.75), (.1, -.95, 2.75), (-.9, -.95, 2.75)]], "Glass"), B(-.4, -1.3, 2.75, 1.2, .95, .1, p, .03), B(-.4, -1.4, 1.0, 1.15, .95, .47, p, .04)]
+    for s in (-1, 1):                                               # crawler tracks
+        P = [(s * .85, 1.75 * math.cos(a) * (1 if abs(math.cos(a)) > .1 else 1), .38 + .34 * math.sin(a)) for a in np.arange(24) * math.pi / 12]
+        P = [(x, max(-1.5, min(1.5, y * 1.0)) + (.25 * (y / 1.75) if abs(y) > 1.2 else 0), z) for x, y, z in P]
+        o += [geo.sweep(P, .1, 4, "Rubber", section=[(-.05, -.22), (.05, -.22), (.05, .22), (-.05, .22)], closed=True)] + [geo.cylinder(.26, .3, 14, 0, 1, "Steel#6a6d70").rot("Y", 90).move(s * .85 - .15, y, .38) for y in (-1.35, -.65, 0, .65, 1.35)]
+    o += [geo.prism([(-2.55, .25), (-2.2, .25), (-2.2, .95), (-2.35, .95)], 2.5, 0, 1, p).rot("Z", 90), B(0, -2.05, .55, .8, 1.0, .5, p)]
+    for i in range(6):                                              # reel
+        a = i * math.pi / 3
+        o += [geo.sweep([(-1.2, -2.75 + .48 * math.cos(a), 1.0 + .48 * math.sin(a)), (1.2, -2.75 + .48 * math.cos(a), 1.0 + .48 * math.sin(a))], .025, 5, "PaintedMetal#e8b52c")] + [B(x, -2.75 + .48 * math.cos(a), .82 + .48 * math.sin(a), .012, .012, .2, "Steel") for x in np.linspace(-1.1, 1.1, 9)]
+        o += [geo.sweep([(x, -2.75, 1.0), (x, -2.75 + .48 * math.cos(a), 1.0 + .48 * math.sin(a))], .018, 4, "Steel") for x in (-1.2, 1.2)]
+    o += [geo.sweep([(s * 1.22, -2.75, 1.0), (s * 1.22, -2.0, 1.2)], .04, 5, p) for s in (-1, 1)] + [geo.sweep([(.8, 1.8, 2.7), (.8, 1.8, 3.3), (1.6, 2.6, 3.5)], .1, 8, "Steel")] + [geo.sphere(.08, 8, 5, "PaintedMetal#fff6dc*").move(x, -1.88, 1.25) for x in (-.8, 0)]
+    return o
+
+
+def farm(P):
+    P.add("hut", lambda: hut(), "building", (2.2, 2.2, 1.9), title="กระท่อม")
+    P.add("barn", lambda: barn(), "building", (2.6, 2.6, 2.4), title="ยุ้งข้าว")
+    P.add("mill", lambda: mill(), "building", (4.6, 4.6, 3.6), title="โรงสีข้าวเฮงเจริญ")
+    P.add("farmstand", lambda: farmstand(), "building", (1.7, 1.6, 1.4), title="แผงขายของ")
+    k = 8 if HD else 6
+    C = lambda name, f, far_, near=9: P.add(name, f, "crop", lods=[[far_], [far_]])  # noqa: E731
+    C("rice1", lambda: [blades(rows(k), .24, 9 if HD else 5, "#a8dc62", .5, .008)], standing(9, .24, "#b8ff7a"))
+    C("rice2", lambda: [blades(rows(k), .62, 15 if HD else 8, "#86c64e", .4, .010)], standing(9, .6, "#9af06a"))
+    C("rice3", lambda: [blades(rows(k), .92, 15 if HD else 9, "#8fbf4e", .4, .010), ears(rows(k), .84, "#8fa04a", 2 if HD else 1, 8 if HD else 5)], standing(9, .95, "#b0e070"))
+    C("rice4", lambda: [blades(rows(k), .86, 13 if HD else 8, "#e0c45a", .5, .010), ears(rows(k), .86, "#f1dc9c", 3 if HD else 2, 11 if HD else 6)], standing(9, .98, "#ffd86a"))
+    C("melon1", lambda: vines(5, 2), standing(2, .1, "#8fd060"))
+    C("melon2", lambda: vines(9, 6), standing(5, .2, "#8fd060"))
+    C("melon3", lambda: vines(9, 6) + [g for x, y in ((-.8, -.6), (.7, -.8), (.1, .2), (-.6, .8), (.9, .7)) for g in melon(x, y)], standing(5, .24, "#8fd060"))
+    Q = [(x, y) for x in (-.95, 0, .95) for y in (-.95, 0, .95)]
+    C("pine1", lambda: [g for x, y in Q for g in pineapple(x, y, .26)], standing(4, .25, "#a8c890"))
+    C("pine2", lambda: [g for x, y in Q for g in pineapple(x, y, .55)], standing(6, .5, "#a8c890"))
+    C("pine3", lambda: [g for x, y in Q for g in pineapple(x, y, .6, True)], standing(6, .6, "#c8c880"))
+    C("ban1", lambda: banana(.9, 5), standing(3, .9, "#b0ff70"))
+    C("ban2", lambda: banana(2.3, 9), standing(5, 2.2, "#b0ff70"))
+    C("ban3", lambda: banana(2.6, 10, True), standing(5, 2.5, "#c8f070"))
+    for n, f, t in (("mango", "mango", "#b8d49a"), ("durian", "durian", "#a9c88a")):
+        far_ = lambda h, r: [geo.sweep([(0, 0, -.1), (0, 0, h * .5)], .035 * h, 4, "Bark"), cards((0, 0, h * .68), (r, r, h * .32), 14, .9, "Leaf", t)]  # noqa: E731,B023
+        P.add(f"{n}1", lambda: fruit_tree(1.1, .4, 14, None, t), "crop", lods=[far_(1.1, .4)[:1] + [cards((0, 0, .75), (.4, .4, .35), 6, .3, "Leaf", t)]] * 2)
+        P.add(f"{n}2", lambda: fruit_tree(2.8, 1.15, 90, None, t), "crop", lods=[far_(2.8, 1.15)] * 2)
+        P.add(f"{n}3", lambda: fruit_tree(3.3, 1.35, 110, f, t), "crop", lods=[far_(3.3, 1.35)] * 2)
+    # ground of one 3 x 3 m tile: ridges and furrows, "!" = darker when wet
+    nx, ny = (72, 24) if HD else (24, 4)
+    ridge = lambda u, v: (3 * (u - .5), 3 * (v - .5), .02 + .13 * (.5 + .5 * math.cos(u * 2 * math.pi * 6)) ** .8 + (.03 * ultra.noise.noise(ultra.Vector((u * 21, v * 17, 3))) if HD else 0))  # noqa: E731
+
+    def bed():
+        n, m = nx + 1, ny + 1
+        g = ultra.mesh([ridge(i / nx, j / ny) for j in range(m) for i in range(n)], [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(ny) for i in range(nx)],
+                       [[(3 * (i + a) / nx, 3 * (j + b) / ny) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))] for j in range(ny) for i in range(nx)], "Soil!", smooth=70)
+        return [g] + ([ultra.erode(geo.box(.12 * q, .1 * q, .08 * q, 0, 1, "Soil!").move(*R.uniform(-1.4, 1.4, 2), .12), .06, .012) for q in R.uniform(.5, 1.3, 26)] if HD else [])
+    P.add("bed", bed, "crop", lods=[[fit_uv(B(0, 0, 0, 3, 3, .09, "Soil!"), 0, 0, 2, 2, (0, 1))]] * 2)
+    P.add("flood", [fit_uv(geo.box(3, 3, .02, 0, 1, "Glass#8a7a5c", True).move(0, 0, .13))], "crop", lods=[[fit_uv(geo.box(3, 3, .02, 0, 1, "Glass#8a7a5c", True).move(0, 0, .13))]] * 2)
+    P.add("bund", lambda: [geo.prism([(-.42, 0), (.42, 0), (.2, .24), (-.2, .24)], 3.1, .03, 1, "Soil#c9b98a").rot("Z", 90)] + ([blades([(x, y) for x, y in zip(R.uniform(-.3, .3, 40), R.uniform(-1.5, 1.5, 40))], .3, 7, "#9fc06a", .8, .009).move(0, 0, .12)] if HD else []), "crop", lods=[[geo.prism([(-.42, 0), (.42, 0), (.2, .24), (-.2, .24)], 3.1, 0, 1, "Soil#c9b98a").rot("Z", 90)]] * 2)
+    # goods and tools
+    sack = lambda t="#efe6cf": [geo.loft([[(x, y, z) for x, _, y in geo.superellipse(0, 0, w, d, 3, 16)] for z, w, d in ((0, .40, .28), (.05, .50, .36), (.3, .54, .40), (.55, .50, .34), (.66, .34, .16), (.72, .40, .10))], "Fabric" + t)]  # noqa: E731
+    P.add("sack", sack(), "tool")
+    crate = [B(0, 0, 0, .62, .44, .03, "Wood#d9b98a")] + [B(0, s * .21, z, .62, .02, .09, "Wood#d9b98a") for s in (-1, 1) for z in (.04, .16)] + [B(s * .30, 0, z, .02, .44, .09, "Wood#d9b98a") for s in (-1, 1) for z in (.04, .16)]
+    for n, c, r in (("mango", "Clay#ffb52e", .075), ("ban", "Plastic#e9c33a", .06), ("pine", "Clay#d98f2b", .09)):
+        P.add("box_" + n, [g.copy() for g in crate] + [geo.sphere(r, 9, 6, c, 1.3).move(-.21 + .14 * (i % 4), -.12 + .12 * (i // 4 % 3), .12 + .1 * (i // 12)) for i in range(20)], "tool")
+    P.add("box_melon", [g.copy() for g in crate] + melon(-.14, 0, .15) + melon(.15, .02, .15), "tool")
+    P.add("box_durian", [g.copy() for g in crate] + durian(.13, (-.14, 0, .2), 60) + durian(.13, (.15, .02, .2), 60), "tool")
+    P.add("hoe", [geo.cylinder(.018, 1.25, 8, 0, 1, "Wood").move(0, 0, -.25), geo.box(.17, .012, .22, .003, 1, "Steel").rot("X", 62).move(0, -.11, .93)], "tool")
+    P.add("can", [geo.cylinder(.11, .2, 14, .008, 1, "PaintedMetal#2f7fb5").move(0, 0, -.28), geo.sweep([(0, -.1, -.24), (0, -.3, -.08), (0, -.34, -.04)], .018, 7, "PaintedMetal#2f7fb5"), geo.lathe([(0, 0), (.05, 0), (.018, .06), (0, .06)], 10, "Steel").rot("X", 130).move(0, -.36, -.03), geo.sweep([(0, .1, -.12), (0, .08, .02), (0, -.08, .02), (0, -.1, -.1)], .011, 6, "PaintedMetal#2f7fb5")], "tool")
+    P.add("sickle", [geo.cylinder(.015, .17, 8, 0, 1, "Wood").move(0, 0, -.08), geo.sweep([(0, 0, .09), (0, .06, .2), (0, .02, .33), (0, -.12, .4), (0, -.24, .36)], .012, 5, "Steel", section=[(-.003, -.018), (.003, -.018), (.001, .018), (-.001, .018)], taper=lambda t: 1.1 - .8 * t)], "tool")
+    P.add("bundle", lambda: [blades([(R.normal(0, .02), R.normal(0, .02)) for _ in range(14)], .42, 3, "#a8dc62", .35, .007).move(0, 0, -.1), geo.cylinder(.035, .03, 10, 0, 1, "Straw").move(0, 0, 0)], "tool")
+    P.add("sheaf", lambda: [blades([(R.normal(0, .03), R.normal(0, .03)) for _ in range(16)], .7, 3, "#e0c45a", .35, .008).move(0, 0, -.3), ears([(0, 0)] * 6, .3, "#f1dc9c", 3, 8)], "tool")
+    P.add("scarecrow", [B(0, 0, 0, .06, .06, 1.9, "Wood"), geo.box(1.5, .05, .05, 0, 1, "Wood").move(0, 0, 1.35), geo.loft([[(x, y, z) for x, _, y in geo.superellipse(0, 0, w, d, 3, 12)] for z, w, d in ((.75, .52, .3), (1.2, .46, .26), (1.45, .4, .2))], "Fabric#3a6ea5"), geo.sweep([(-.68, 0, 1.33), (.68, 0, 1.36)], .09, 8, "Fabric#3a6ea5"), geo.sphere(.14, 10, 7, "Straw").move(0, 0, 1.68), geo.lathe([(0, .16), (.05, .15), (.3, 0), (.29, -.01), (0, .1)], 14, "Straw").move(0, 0, 1.76)], "prop", radius=.2, mass=20)
+    P.add("pump", [B(0, 0, 0, 1.1, .7, .12, "Concrete"), B(-.1, 0, .12, .55, .42, .42, "PaintedMetal#2f6fb5", .04), geo.cylinder(.16, .2, 14, .01, 1, "Steel").rot("Y", 90).move(.22, 0, .36), geo.sweep([(.4, 0, .36), (.7, 0, .36), (.9, 0, .2), (1.6, 0, .1)], .07, 9, "Plastic#2b6ea8"), geo.sweep([(.32, 0, .5), (.32, 0, 1.2), (.32, .5, 1.3), (.32, 1.1, 1.0)], .06, 9, "Plastic#2b6ea8"), geo.sweep([(-.2, 0, .54), (-.2, 0, .8)], .03, 7, "Steel")], "prop", radius=.7, mass=120)
+    P.add("board", [B(s * .8, 0, 0, .1, .1, 2.1, "Wood") for s in (-1, 1)] + [B(0, 0, .95, 1.8, .06, 1.05, "Wood"), slope(2.1, .4, .18, "RoofTile#a3532f", 0, .05).move(0, .05, 2.25), slope(2.1, .4, .18, "RoofTile#a3532f", 0, .05).rot("Z", 180).move(0, .05, 2.25)] + [B(-.55 + .4 * i, -.045, 1.1 + .45 * (i % 2), .32, .012, .4, f"Plastic#{c}") for i, c in enumerate(("f7f2df", "fbe9a8", "f7f2df", "dff0df"))], "prop", radius=.9, mass=60)
+    P.add("forsale", [B(0, 0, 0, .08, .08, 1.5, "Wood"), B(0, -.05, .9, 1.0, .04, .55, "PaintedWood#f3e7c4")], "prop", radius=.2, mass=15)
+    P.add("buffalo", lambda: buffalo(), "prop", radius=.8, mass=600)
+    P.add("buffalo_lie", lambda: buffalo(True), "prop", radius=1.0, mass=600)
+    P.add("egret", lambda: egret(), "tool")
+    if HD:
+        geo.curvy = True
+    P.add("tractor", tractor(), "vehicle", l1=(.3, .5), l2=(.9, .3), wheels=[[s * .62, .62, -.62] for s in (-1, 1)] + [[s * .48, .36, 1.12] for s in (-1, 1)], wheel="wheel_r", wheel2="wheel_f", mass=1600, power=6, top=9, seat=[0, .62, -.6])
+    P.add("harvester", harvester(), "vehicle", l1=(.3, .5), l2=(.9, .3), wheels=[], mass=3200, power=5, top=6.5, seat=[.4, 1.15, 1.25])
+    for n, r, w, k in (("wheel_r", .62, .36, 22), ("wheel_f", .36, .2, 16)):
+        lug = [geo.box(w * .52, .05, .055, .008, 1, "Rubber").rot("Z", s * 28).move(s * w * .24, 0, r + .008).rot("X", a * 360 / k + (180 / k if s > 0 else 0)) for a in range(k) for s in (-1, 1)]
+        P.add(n, [hk.tyre(r, w, r * .55, 0, segs=48 if HD else 20), hk.rim(r * .57, w * .8, 6, "PaintedMetal#e8d9b0", segs=40 if HD else 14), lug], "part", l1=(.2, .35), l2=(.4, .15))
+
+
 def buildings(P):
-    P.add("shop3", shophouse(), "building", (4, 4, 3.3), title="ตึกแถว")
-    P.add("shop4", shophouse(4, 4, signs=(10, 12, 13, 15)), "building", (4, 4, 3.3), title="ตึกแถว 4 ชั้น")
-    P.add("shopwood", shophouse(4, 2, True, (13, 11, 1, 3)), "building", (4, 4, 2.4), title="ห้องแถวไม้")
-    P.add("modern", house_modern(), "building", (2.8, 2.8, 2.6), title="บ้านปูน")
-    P.add("thai", house_thai(), "building", (2.5, 2.5, 2.3), title="เรือนไทย")
-    P.add("woodhouse", house_wood(), "building", (2.4, 2.4, 2.2), title="บ้านไม้")
-    P.add("store", store(), "building", (2.9, 2.9, 2.2), title="ร้านสะดวกซื้อ")
-    P.add("office", office(), "building", (4.4, 5, 3.5), title="อาคารสำนักงาน")
-    P.add("school", school(), "building", (5, 5, 3.4), title="โรงเรียน")
-    P.add("market", market(), "building", (5, 5.5, 4), title="ตลาดเจ้าพรหม")
-    P.add("warehouse", warehouse(), "building", (4.5, 4.5, 3.3), title="โกดัง")
-    P.add("gas", gas(), "building", (4, 4, 3), title="ปั๊มน้ำมัน")
-    P.add("station", station(), "building", (5, 4.5, 3), title="สถานีรถไฟอยุธยา")
-    P.add("policestation", police(), "building", (4, 4, 3.4), title="สถานีตำรวจ")
-    P.add("ubosot", ubosot(), "temple", (5, 5, 4.5), title="พระอุโบสถ")
-    P.add("bophit", ubosot(34, 17, roof="RoofTile#c0502a", edge="RoofTile#c0502a"), "temple", (6, 6, 5), title="วิหารพระมงคลบพิตร")
-    P.add("chedi", chedi(), "ruin", (5.2, 5.2, 5), title="เจดีย์ทรงระฆัง")
-    P.add("chedi_white", chedi(60, "Plaster#f2efe6", "Plaster#efeae0", "Plaster#f2efe6"), "ruin", (8, 8, 7.5), title="เจดีย์ภูเขาทอง")
-    P.add("chedi_s", chedi(11, stairs=False), "ruin", (2.6, 2.6, 2.4), title="เจดีย์ราย")
-    P.add("chedi_b", chedi(15, "RuinBrick", stairs=False, jit=.12)[:5], "ruin", (3, 3, 2.6), title="เจดีย์ราย (ปรักหักพัง)")
-    P.add("prang", prang(), "ruin", (4.8, 4.8, 4.8), title="พระปรางค์")
-    P.add("prang_b", prang(broken=True), "ruin", (4.8, 4.8, 4.5), title="พระปรางค์ (ยอดหัก)")
-    P.add("prang_s", prang(13), "ruin", (2.6, 2.6, 2.6), title="ปรางค์บริวาร")
-    P.add("wihan", wihan(), "ruin", (4, 4, 3.4), title="วิหารราย")
-    P.add("ruinwall", ruinwall(), "ruin", (2, 2, 1.4), title="กำแพงโบราณ")
-    P.add("sala", sala(), "building", (2.2, 2.2, 2.2), title="ศาลา")
+    P.add("shop3", lambda: shophouse(), "building", (4, 4, 3.3), title="ตึกแถว")
+    P.add("shop4", lambda: shophouse(4, 4, signs=(10, 11, 13, 14)), "building", (4, 4, 3.3), title="ตึกแถว 4 ชั้น")
+    P.add("shopwood", lambda: shophouse(4, 2, True, (13, 11, 1, 3)), "building", (4, 4, 2.4), title="ห้องแถวไม้")
+    P.add("modern", lambda: house_modern(), "building", (2.8, 2.8, 2.6), title="บ้านปูน")
+    P.add("thai", lambda: house_thai(), "building", (2.5, 2.5, 2.3), title="เรือนไทย")
+    P.add("woodhouse", lambda: house_wood(), "building", (2.4, 2.4, 2.2), title="บ้านไม้")
+    P.add("store", lambda: store(), "building", (2.9, 2.9, 2.2), title="ร้านสะดวกซื้อ")
+    P.add("office", lambda: office(), "building", (4.4, 5, 3.5), title="อาคารสำนักงาน")
+    P.add("school", lambda: school(), "building", (5, 5, 3.4), title="โรงเรียน")
+    P.add("market", lambda: market(), "building", (5, 5.5, 4), title="ตลาดเจ้าพรหม")
+    P.add("warehouse", lambda: warehouse(), "building", (4.5, 4.5, 3.3), title="โกดัง")
+    P.add("gas", lambda: gas(), "building", (4, 4, 3), title="ปั๊มน้ำมัน")
+    P.add("station", lambda: station(), "building", (5, 4.5, 3), title="สถานีรถไฟอยุธยา")
+    P.add("policestation", lambda: police(), "building", (4, 4, 3.4), title="สถานีตำรวจ")
+    P.add("ubosot", lambda: ubosot(), "temple", (5, 5, 4.5), title="พระอุโบสถ")
+    P.add("bophit", lambda: ubosot(34, 17, roof="RoofTile#c0502a", edge="RoofTile#c0502a"), "temple", (6, 6, 5), title="วิหารพระมงคลบพิตร")
+    P.add("chedi", lambda: chedi(), "ruin", (5.2, 5.2, 5), title="เจดีย์ทรงระฆัง")
+    P.add("chedi_white", lambda: chedi(60, "Plaster#f2efe6", "Plaster#efeae0", "Plaster#f2efe6"), "ruin", (8, 8, 7.5), title="เจดีย์ภูเขาทอง")
+    P.add("chedi_s", lambda: chedi(11, stairs=False), "ruin", (2.6, 2.6, 2.4), title="เจดีย์ราย")
+    P.add("chedi_b", lambda: chedi(15, "RuinBrick", stairs=False, jit=.12)[:5], "ruin", (3, 3, 2.6), title="เจดีย์ราย (ปรักหักพัง)")
+    P.add("prang", lambda: prang(), "ruin", (4.8, 4.8, 4.8), title="พระปรางค์")
+    P.add("prang_b", lambda: prang(broken=True), "ruin", (4.8, 4.8, 4.5), title="พระปรางค์ (ยอดหัก)")
+    P.add("prang_s", lambda: prang(13), "ruin", (2.6, 2.6, 2.6), title="ปรางค์บริวาร")
+    P.add("wihan", lambda: wihan(), "ruin", (4, 4, 3.4), title="วิหารราย")
+    P.add("ruinwall", lambda: ruinwall(), "ruin", (2, 2, 1.4), title="กำแพงโบราณ")
+    P.add("sala", lambda: sala(), "building", (2.2, 2.2, 2.2), title="ศาลา")
 
 
 if __name__ == "__main__":
     part = sys.argv[1]
-    P = Pack()
-    {"buildings": buildings, "props": props, "trees": trees, "vehicles": vehicles}[part](P)
-    P.save(part)
+    run(part, {"buildings": buildings, "props": props, "trees": trees, "vehicles": vehicles, "farm": farm}[part], globals(), sys.argv[2:])

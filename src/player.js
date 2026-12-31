@@ -12,7 +12,7 @@ const LAY = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0];                  // tool's up
 export class Player extends Person {
   constructor(g, x, z) {
     super('man', x, z, 0);
-    Object.assign(this, { g, car: null, vy: 0, speed: 0, stamina: 100, food: 80, energy: 90, money: 500, tool: 1, ammo: { bomb: 6, launcher: 4 }, busy: 0, down: 0, air: false, isPlayer: true, keep: true });
+    Object.assign(this, { g, car: null, vy: 0, speed: 0, stamina: 100, food: 80, energy: 90, money: 500, tool: 0, ammo: { bomb: 6, launcher: 4 }, busy: 0, down: 0, air: false, isPlayer: true, keep: true });
     this.shirt = lin(0xc4161c); this.pants = lin(0x2f3f5c); this.skin = lin(0xc68c62); this.hair = lin(0x14100e);
   }
 
@@ -22,6 +22,7 @@ export class Player extends Person {
     const g = this.g;
     this.tick(dt);
     this.busy = Math.max(0, this.busy - dt);
+    if (this.busy <= 0) this.prop = null;
     this.food = Math.max(0, this.food - dt * .035);
     this.energy = Math.max(0, this.energy - dt * .022);
     if (this.food <= 0 || this.energy <= 0) this.hp = Math.max(5, this.hp - dt * .4); else if (this.food > 35 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * .7);
@@ -61,7 +62,7 @@ export class Player extends Person {
       this.y += this.vy * dt;
       if (this.y <= h) { if (this.vy < -11) this.hurt((-this.vy - 11) * 7); this.y = h; this.vy = 0; this.air = false; }
     } else { this.y = damp(this.y, h, 16, dt); this.vy = 0; }
-    if (this.busy > 0 && ['Swing', 'Throw', 'Wai'].includes(this.clip)) return;
+    if (this.busy > 0 && ['Swing', 'Throw', 'Wai', 'Hoe', 'Plant', 'Water', 'Reap'].includes(this.clip)) return;
     if (swim) this.play('Swim', .5 + this.speed * .4);
     else if (this.air) { if (this.clip !== 'Jump') { this.play('Jump'); this.t = .8; } } else if (TOOLS[this.tool].id === 'launcher' && I.aim && this.speed < .4) this.play('Aim');
     else if (this.speed > 2) { this.play('Run', this.speed / 3.1); this.stepT = (this.stepT ?? 0) + dt * this.speed; if (this.stepT > 1.5) { this.stepT = 0; g.sound.step(); } } else if (this.speed > .25) this.play('Walk', this.speed / 1.35);
@@ -97,8 +98,7 @@ export class Player extends Person {
   leave() {
     const c = this.car, g = this.g;
     if (!c) return;
-    c.driver = null; c.keep = false; this.car = null;
-    if (g.home?.car === c) c.keep = true;
+    c.driver = null; c.keep = !!c.own; this.car = null;
     const s = Math.cos(c.yaw), k = -Math.sin(c.yaw);
     for (const sd of [-1, 1]) {
       const p = { x: c.x + s * sd * (c.W / 2 + .7), z: c.z + k * sd * (c.W / 2 + .7) };
@@ -145,6 +145,8 @@ export class Player extends Person {
 
   tools(world) {
     if (this.car || this.down > 0 || this.swimming) return;
+    if (this.prop) { const J = A.joints.hand_r; world.batch(this.prop, 0).push(this.held('hand_r', [...LAY, J[0] - .10, J[1] - .035, J[2] + .02, 1])); return; }
+    if (this.busy > 0 && ['Hoe', 'Plant', 'Water', 'Reap', 'Wai'].includes(this.clip)) return;
     const T = TOOLS[this.tool].id;
     if (T === 'fist' || (T === 'bomb' && this.busy > .2 && this.busy < .55)) return;
     const J = A.joints[T === 'launcher' ? 'spine_05' : 'hand_r'];

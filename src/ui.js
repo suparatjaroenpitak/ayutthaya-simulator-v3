@@ -1,6 +1,8 @@
 // Screen: status, maps, menus, touch controls.
 import * as M from './map.js';
+import { baht } from './farm.js';
 import { TOOLS } from './player.js';
+import { LEVEL } from './util.js';
 
 const $ = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
 export const touch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
@@ -13,20 +15,22 @@ export class Ui {
     <div id="hud" class="hide">
       <div id="mini"><canvas width="220" height="220"></canvas><div id="place"></div></div>
       <div id="bars">${[['hp', 'เลือด'], ['food', 'อิ่ม'], ['energy', 'แรง']].map(([k, n]) => `<div class="bar ${k}"><i></i><span>${n}</span></div>`).join('')}</div>
-      <div id="top"><div id="money"></div><div id="clock"></div><div id="stars" aria-label="ระดับตำรวจ"></div></div>
+      <div id="quest" class="hide"></div><div id="tags"></div><div id="note" class="hide"></div><div id="fps" class="hide"></div>
+      <div id="top"><div id="money"></div><div id="rank"></div><div id="clock"></div><div id="stars" aria-label="ระดับตำรวจ"></div></div>
       <div id="tools"></div><div id="speed" class="hide"><b></b><small>กม./ชม.</small><div class="bar car"><i></i></div></div>
       <div id="job" class="hide"></div><div id="act" class="hide"></div><div id="cross" class="hide"></div><div id="cap" class="hide"><span>กำลังถูกจับ</span><i></i></div>
       <div id="toast"></div><div id="big"></div>
       <div id="pad" class="hide"><div id="stick"><i></i></div>
-        <button data-k="fire" class="b1">${'ตี/ยิง'}</button><button data-k="jump" class="b2">โดด</button><button data-k="car" class="b3">รถ</button><button data-k="act" class="b4">ทำ</button><button data-k="tool" class="b5">อาวุธ</button><button data-k="sprint" class="b6">วิ่ง</button>
+        <button data-k="fire" class="b1">${'ตี/ยิง'}</button><button data-k="jump" class="b2">โดด</button><button data-k="car" class="b3">รถ</button><button data-k="act" class="b4">ทำ</button><button data-k="tool" class="b5">อาวุธ</button><button data-k="sprint" class="b6">วิ่ง</button><button data-k="seed" class="b7">พันธุ์</button>
       </div>
-      <div id="tbtn" class="hide"><button data-k="map">แผนที่</button><button data-k="menu">เมนู</button></div>
+      <div id="tbtn" class="hide"><button data-k="map">แผนที่</button><button data-k="menu">เมนู</button><button data-k="full">เต็มจอ</button></div>
     </div>
-    <div id="red"></div><div id="black"></div><div id="panel" class="hide"></div>
+    <div id="red"></div><div id="black"></div><div id="panel" class="hide"></div><div id="talk" class="hide" role="dialog"><b></b><p></p><small></small></div>
     <div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังสร้างเมือง…</small></div>`;
     this.q = (s) => r.querySelector(s);
     this.mini = this.q('#mini canvas').getContext('2d');
     this.queue = [];
+    this.q('#talk').onclick = () => this.nextTalk();
     if (touch) { this.q('#pad').classList.remove('hide'); this.q('#tbtn').classList.remove('hide'); document.body.classList.add('touch'); }
   }
 
@@ -55,7 +59,9 @@ export class Ui {
   }
 
   icons() {
-    const g = this.g, J = g.jobs, L = [{ x: J.home.x, z: J.home.z, c: '#2b7a3f', t: 'บ้าน' }];
+    const g = this.g, J = g.jobs, P = g.farm.place, L = [{ x: J.home.x, z: J.home.z, c: '#2b7a3f', t: 'บ้านไร่' }, { x: P.mill.x, z: P.mill.z, c: '#8a5a2b', t: 'โรงสี' }, { x: P.market.x, z: P.market.z, c: '#8a5a2b', t: '' }], k = J.mark ? null : g.farm.mark;
+    if (k) L.push({ x: k.x, z: k.z, c: '#f2b705', t: Math.hypot(k.x - J.home.x, k.z - J.home.z) > 150 ? 'เควส' : '', big: true, edge: true });
+    if (g.farm.order) L.push({ x: g.farm.order.x, z: g.farm.order.z, c: '#e2711d', t: 'ส่งของ', big: true, edge: true });
     if (J.mark) L.push({ x: J.mark.x, z: J.mark.z, c: '#f2b705', t: 'งาน', big: true, edge: true });
     if (g.way) L.push({ ...g.way, c: '#b03aa0', t: 'หมุด', big: true, edge: true });
     for (const c of g.police.cars) if (g.police.stars) L.push({ x: c.x, z: c.z, c: '#2350e8', t: '' });
@@ -75,12 +81,14 @@ export class Ui {
   update(dt) {
     const g = this.g, p = g.player;
     this.tm = (this.tm ?? 0) - dt;
+    this.tags();
     this.minimap();
     if (this.tm > 0) return;
     this.tm = .1;
     const set = (s, v) => { const e = this.q(s); if (e._v !== v) { e._v = v; e.innerHTML = v; } }, show = (s, v) => this.q(s).classList.toggle('hide', !v);
     for (const k of ['hp', 'food', 'energy']) this.q(`.bar.${k} i`).style.width = `${p[k]}%`;
     set('#money', `฿${Math.round(p.money).toLocaleString('th-TH')}`);
+    set('#rank', g.farm.rank);
     set('#clock', `วันที่ ${g.day} · ${String(Math.floor(g.hour)).padStart(2, '0')}:${String(Math.floor(g.hour % 1 * 60)).padStart(2, '0')}`);
     const S = g.police.stars; set('#stars', S ? '★'.repeat(S) + '<s>' + '★'.repeat(5 - S) + '</s>' : '');
     set('#place', M.place(p.x, p.z));
@@ -88,9 +96,13 @@ export class Ui {
     show('#speed', p.car); if (p.car) { set('#speed b', Math.round(Math.abs(p.car.v) * 3.6)); this.q('#speed .bar i').style.width = `${p.car.hp}%`; }
     show('#cross', !p.car && ['bomb', 'launcher'].includes(TOOLS[p.tool].id));
     const j = g.jobs.status; show('#job', j); set('#job', j);
+    const fq = g.farm.status; show('#quest', fq); set('#quest', fq);
+    const pad = this.q('#pad').classList, onFarm = g.farm.here && !p.car; pad.toggle('farm', onFarm); pad.toggle('car', !!p.car);
+    show('#fps', g.set.fps); if (g.set.fps) set('#fps', `${Math.round(g.fpsV ?? 0)} fps · ${g.canvas.width}×${g.canvas.height}${g.post ? ` จาก ${g.post.iw}×${g.post.ih}` : ''}`);
     const near = g.nearCar(), a = g.jobs.action(), H = [];
     if (p.car) H.push(`<kbd>F</kbd>ลงจากรถ`); else if (near && p.down <= 0) H.push(`<kbd>F</kbd>ขึ้น${{ boat: 'เรือ', motorbike: 'มอเตอร์ไซค์', tuktuk: 'ตุ๊กตุ๊ก' }[near.kind] ?? 'รถ'}`);
-    if (a) H.push(`<kbd>E</kbd>${a.label}`);
+    if (a) H.push(`<kbd>E</kbd>${a.hold && !touch ? 'ค้าง ' : ''}${a.label}`);
+    if (onFarm && !touch) H.push('<kbd>Q</kbd>เลือกพันธุ์');
     if (g.jobs.job && p.car) H.push('<kbd>X</kbd>เลิกงาน');
     show('#act', H.length); set('#act', H.map((h) => `<span>${h}</span>`).join(''));
     show('#cap', g.police.arrest > .02); this.q('#cap i').style.width = `${g.police.arrest * 100}%`;
@@ -100,6 +112,47 @@ export class Ui {
   toast(t) { const e = $(`<p></p>`); e.textContent = t; const b = this.q('#toast'); if ([...b.children].some((c) => c.textContent === t)) return; b.append(e); setTimeout(() => e.remove(), 3600); while (b.children.length > 3) b.firstChild.remove(); }
 
   big(a, b) { const e = this.q('#big'); e.innerHTML = `<b></b><span></span>`; e.firstChild.textContent = a; e.lastChild.textContent = b; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
+
+  /** Small text that floats up in the middle: a harvest. */
+  pop(t) { const e = $('<em class="pop"></em>'); e.textContent = t; e.style.left = `${46 + Math.random() * 8}%`; this.q('#hud').append(e); setTimeout(() => e.remove(), 1000); }
+
+  note(t) { const e = this.q('#note'); e.textContent = t; e.classList.toggle('hide', !t); }
+
+  /** Names over the heads of the people of the story. */
+  tags() {
+    const g = this.g, c = g.cam.c, b = this.q('#tags'), q = g.farm.quest;
+    this.tagE ??= {};
+    for (const k in g.farm.folk) {
+      const f = g.farm.folk[k], d = Math.hypot(f.x - g.player.x, f.z - g.player.z), e = this.tagE[k] ??= b.appendChild($(`<span>${f.name}</span>`));
+      const a = Math.sin(g.cam.yaw) * (f.x - c.position.x) + Math.cos(g.cam.yaw) * (f.z - c.position.z);
+      if (d > 26 || a < .5) { e.style.display = 'none'; continue; }
+      const v = c.position.clone().set(f.x, f.y + 2.05, f.z).project(c);
+      e.style.display = ''; e.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(.5 - v.y * .5) * innerHeight}px)`;
+      e.classList.toggle('new', !!q && !g.farm.on && q.by === k);
+    }
+  }
+
+  get talking() { return !!this.lines; }
+
+  talk(name, lines, then) { this.lines = [...lines]; this.then = then; this.g.paused = true; this.g.input.stop?.(); const t = this.q('#talk'); t.firstChild.textContent = name; t.lastChild.textContent = touch ? 'แตะเพื่ออ่านต่อ' : 'กด E เพื่ออ่านต่อ'; t.classList.remove('hide'); this.nextTalk(); }
+
+  nextTalk() {
+    if (!this.lines) return;
+    if (this.lines.length) { this.q('#talk p').textContent = this.lines.shift(); return; }
+    this.lines = null; this.q('#talk').classList.add('hide'); this.g.paused = false;
+    const f = this.then; this.then = null; f?.();
+  }
+
+  /** A panel of rows with buttons. make() -> {h, sub, rows | sec: [{h, rows}], none}; it is asked again after every press. */
+  list(make) {
+    const row = (r, i, j) => `<li><div><span>${r.t}</span><small>${r.d}</small></div><nav>${r.b.map(([l, , off], n) => `<button data-b="${i},${j},${n}" ${off ? 'disabled' : ''}>${l}</button>`).join('')}</nav></li>`;
+    let D;
+    const html = () => { D = make(); const S = D.sec ?? [{ rows: D.rows }]; D.S = S; return `<h2>${D.h}<b>${baht(this.g.player.money)}</b></h2><p>${D.sub ?? ''}</p>${S.map((s, i) => `${s.h ? `<h3>${s.h}</h3>` : ''}<ul>${s.rows.map((r, j) => row(r, i, j)).join('')}</ul>`).join('')}${S.every((s) => !s.rows.length) ? `<p>${D.none}</p>` : ''}<button class="x">ปิด</button>`; };
+    const p = this.open(html()), box = p.querySelector('.box');
+    box.classList.add('list');
+    p.onchange = null;
+    p.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('x')) { this.close(); return; } const [i, j, n] = b.dataset.b.split(',').map(Number); D.S[i].rows[j].b[n][1](); if (this.isOpen && box.isConnected) { const y = box.scrollTop; box.innerHTML = html(); box.scrollTop = y; } };
+  }
 
   flash() { const e = this.q('#red'); e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
 
@@ -117,14 +170,16 @@ export class Ui {
   }
 
   menu() {
-    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['1–4 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน ซื้อของ รับงาน'], ['H', 'แตร'], ['M', 'แผนที่'], ['X', 'เลิกงาน']];
-    const p = this.open(`<h2>เมนู</h2><div class="cols"><div><h3>งานในเมือง</h3><p>ขึ้น<b>ตุ๊กตุ๊ก</b>แล้วกด E เพื่อรับผู้โดยสาร</p><p>ขึ้น<b>มอเตอร์ไซค์</b>แล้วกด E เพื่อส่งอาหาร</p><p>ขึ้น<b>รถบรรทุก</b>แล้วกด E เพื่อรับงานรื้อถอน</p><p>ค้นพบสถานที่ ${J.seen.size}/${M.landmarks.length} · พังไปแล้ว ${g.destroy.total.toLocaleString('th-TH')} ชิ้น</p>
-      <h3>ตั้งค่า</h3><label>รายละเอียดภาพ <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option><option value="high">สูง</option></select></label><label>ความไวกล้อง <input data-s="sens" type="range" min=".3" max="2.5" step=".1"></label><label>เสียง <input data-s="snd" type="checkbox"></label></div>
-      <div><h3>ปุ่มควบคุม</h3><table>${keys.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table></div></div>
-      <button data-a="back">กลับเข้าเกม</button><button data-a="save">บันทึกเกม</button><button data-a="fix">ซ่อมทุกอาคาร</button><button data-a="home">กลับบ้าน</button>`);
-    const s = g.set; p.querySelector('[data-s=q]').value = s.q; p.querySelector('[data-s=sens]').value = s.sens; p.querySelector('[data-s=snd]').checked = s.snd;
-    p.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; s[k] = k === 'snd' ? e.target.checked : k === 'sens' ? +e.target.value : e.target.value; g.apply(); };
-    p.onclick = (e) => { const a = e.target.dataset?.a; if (!a) return; if (a === 'save') { g.save(); this.toast('บันทึกแล้ว'); return; } if (a === 'fix') { g.destroy.repairAll(); this.toast('อาคารทุกหลังกลับมาเหมือนเดิม'); } if (a === 'home') g.goHome(); this.close(); };
+    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['1–4 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['X', 'เลิกงาน']];
+    const p = this.open(`<h2>เมนู</h2><div class="cols"><div><h3>ไร่นา</h3><p>${g.farm.quest ? `บทที่ ${g.farm.q + 1} จาก 15 · ${g.farm.quest.t}` : 'จบเนื้อเรื่องแล้ว ทำไร่ต่อได้ตามใจ'}</p><p>ฐานะ <b>${g.farm.rank}</b> · ทรัพย์สินสุทธิ ${baht(g.farm.wealth)} · หนี้ ${baht(g.farm.debt)}</p><h3>งานเสริมในเมือง</h3><p>ขึ้น<b>ตุ๊กตุ๊ก</b>แล้วกด E เพื่อรับผู้โดยสาร</p><p>ขึ้น<b>มอเตอร์ไซค์</b>แล้วกด E เพื่อส่งอาหาร</p><p>ขึ้น<b>รถบรรทุก</b> (ซื้อที่โกดัง) แล้วกด E เพื่อรับงานรื้อถอน</p><p>ค้นพบสถานที่ ${J.seen.size}/${M.landmarks.filter((l) => !l.farm).length} · พังไปแล้ว ${g.destroy.total.toLocaleString('th-TH')} ชิ้น</p>
+      </div><div><h3>ภาพ</h3><label>รายละเอียด <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option><option value="high">สูง</option><option value="ultra">อัลตรา (โหลดเพิ่ม ~45 MB)</option></select></label><label>Ray tracing บนจอ <select data-s="rt"><option value="off">ปิด</option><option value="on">เปิด</option><option value="max">สูงสุด</option></select></label><label>อัปสเกลตามเวลา <select data-s="up"><option value="off">ปิด</option><option value="native">ความละเอียดเต็ม</option><option value="quality">คุณภาพ 67%</option><option value="balanced">สมดุล 58%</option><option value="performance">ลื่น 50%</option></select></label><label>แสดงเฟรมต่อวินาที <input data-s="fps" type="checkbox"></label><small>เกมคำนวณแสงสะท้อน เงา และการอัปสเกลเอง ใช้ได้กับการ์ดจอทุกยี่ห้อ ไม่ใช่ NVIDIA RTX / DLSS เพราะเบราว์เซอร์เรียกใช้สองอย่างนั้นไม่ได้</small>
+      <h3>ตั้งค่าอื่น</h3><label>ความไวกล้อง <input data-s="sens" type="range" min=".3" max="2.5" step=".1"></label><label>เสียง <input data-s="snd" type="checkbox"></label></div>
+      <div class="keys"><h3>ปุ่มควบคุม</h3><table>${keys.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table></div></div>
+      <button data-a="back">กลับเข้าเกม</button><button data-a="save">บันทึกเกม</button><button data-a="fix">ซ่อมทุกอาคาร</button><button data-a="home">กลับบ้าน</button><button data-a="full">เต็มจอ</button>`);
+    p.querySelector('.box').classList.add('menu');
+    const s = g.set, fill = () => { for (const k of ['q', 'rt', 'up']) p.querySelector(`[data-s=${k}]`).value = s[k]; }; fill(); p.querySelector('[data-s=fps]').checked = s.fps; p.querySelector('[data-s=sens]').value = s.sens; p.querySelector('[data-s=snd]').checked = s.snd;
+    p.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; s[k] = k === 'snd' || k === 'fps' ? e.target.checked : k === 'sens' ? +e.target.value : e.target.value; if (k === 'q') { Object.assign(s, LEVEL[s.q]); fill(); } g.apply(); };
+    p.onclick = (e) => { const a = e.target.dataset?.a; if (!a) return; if (a === 'save') { g.save(); this.toast('บันทึกแล้ว'); return; } if (a === 'fix') { g.destroy.repairAll(); this.toast('อาคารทุกหลังกลับมาเหมือนเดิม'); } if (a === 'home') g.goHome(); if (a === 'full') g.fullscreen(); this.close(); };
   }
 
   bigMap() {
@@ -142,7 +197,7 @@ export class Ui {
     const px = Math.min(30, Math.max(16, 11.5 * 1000 / (this.panelMap.clientWidth || 700)));
     x.font = `700 ${px}px Sarabun, sans-serif`; x.textAlign = 'center'; x.lineJoin = 'round';
     const T = (t, a, b) => { a = Math.min(1000 - x.measureText(t).width / 2 - 6, Math.max(x.measureText(t).width / 2 + 6, a)); x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.9)'; x.strokeText(t, a, b); x.fillStyle = '#2a211a'; x.fillText(t, a, b); };
-    for (const l of M.landmarks) { x.fillStyle = g.jobs.seen.has(l.id) ? '#a8231c' : '#7b7368'; x.beginPath(); x.arc(P(l.x), P(l.z), 5, 0, 7); x.fill(); T(l.name, P(l.x), P(l.z) + ({ bophit: 24, police: 22, school: 22 }[l.id] ?? -10)); }
+    for (const l of M.landmarks) if (!l.farm) { x.fillStyle = g.jobs.seen.has(l.id) ? '#a8231c' : '#7b7368'; x.beginPath(); x.arc(P(l.x), P(l.z), 5, 0, 7); x.fill(); T(l.name, P(l.x), P(l.z) + ({ bophit: 24, police: 22, school: 22 }[l.id] ?? -10)); }
     for (const i of this.icons()) { x.fillStyle = i.c; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(P(i.x), P(i.z), 8, 0, 7); x.fill(); x.stroke(); if (i.t) T(i.t, P(i.x), P(i.z) + 26); }
     x.save(); x.translate(P(p.x), P(p.z)); x.rotate(Math.PI - p.yaw); x.fillStyle = '#c4161c'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, -14); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.stroke(); x.restore();
   }
