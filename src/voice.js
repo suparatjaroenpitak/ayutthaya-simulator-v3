@@ -21,7 +21,7 @@ export class Voice {
     pc.ontrack = (e) => { el.srcObject = new MediaStream([e.track]); el.play().catch(() => { p.still = true; }); };
     pc.onconnectionstatechange = () => {
       if (this.peers.get(id) !== p) return;
-      const s = pc.connectionState; p.state = s === 'connected' ? 'on' : s === 'failed' ? 'off' : 'wait'; if (s === 'connected') p.n = 0;
+      const s = pc.connectionState; p.state = s === 'connected' ? 'on' : s === 'failed' ? 'off' : 'wait'; if (s === 'connected') { p.n = 0; try { const q = p.tr.sender.getParameters(); if (q.encodings?.[0]) { q.encodings[0].maxBitrate = 24000; p.tr.sender.setParameters(q).catch(() => {}); } } catch { /* stays at the usual quality */ } }
       this.changed();
       if (s === 'failed' && this.me() < id && p.n < 4) setTimeout(() => { if (this.peers.get(id) === p) this.call(id, p.n + 1); }, 2000 * (p.n + 1));
     };
@@ -33,8 +33,10 @@ export class Voice {
 
   async call(id, n) {
     const p = this.make(id, n), now = () => this.peers.get(id) === p;
+    if (!n) await wait(Math.min(2400, (this.peers.size - 1) * 120));      // a full room: one after the other
+    if (!now()) return;
     try {
-      p.tr = p.pc.addTransceiver(this.track ?? 'audio', { direction: 'sendrecv' }); p.id = Math.random().toString(36).slice(2, 10);
+      p.tr = p.pc.addTransceiver(this.live && this.track ? this.track : 'audio', { direction: 'sendrecv' }); p.id = Math.random().toString(36).slice(2, 10);
       await p.pc.setLocalDescription(await p.pc.createOffer());
       const sdp = await this.gathered(p.pc);
       if (now()) await this.send(id, JSON.stringify({ i: p.id, k: 'offer', sdp }));
@@ -51,7 +53,7 @@ export class Voice {
       p = this.make(id); const now = () => this.peers.get(id) === p;
       await p.pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
       p.tr = p.pc.getTransceivers()[0]; if (!p.tr) return;
-      p.tr.direction = 'sendrecv'; if (this.track) await p.tr.sender.replaceTrack(this.track);
+      p.tr.direction = 'sendrecv'; if (this.live && this.track) await p.tr.sender.replaceTrack(this.track);
       await p.pc.setLocalDescription(await p.pc.createAnswer());
       const sdp = await this.gathered(p.pc);
       if (now()) await this.send(id, JSON.stringify({ i: m.i, k: 'answer', sdp }));
@@ -77,14 +79,14 @@ export class Voice {
         const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), t = s.getAudioTracks()[0];
         if (this.gone) { t.stop(); return; }
         t.enabled = false; this.track = t;
-        await Promise.all([...this.peers.values()].map((p) => p.tr?.sender.replaceTrack(t)));
         if (!this.want) this.say('ไมค์พร้อมแล้ว กดค้างเพื่อพูด');
       } catch (e) { this.say(WHY[e?.name] ?? 'เปิดไมค์ไม่ได้'); this.want = false; } finally { this.asking = false; }
     }
     if (this.want && this.track) { this.track.enabled = true; this.show(true); }
   }
 
-  show(v) { if (this.live === v) return; this.live = v; this.on(v); }
+  /** Nothing at all is sent while nobody speaks: with nineteen friends even silence would be a lot. */
+  show(v) { if (this.live === v) return; this.live = v; for (const p of this.peers.values()) p.tr?.sender.replaceTrack(v ? this.track : null).catch(() => {}); this.on(v); }
 
   /** Leaving the room: the microphone is switched off completely. */
   end() { this.gone = true; for (const k of [...this.peers.keys()]) this.close(k); this.track?.stop(); this.track = null; this.want = this.live = false; }

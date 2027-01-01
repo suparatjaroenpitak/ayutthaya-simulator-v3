@@ -1,4 +1,4 @@
-// Online mode: Google sign-in and rooms of at most four friends. Everybody in a room has the same clock and weather, an own farm that the others see and may
+// Online mode: Google sign-in and rooms of at most twenty friends. Everybody in a room has the same clock and weather, an own farm that the others see and may
 // work on, and a voice. Not shared: money, traffic, story people, destroyed buildings. The Firebase code is fetched only when the online panel is opened.
 import { LANG } from './lang.js';
 import { A } from './assets.js';
@@ -11,9 +11,9 @@ import { clamp, lin, wrap } from './util.js';
 import { Voice } from './voice.js';
 import * as M from './map.js';
 
-export const SEATS = 4;                                             // also in database.rules.json, which is what really keeps a fifth player out
+export const SEATS = M.steads.length;                               // twenty: also in database.rules.json, which is what really keeps one more out
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CODE = /^[A-HJ-NP-Z2-9]{5}$/;
-const SEND = 250, BEAT = 12000, GONE = 40000, LATE = 350;           // ms: between updates, sign of life, forget a player, playback delay
+const SEND = 250, CALM = 500, AWAY = 2000, BEAT = 12000, GONE = 40000, LATE = 350;           // ms: between updates (somebody close, in sight, nobody near), sign of life, forget a player, playback delay
 export const SAY = ['สวัสดี!', 'ตามมาเลย', 'มาทางนี้', 'ไปแข่งรถกัน', 'ขอบคุณ', 'เก่งมาก!', 'รอแป๊บนะ', 'ช่วยด้วย!', 'ไปก่อนนะ', '555'];
 const LOOKS = CAST, SHIRTS = [[0xc4161c, 'แดง'], [0x2f6fb0, 'น้ำเงิน'], [0x3f8a4a, 'เขียว'], [0xe0b23a, 'เหลือง'], [0xe89ab5, 'ชมพู'], [0xf4f4f0, 'ขาว'], [0xffffff, 'ตามชุดเดิม']];
 /** Two digits are all that the rules of the database let through: people from number 10 on wear only their own clothes and say so with a 9. */
@@ -31,7 +31,7 @@ const reason = (e) => WHY[e?.code] ?? (/permission/i.test(e?.code + e?.message) 
 
 /** Someone else's player: a few positions with their time, played back a moment later so that movement is smooth. */
 class Other {
-  constructor(id) { this.id = id; this.q = []; this.man = new Person('man', 0, 0); this.man.keep = true; this.car = this.left = null; this.said = ''; }
+  constructor(id) { this.id = id; this.late = LATE; this.q = []; this.man = new Person('man', 0, 0); this.man.keep = true; this.car = this.left = null; this.said = ''; }
 
   look(v) { [this.man.kind, this.man.shirt] = looks(v); }
 
@@ -44,13 +44,14 @@ class Other {
     if (k[0] === '=') { if (!Object.hasOwn(FLEET, k.slice(1)) || !A.models[k.slice(1)]) return; s.car = k.slice(1); s.c = clamp(parseInt(a[7], 36) || 0, 0, 0xffffff); } else s.clip = Object.hasOwn(A.clips, k) ? k : 'Idle';
     const l = this.q[this.q.length - 1];
     if (l && (Math.hypot(l.x - s.x, l.z - s.z) > 60 || l.car !== s.car)) this.q = [];      // moved far away or changed vehicle: no sliding
-    else if (l && now - l.t > SEND * 2.4) this.q.push({ ...l, t: now - SEND });            // stood still until now
+    else if (l && now - l.t > CALM * 1.5) this.q.push({ ...l, t: now - SEND });            // stood still until now
+    else if (l) this.late += (Math.min(900, Math.max(LATE, (now - l.t) * 1.4)) - this.late) * .25;      // who sends less often is played back later
     this.q.push(s); this.seen = now;
     if (this.q.length > 12) this.q.shift();
   }
 
   update(dt, now) {
-    const Q = this.q, t = now - LATE;
+    const Q = this.q, t = now - this.late;
     if (!Q.length) return;
     // no news for a moment: a little further the same way, then back to the last place that is known (who stopped sends nothing more)
     while (Q.length > 2 && Q[1].t <= t) Q.shift();
@@ -132,7 +133,7 @@ export class Online {
   async rooms() {
     this.D.goOnline(this.db);
     const s = (await this.D.get(this.ref('open'))).val() ?? {};
-    return Object.entries(s).filter(([c]) => CODE.test(c)).map(([code, p]) => { const L = Object.values(p).map(String); return { code, n: L.length, names: L.map((v) => clean(v.slice(1))).join(', '), play: L.some((v) => v[0] === '1') }; }).sort((a, b) => (a.n >= SEATS) - (b.n >= SEATS) || b.n - a.n);
+    return Object.entries(s).filter(([c]) => CODE.test(c)).map(([code, p]) => { const L = Object.values(p).map(String); return { code, n: L.length, names: L.slice(0, 4).map((v) => clean(v.slice(1))).join(', ') + (L.length > 4 ? ` +${L.length - 4}` : ''), play: L.some((v) => v[0] === '1') }; }).sort((a, b) => (a.n >= SEATS) - (b.n >= SEATS) || b.n - a.n);
   }
 
   // ---------------------------------------------------------------- the clock of the room
@@ -146,9 +147,10 @@ export class Online {
   async seatIn(code) {
     const D = this.D, id = this.user.uid, have = await D.get(this.ref(`room/${code}/seat`)).then((s) => s.val() ?? {}, () => ({}));
     for (let i = 0; i < SEATS; i++) if (have[i] === id) return i;
-    const L = [0, 1, 2, 3].map((i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]);           // the farm is drawn by lot
+    const L = Array.from({ length: SEATS }, (_, i) => i).map((i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]);           // the farm is drawn by lot
     for (const [, i] of L) { try { await D.set(this.ref(`room/${code}/seat/${i}`), id); return i; } catch (e) { if (!/permission/i.test(e?.code + e?.message)) throw e; } }
-    throw new Error('ห้องนี้เต็มแล้ว (4 คน)');
+    const n = await D.get(this.ref(`open/${code}`)).then((s) => s.size, () => 0);
+    throw new Error(n && n < SEATS ? 'เข้าห้องนี้ไม่ได้ เจ้าของเกมต้องใส่กฎใหม่จากไฟล์ database.rules.json ก่อน ตอนนี้ยังรับได้ 4 คน' : 'ห้องนี้เต็มแล้ว (20 คน)');
   }
 
   /** code = a friend's room; without it a new one is made. */
@@ -201,6 +203,9 @@ export class Online {
     listen();
   }
 
+  /** How long until the next position: often for somebody close, seldom when nobody is near. Twenty players would otherwise use up the free database within hours. */
+  get pause() { const p = this.g.player; let d = 1e9; for (const o of this.others.values()) if (o.in && o.x !== undefined) d = Math.min(d, Math.hypot(o.x - p.x, o.z - p.z)); return d < 70 ? SEND : d < 420 ? CALM : AWAY; }
+
   put(o) { if (this.mine && this.up) this.D.update(this.mine, { ...o, t: this.D.serverTimestamp() }).catch((e) => this.fail(e)); }
 
   tell(t) { if (this.g.on) this.g.ui.toast(t); else this.note?.(t); }
@@ -225,7 +230,7 @@ export class Online {
     }
     if (o.ses && o.ses !== v.s) { this.voice.close(s.key); this.voice.open(s.key); }             // the same friend after loading the page again
     o.ses = v.s;
-    const name = clean(v.n) || 'ผู้เล่น', seat = /^[0-3]$/.test(v.k) ? +v.k : -1, sig = `${name}${seat}${v.r}${v.g}${v.v}`;
+    const name = clean(v.n) || 'ผู้เล่น', seat = /^1?\d$/.test(v.k) ? +v.k : -1, sig = `${name}${seat}${v.r}${v.g}${v.v}`;
     if (o.name !== name) { const hello = !o.name && this.on && now - this.t0 > 2500; o.name = name; o.el.lastChild.textContent = name; if (hello) this.tell(`${name} เข้ามาในห้อง`); }
     Object.assign(o, { seat, rdy: v.r === true, in: v.g === true, mic: v.v === true, born: +v.j || 0 });
     o.look(v.l);
@@ -347,11 +352,11 @@ export class Online {
   // ---------------------------------------------------------------- every frame, also while a menu is open
   update(dt) {
     const now = performance.now(), v = this.voice, L = this.on ? [...(v.live ? ['คุณ'] : []), ...[...this.others.values()].filter((o) => o.mic && !v.muted.has(o.id)).map((o) => o.name)] : [];
-    const t = this.on && this.g.net ? `<b>ห้อง ${this.code}</b> · ${this.others.size + 1}/${SEATS} คน${this.up ? '' : ' · กำลังต่อใหม่…'}${L.length ? `<br>${MIC} ${esc(L.join(', '))}` : ''}` : '';
+    const t = this.on && this.g.net ? `<b>ห้อง ${this.code}</b> · ${this.others.size + 1}/${SEATS} คน${this.up ? '' : ' · กำลังต่อใหม่…'}${L.length ? `<br>${MIC} ${esc(L.slice(0, 4).join(', ') + (L.length > 4 ? ` +${L.length - 4}` : ''))}` : ''}` : '';
     if (this.text !== t) { this.text = t; this.elNet.innerHTML = t; this.elNet.classList.toggle('hide', !t); document.body.classList.toggle('online', !!t); document.body.classList.toggle('talking', !!v?.live); }
     this.cars = []; this.folk = [];
     if (!this.on) { this.t0 = now; return; }
-    if (this.up && this.sent && now - this.sent > SEND) {
+    if (this.up && this.sent && now - this.sent > this.pause) {
       const p = this.state(), o = {};
       if (this.in && p !== this.last) o.p = this.last = p;
       if (this.in && now - (this.sentF ?? 0) > 1000) { this.sentF = now; const f = this.g.farm.pack(); if (f !== this.lastF) o.f = this.lastF = f; }
@@ -423,11 +428,11 @@ export class Online {
         once('room', () => `<h2>ห้อง <span class="code">${this.code}</span></h2><div class="seats"></div><p class="tip"></p>${foot}<div class="row"><button data-n="mic" class="mic">${MIC} ${g.input.touch ? 'กดค้างเพื่อพูด' : 'กดค้างหรือกด P เพื่อพูด'}</button><button data-n="share" class="quiet">คัดลอกลิงก์ชวนเพื่อน</button></div>${g.net ? '<button data-n="x">กลับเข้าเกม</button>' : '<button data-n="go"></button>'}<button data-n="leave" class="quiet">ออกจากห้อง</button>`);
         const host = this.host, id = this.user?.uid, mine = host === id, wait = [...this.others.entries()].filter(([k, o]) => k !== host && !o.rdy && !o.in).length, V = { on: 'ได้ยินเสียง', wait: 'กำลังต่อเสียง', off: 'ต่อเสียงไม่ได้' };
         const L = [{ id, name: me.name, seat: this.seat, rdy: this.rdy, in: g.net, self: true, mic: this.voice.live }, ...[...this.others].map(([k, o]) => ({ id: k, name: o.name, seat: o.seat, rdy: o.rdy, in: o.in, mic: o.mic }))].sort((a, b) => a.seat - b.seat);
-        $('.seats').innerHTML = [0, 1, 2, 3].map((i) => { const o = L.find((q) => q.seat === i); return o ? `<div class="seat ${o.mic ? 'mic' : ''}"><b>${o.mic ? MIC : ''}${esc(o.name)}${o.self ? ' (คุณ)' : ''}</b><small>ไร่ ${i + 1} · ${o.in ? 'อยู่ในเกม' : o.id === host ? 'หัวหน้าห้อง' : o.rdy ? 'พร้อมแล้ว' : 'ยังไม่พร้อม'}</small>${o.self ? '' : `<small>${V[this.voice.state(o.id)]}</small><button data-u="${esc(o.id)}">${this.voice.muted.has(o.id) ? 'เปิดเสียง' : 'ปิดเสียง'}</button>`}</div>` : `<div class="seat none"><b>ว่าง</b><small>ไร่ ${i + 1}</small></div>`; }).join('');
+        $('.seats').innerHTML = L.map((o) => { const i = o.seat; return `<div class="seat ${o.mic ? 'mic' : ''}"><b>${o.mic ? MIC : ''}${esc(o.name)}${o.self ? ' (คุณ)' : ''}</b><small>ไร่ ${i + 1} · ${o.in ? 'อยู่ในเกม' : o.id === host ? 'หัวหน้าห้อง' : o.rdy ? 'พร้อมแล้ว' : 'ยังไม่พร้อม'}</small>${o.self ? '' : `<small>${V[this.voice.state(o.id)]}</small><button data-u="${esc(o.id)}">${this.voice.muted.has(o.id) ? 'เปิดเสียง' : 'ปิดเสียง'}</button>`}</div>`; }).join('') + (L.length < SEATS ? `<div class="seat none"><b>ว่างอีก ${SEATS - L.length} ที่</b><small>${L.length}/${SEATS} คน</small></div>` : '');
         $('.tip').textContent = g.net ? '' : this.at ? 'ห้องนี้เริ่มเล่นแล้ว เข้าไปสมทบได้เลย' : mine ? (wait ? `รอเพื่อนอีก ${wait} คนกดพร้อม` : this.others.size ? 'ทุกคนพร้อมแล้ว' : 'ส่งรหัสห้องให้เพื่อน หรือเริ่มก่อนแล้วให้เพื่อนตามมาก็ได้') : 'เกมเริ่มพร้อมกันเมื่อหัวหน้าห้องกดเริ่ม';
         const b = $('[data-n=go]'); if (b) { b.textContent = this.at ? 'เข้าเกม' : mine ? 'เริ่มเกม' : this.rdy ? 'ยกเลิกพร้อม' : 'พร้อม'; b.disabled = !this.at && mine && wait > 0; }
       } else if (!this.user) {
-        once('in', () => `${head}<p>เล่นกับเพื่อนในห้องเดียวกันได้ถึง 4 คน เกิดคนละที่ มีที่นาคนละไร่ เวลาเดินพร้อมกัน และคุยกันด้วยเสียงได้</p><p>ผู้เล่นอื่นเห็นเฉพาะชื่อเล่นที่คุณตั้ง ไม่เห็นชื่อจริงหรืออีเมล</p>${foot}<button data-n="in">เข้าสู่ระบบด้วย Google</button>${back}`);
+        once('in', () => `${head}<p>เล่นกับเพื่อนในห้องเดียวกันได้ถึง 20 คน เกิดคนละที่ มีที่นาคนละไร่ เวลาเดินพร้อมกัน และคุยกันด้วยเสียงได้</p><p>ผู้เล่นอื่นเห็นเฉพาะชื่อเล่นที่คุณตั้ง ไม่เห็นชื่อจริงหรืออีเมล</p>${foot}<button data-n="in">เข้าสู่ระบบด้วย Google</button>${back}`);
         $('[data-n=in]').disabled = !!busy;
       } else {
         once('list', () => `<h2>ล็อบบี้</h2><div class="set"><label>ชื่อเล่นในเกม <input data-m="name" type="text" maxlength="16" autocomplete="off" value="${esc(me.name)}" placeholder="ไม่เกิน 16 ตัวอักษร"></label><label>สีเสื้อ <select data-m="shirt">${SHIRTS.map(([, t], i) => `<option value="${i}" ${i === me.shirt ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>

@@ -16,8 +16,8 @@ const zero = (o) => Object.fromEntries(Object.keys(o).map((k) => [k, 0]));
 export class Farm {
   constructor(g) {
     this.g = g; this.seat = 0; this.F = M.steads[0];
-    this.lots = M.land.map(field); this.tiles = this.lots[0];      // all four farms; tiles = ours
-    for (let k = 1; k < 4; k++) for (const [i, t] of this.lots[k].entries()) if (t.p.own) Object.assign(t, { till: true, c: 'rice', g: CROPS.rice.grow * [.1, .45, .8, 1][(k + Math.floor(i / 12)) % 4], w: .6 });      // the neighbours are at work too
+    this.lots = M.land.map(field); this.tiles = this.lots[0];      // all the farms; tiles = ours
+    for (let k = 1; k < this.lots.length; k++) for (const [i, t] of this.lots[k].entries()) if (t.p.own) Object.assign(t, { till: true, c: 'rice', g: CROPS.rice.grow * [.1, .45, .8, 1][(k + Math.floor(i / 12)) % 4], w: .6 });      // the neighbours are at work too
     this.store = zero(GOODS); this.seeds = { ...zero(CROPS), rice: 0 }; this.fert = 0; this.seed = 'rice';
     this.debt = DEBT; this.up = {}; this.house = 0; this.sold = zero(GOODS); this.orders = []; this.order = null; this.q = 0; this.on = false; this.prog = {}; this.stats = { harvest: 0, income: 0, orders: 0 };
     this.fed = 0; this.t = 0; this.stallT = 0;
@@ -33,7 +33,7 @@ export class Farm {
   settle(k) {
     const g = this.g, s = M.steads[k], dx = s.x - this.F.x, dz = s.z - this.F.z;
     M.settle(k); this.seat = k; this.F = s; this.tiles = this.lots[k]; this.homeO = s.home;
-    for (let i = 0; i < 4; i++) { M.land[i].forEach((p, j) => { p.own = i === k && j < 3; }); for (const t of this.lots[i]) Object.assign(t, { till: false, c: null, g: 0, w: 0, f: 0 }); }
+    for (let i = 0; i < this.lots.length; i++) { M.land[i].forEach((p, j) => { p.own = i === k && j < 3; }); for (const t of this.lots[i]) Object.assign(t, { till: false, c: null, g: 0, w: 0, f: 0 }); }
     for (const q of ['home', 'barn', 'board', 'stand']) { this.place[q].x += dx; this.place[q].z += dz; }
     for (const q of ['kaew', 'som', 'yai']) { this.folk[q].x += dx; this.folk[q].z += dz; }
     Object.assign(g.jobs.home, { x: this.place.home.x, z: this.place.home.z }); Object.assign(g.gang.at.farm, { x: this.place.home.x, z: this.place.home.z });
@@ -385,7 +385,7 @@ export class Farm {
   draw(w, cx, cz) {
     const D = w.detail;
     for (const k in this.folk) this.folk[k].draw(w, cx, cz, D);
-    for (let k = 0; k < 4; k++) if (Math.hypot(M.steads[k].x - cx, M.steads[k].z - cz) < (k === this.seat ? 280 : 190)) this.plant(w, cx, cz, k);
+    for (let k = 0; k < this.lots.length; k++) if (Math.hypot(M.steads[k].x - cx, M.steads[k].z - cz) < (k === this.seat ? 280 : 190)) this.plant(w, cx, cz, k);
   }
 
   plant(w, cx, cz, k) {
