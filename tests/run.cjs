@@ -576,11 +576,18 @@ const T = {
     await p.waitForFunction(() => game.denseOf === 'mob' && !game.loadingDense, null, { timeout: 60000 });
     // the full ultra level, picked by hand: a slow phone is taken back to its own level and gets the memory back; picked again it stays
     const f = await ev(async () => { const g = game, A = g.A, P = g.pace, o = {}, nap = (c) => new Promise((ok) => { const i = setInterval(() => { if (c()) { clearInterval(i); ok(); } }, 50); }); g.crowd.maxPeds = g.crowd.maxCars = 0;
-      const pick = async () => { Object.assign(g.set, { q: 'ultra', rt: 'max', up: 'quality', own: true }); g.apply(); await nap(() => !g.loadingUltra && A.ultra); }; await pick(); for (let i = 0; i < 6; i++) g.render(.02); o.on = [!!A.models.shop3.geo.h, g.world.lush];
+      const pick = async () => { Object.assign(g.set, { q: 'ultra', rt: 'max', up: 'quality', own: true }); g.apply(); await nap(() => !g.loadingUltra && A.ultra); }; await pick(); for (let i = 0; i < 6; i++) g.render(.02); o.on = [!!A.models.shop3.geo.h, g.world.lush, A.texN, g.A.U.uC.value.image.width, g.world.xr, g.A.U.uPom.value];
       let t = 0; for (; t < 60 && g.set.q === 'ultra'; t += .06) P.tick(.06); o.after = t; o.q = g.set.q; await nap(() => !g.dropping && !g.loadingDense && g.denseOf === 'mob'); for (let i = 0; i < 6; i++) g.render(.02); o.off = [!!A.models.shop3.geo.h, !!A.models.rider.geo.h, A.ultra, A.texN, !!g.post, g.world.hi];
       g.set.q = 'ultra'; g.pace.heavy = false; o.again = (g.lighter(), g.set.q); g.set.q = 'mob'; return o; });
     if (process.env.SHOW) console.log(JSON.stringify(f));
-    ok(f.on.join() === 'true,true' && f.after < 12 && f.q === 'mob' && f.off.join() === 'false,true,false,512,false,20' && f.again === 'ultra', 'back from full ultra', f);
+    // a graphics card that is full, or one that is taken away: the old textures stay, and the game starts anew one level lower
+    const m = await ev(async () => { const g = game, A = g.A, gl = g.R.getContext(), o = {}, old = A.U.uC.value, nap = (c) => new Promise((ok) => { const i = setInterval(() => { if (c()) { clearInterval(i); ok(); } }, 50); }), real = gl.texStorage3D;
+      gl.texStorage3D = function (...a) { if (a[3] < 512) return real.apply(gl, a); real.call(gl, a[0], 1, 0x8058, 1 << 20, 1 << 20, a[5]); }; A.texN = 256; A.ultra = false; Object.assign(g.set, { q: 'ultra', rt: 'off', up: 'off' }); g.apply(); await nap(() => !g.loadingUltra); o.full = [g.set.q, A.U.uC.value === old, A.ultra]; gl.texStorage3D = real; A.texN = 512; return o; });
+    ok(m.full.join() === 'mob,true,false', 'a full graphics card', m);
+    await ev(() => { game.set.q = 'mob'; game.set.own = true; game.keep('q', 'mob'); game.R.getContext().getExtension('WEBGL_lose_context').loseContext(); });
+    await p.waitForEvent('load', { timeout: 20000 }); await p.waitForFunction(() => window.game?.ready, null, { timeout: 60000 });
+    ok(await ev(() => game.set.q) === 'mid', 'a lost graphics card');
+    ok(f.on.join() === 'false,true,512,512,0,0' && f.after < 12 && f.q === 'mob' && f.off.join() === 'false,true,false,512,false,20' && f.again === 'ultra', 'back from full ultra', f);
   },
   /** No stutter: even time steps, a picture that fits the device, no shader built on the way, nothing drawn that nobody can see. */
   async smooth({ ev }) {
@@ -762,6 +769,10 @@ const T = {
     ok(solo.farms === 20 && !solo.bad.length, 'twenty farms', solo.bad); ok(solo.seat === 0 && solo.own.every((n) => n === 3) && solo.homes.every((m) => m === 'hut') && solo.sleep && solo.menu, 'alone everything is as before', solo);
     const before = await ev(() => localStorage['krungkao-save']);
     await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 });
+    // how many people are online, as the lobby shows it
+    const n = await ev(async () => { const O = game.online, keep = [O.rooms, O.load, O.user], out = []; O.load = async () => {}; O.user = { uid: 'me' };
+      for (const L of [[], [{ code: 'AAAAA', n: 3, names: 'a', play: true }, { code: 'BBBBB', n: 2, names: 'b', play: false }]]) { O.rooms = async () => L; O.panel(() => {}); await new Promise((q) => setTimeout(q, 200)); out.push(document.querySelector('.netbox .now')?.textContent ?? document.querySelector('.netbox')?.textContent); game.ui.close(); } [O.rooms, O.load, O.user] = keep; return out; });
+    ok(/ยังไม่มีคนออนไลน์/.test(n[0]) && /5 คน ใน 2 ห้อง/.test(n[1]), 'people online', n);
     const r = await ev(() => { const g = game, O = g.online, M = g.M, o = {}, run = (t) => { for (let i = 0; i < t / .05; i++) g.step(.05); }; g.manual = true; O.seat = 2; O.at = Date.now() - 27 * 60000; document.querySelector('#load').remove(); document.querySelector('#hud').classList.remove('hide'); g.begin(true, true);
       const F = g.farm, s = M.steads[2], q = g.player; o.time = [g.day, g.hour]; o.home = Math.hypot(g.jobs.home.x - s.x + 44, g.jobs.home.z - s.z - 38) + Math.hypot(F.folk.kaew.x - s.x + 37, F.folk.kaew.z - s.z - 35.5) + Math.hypot(g.gang.at.farm.x - g.jobs.home.x, 0); o.own = M.land.map((L) => L.filter((v) => v.own).length); o.far = Math.hypot(q.x - s.x, q.z - s.z); o.car = g.vehicles.some((c) => c.kind === 'motorbike' && Math.hypot(c.x - q.x, c.z - q.z) < 4); o.money = q.money;
       // plants follow the clock of the room, also through a menu; sleeping does nothing

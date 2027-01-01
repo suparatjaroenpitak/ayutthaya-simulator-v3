@@ -136,8 +136,9 @@ class Game {
     // phones that were given a level by an older, more generous guess: guess again, but never higher
     if (this.coarse && store.get(SETKEY) && !this.set.own && this.set.v !== 2 && this.set.q === 'mid' && guess() === 'low') Object.assign(this.set, { q: 'low', ...LEVEL.low });
     this.set.v = 2;
-    if (store.get(HEAVY)) { store.set(HEAVY, 0); if (this.coarse && this.set.q !== 'low' && this.set.q !== 'mid') { const n = this.set.q === 'mob' ? 'mid' : 'mob'; Object.assign(this.set, { q: n, own: false, ...LEVEL[n] }); this.news = `ครั้งก่อนเครื่องรับภาพระดับนั้นไม่ไหว จึงใช้ระดับ${NAMES[n]}แทน`; } }
-    addEventListener('pagehide', () => store.set(HEAVY, 0));      // left on purpose; a browser that ran out of memory does not get here
+    const heavy = store.get(HEAVY);      // 2: the graphics card was lost, which also happens to a computer
+    if (heavy) { store.set(HEAVY, 0); if ((this.coarse || heavy === 2) && this.set.q !== 'low' && this.set.q !== 'mid') { const n = this.coarse ? (this.set.q === 'mob' ? 'mid' : 'mob') : this.set.q === 'ultra' ? 'high' : 'mid'; Object.assign(this.set, { q: n, own: false, ...LEVEL[n] }); this.news = `ครั้งก่อนเครื่องรับภาพระดับนั้นไม่ไหว จึงใช้ระดับ${NAMES[n]}แทน`; } }
+    addEventListener('pagehide', () => { if (!this.dark) store.set(HEAVY, 0); });      // left on purpose; a browser that ran out of memory does not get here
     if (this.set.rt === undefined) Object.assign(this.set, LEVEL[this.set.q]);
     this.set.cap ??= this.coarse ? 30 : 0;                      // phones: an even 30 pictures a second instead of 60 that are not reached; it also keeps them cool
     this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } if (k === 'few') this.extras(); if (this.coarse) store.set(PACE, { q: this.set.q, ...this.pace.i }); }, () => this.lighter());
@@ -163,6 +164,16 @@ class Game {
     this.ui.toast(n === q ? 'ภาพช้าเกินไป จึงปิด ray tracing และอัปสเกล' : `เครื่องช้าเกินไปสำหรับระดับ${NAMES[q]} จึงปรับเป็น${NAMES[n]}`);
   }
 
+  /** The system took the graphics card away (too little memory, a driver that started anew): everything on it is gone. Save and start again one level lower. */
+  lost() {
+    if (this.dark) return;
+    this.dark = true;
+    const shown = !document.hidden;
+    try { if (this.on) this.save(); } catch (e) { console.warn(e); }
+    const go = () => { if (shown) store.set(HEAVY, 2); if (this.net) this.online.constructor.reload(true); else location.reload(); };
+    if (shown) { this.ui.toast('หน่วยความจำภาพเต็ม กำลังเปิดเกมใหม่'); setTimeout(go, 1500); } else document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
+  }
+
   /** Give the memory of the full ultra level back. */
   async drop() {
     if (this.dropping) return;
@@ -173,15 +184,15 @@ class Game {
 
   apply() {
     store.set(SETKEY, this.set);
-    const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, mob: 2048, high: 3072, ultra: 4096 }[q] * (this.coarse && q === 'mid' ? .75 : 1);
+    const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, mob: 2048, high: 3072, ultra: 4096 }[q] * (!this.coarse ? 1 : { mid: .75, high: .67, ultra: .5 }[q] ?? 1);
     if (this.coarse && q !== 'ultra' && A.ultra) this.drop(); else if (q === 'ultra' && !A.ultra) this.ultra(); else if (q !== 'low' && !(this.coarse && q === 'mid')) this.dense(q);
     this.world.reachK = { low: 1, mid: 1.15, mob: 1.35 }[q] ?? 1;
     this.world.setLean(this.coarse && q !== 'high' && q !== 'ultra', this.coarse && q !== 'ultra');
-    const lush = this.world.lush = q === 'ultra' && A.ultra;
+    const lush = this.world.lush = q === 'ultra' && !!A.ultra;
     this.world.hi = lush ? 38 : q === 'high' && this.denseOf === 'high' ? 24 : q === 'mob' && this.denseOf ? 20 : q === 'mid' && this.denseOf ? 12 : 0;      // metres
-    this.world.xr = lush ? 14 : q === 'high' && this.world.hi && !this.coarse ? 8 : 0;
+    this.world.xr = lush && !this.coarse ? 14 : q === 'high' && this.world.hi && !this.coarse ? 8 : 0;
     if (this.world.xr) this.world.fine.mode(lush); else this.world.fine.clear();
-    U.uPom.value = lush ? 1 : 0; U.uAge.value = q === 'low' ? 0 : 1;
+    U.uPom.value = lush && A.ultra !== 'phone' ? 1 : 0; U.uAge.value = q === 'low' ? 0 : 1;
     this.world.detail = { low: .62, mid: 1, mob: 1, high: 1.45, ultra: 1.8 }[q];
     this.world.far.size(...({ low: [300, 1024], mid: this.coarse ? [340, 1024] : [420, 2048], mob: [380, 1024] }[q] ?? [480, 2048]));
     this.world.setShadow({ low: 42, mid: this.coarse ? 52 : 70, mob: 60, high: 95, ultra: 95 }[q]);
@@ -207,7 +218,7 @@ class Game {
     if (this.loadingUltra) return;
     this.loadingUltra = true;
     if (this.coarse) store.set(HEAVY, 1);
-    try { await loadUltra((f) => this.ui.note(`กำลังโหลดชุดภาพอัลตรา ${Math.round(f * 100)}%`)); this.apply(); this.ui.note(''); this.ui.toast('ชุดภาพอัลตราพร้อมแล้ว'); } catch (e) { console.warn(e); this.ui.note(''); this.ui.toast('โหลดชุดภาพอัลตราไม่สำเร็จ ใช้ระดับสูงแทน'); if (this.set.q === 'ultra') this.set.q = this.coarse ? 'mob' : 'high'; Object.assign(this.set, LEVEL[this.set.q]); this.apply(); }
+    try { await loadUltra((f) => this.ui.note(`กำลังโหลดชุดภาพอัลตรา ${Math.round(f * 100)}%`), this.coarse ? mobileSet(MEM) : null); this.apply(); this.ui.note(''); this.ui.toast('ชุดภาพอัลตราพร้อมแล้ว'); } catch (e) { console.warn(e); this.ui.note(''); this.ui.toast('โหลดชุดภาพอัลตราไม่สำเร็จ ใช้ระดับสูงแทน'); if (this.set.q === 'ultra') this.set.q = this.coarse ? 'mob' : 'high'; Object.assign(this.set, LEVEL[this.set.q]); this.apply(); }
     this.loadingUltra = false; setTimeout(() => store.set(HEAVY, 0), 15000);
   }
 
@@ -531,6 +542,7 @@ async function main() {
   const g = window.game = new Game();
   let R;
   try { R = g.R = new THREE.WebGLRenderer({ canvas: g.canvas, antialias: g.set.q !== 'low', powerPreference: 'high-performance' }); } catch { document.getElementById('ui').innerHTML = '<div id="load"><h1>เปิดเกมไม่ได้</h1><p>เบราว์เซอร์นี้ไม่รองรับ WebGL 2 ลองใช้ Chrome, Edge หรือ Safari รุ่นใหม่</p></div>'; return; }
+  A.R = R; A.U = U; g.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g.lost(); });
   R.toneMapping = THREE.CustomToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
   // map.js needs the model sizes, so the packs come first
   const load = document.getElementById('ui');

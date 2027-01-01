@@ -482,9 +482,11 @@ export class Online {
         once('in', () => `${head}<p>เล่นกับเพื่อนในห้องเดียวกันได้ถึง 20 คน เกิดคนละที่ มีที่นาคนละไร่ เวลาเดินพร้อมกัน และคุยกันด้วยเสียงได้</p><p>ผู้เล่นอื่นเห็นเฉพาะชื่อเล่นที่คุณตั้ง ไม่เห็นชื่อจริงหรืออีเมล</p>${foot}<button data-n="in">เข้าสู่ระบบด้วย Google</button>${back}`);
         $('[data-n=in]').disabled = !!busy;
       } else {
-        once('list', () => `<h2>ล็อบบี้</h2><div class="set"><label>ชื่อเล่นในเกม <input data-m="name" type="text" maxlength="16" autocomplete="off" value="${esc(me.name)}" placeholder="ไม่เกิน 16 ตัวอักษร"></label><label>สีเสื้อ <select data-m="shirt">${SHIRTS.map(([, t], i) => `<option value="${i}" ${i === me.shirt ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+        once('list', () => `<h2>ล็อบบี้</h2><p class="now" role="status"></p><div class="set"><label>ชื่อเล่นในเกม <input data-m="name" type="text" maxlength="16" autocomplete="off" value="${esc(me.name)}" placeholder="ไม่เกิน 16 ตัวอักษร"></label><label>สีเสื้อ <select data-m="shirt">${SHIRTS.map(([, t], i) => `<option value="${i}" ${i === me.shirt ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
           <div class="two"><section><h3>สร้างห้องใหม่</h3><label class="chk"><input type="checkbox" data-m="open" ${me.open ? 'checked' : ''}> ให้คนอื่นเห็นห้องนี้</label><button data-n="new">สร้างห้อง</button></section><section><h3>เข้าห้องเพื่อน</h3><input data-m="code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(code)}" placeholder="รหัส 5 ตัว" aria-label="รหัสห้อง"><button data-n="code">เข้าห้อง</button></section></div>
           <h3>ห้องที่เปิดอยู่ <button data-n="again" class="small">โหลดใหม่</button></h3><div class="rooms"></div>${foot}${back}<button data-n="out" class="quiet">ออกจากระบบ</button>`);
+        const all = (rooms ?? []).reduce((a, r) => a + r.n, 0);          // players in rooms that are not hidden; a hidden room is known only to those in it
+        $('.now').innerHTML = !rooms ? '' : all ? `<b>ออนไลน์อยู่ ${all} คน ใน ${rooms.length} ห้อง</b> <small>ไม่นับห้องที่ซ่อนไว้</small>` : '<b>ตอนนี้ยังไม่มีคนออนไลน์</b> <small>ไม่นับห้องที่ซ่อนไว้</small>';
         $('.rooms').innerHTML = rooms?.length ? rooms.slice(0, 30).map((r) => `<div><span><b>${esc(r.names)}</b><small>${r.n}/${SEATS} คน · ${r.play ? 'กำลังเล่น' : 'รอในล็อบบี้'}</small></span><button data-c="${r.code}" ${r.n >= SEATS || busy ? 'disabled' : ''}>${r.n >= SEATS ? 'เต็ม' : 'เข้า'}</button></div>`).join('') : `<p>${rooms ? 'ยังไม่มีห้องที่เปิดอยู่ สร้างห้องแรกได้เลย' : ''}</p>`;
         for (const b of box.querySelectorAll('[data-n=new],[data-n=code]')) b.disabled = !!busy;
       }
@@ -492,6 +494,11 @@ export class Online {
     };
     const run = async (t, f) => { busy = t; msg = ''; show(); try { await f(); } catch (e) { console.warn(e); msg = e?.code || !e?.message || e instanceof TypeError || /permission/i.test(e.message) ? reason(e) : e.message; } busy = ''; show(); };
     const count = async () => { if (this.user && !this.on) rooms = await this.rooms(); };
+    const tick = setInterval(async () => {                            // the number stays true while the list is open
+      if (!alive()) { clearInterval(tick); return; }
+      if (view !== 'list' || busy || document.hidden || !this.user || this.on) return;
+      try { await count(); if (alive() && view === 'list' && !busy) show(); } catch { /* the next time */ }
+    }, 15000);
     const enter = (c) => {
       me.name = clean($('[data-m=name]').value);
       if (!me.name) { msg = 'ตั้งชื่อเล่นก่อน'; show(); $('[data-m=name]').focus(); return; }
