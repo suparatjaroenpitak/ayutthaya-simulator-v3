@@ -7,7 +7,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node tests/run.cjs",
-    "test:online": "node tests/online.cjs"
+    "test:online": "node tests/online.cjs",
+    "unreal": "vite build && node tools/unreal.mjs",
+    "test:unreal": "node tools/unreal.mjs --check && python3 tests/unreal_hlsl.py && python3 tests/unreal_cpp.py && node tests/unreal.cjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

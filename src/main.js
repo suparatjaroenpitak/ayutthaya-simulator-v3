@@ -541,9 +541,11 @@ class Game {
 }
 
 async function main() {
+  const ue = new URLSearchParams(location.search).has('ue') ? await import('./unreal.js') : null; ue?.prepare();      // the page runs inside Unreal Engine, which draws the picture (output/unreal)
   const g = window.game = new Game();
+  if (ue) { Object.assign(g.set, { q: 'ultra', rt: 'off', up: 'off', cap: 0 }); g.coarse = false; }
   let R;
-  try { R = g.R = new THREE.WebGLRenderer({ canvas: g.canvas, antialias: g.set.q !== 'low', powerPreference: 'high-performance' }); } catch { document.getElementById('ui').innerHTML = '<div id="load"><h1>เปิดเกมไม่ได้</h1><p>เบราว์เซอร์นี้ไม่รองรับ WebGL 2 ลองใช้ Chrome, Edge หรือ Safari รุ่นใหม่</p></div>'; return; }
+  try { R = g.R = ue ? new ue.Mirror(g.canvas) : new THREE.WebGLRenderer({ canvas: g.canvas, antialias: g.set.q !== 'low', powerPreference: 'high-performance' }); } catch { document.getElementById('ui').innerHTML = '<div id="load"><h1>เปิดเกมไม่ได้</h1><p>เบราว์เซอร์นี้ไม่รองรับ WebGL 2 ลองใช้ Chrome, Edge หรือ Safari รุ่นใหม่</p></div>'; return; }
   A.R = R; A.U = U; g.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g.lost(); });
   R.toneMapping = THREE.CustomToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
   // map.js needs the model sizes, so the packs come first
@@ -576,6 +578,7 @@ async function main() {
   addEventListener('resize', () => g.size());
   addEventListener('orientationchange', () => { for (const t of [80, 400, 900]) setTimeout(() => g.size(), t); });      // iPads tell the new size late
   document.addEventListener('visibilitychange', () => { if (document.hidden && g.on && !g.police.stars && !g.player.car) g.save(); });
+  ue?.attach(g);
   g.apply();
   g.render(.001); g.warm();                                       // the first picture sets sky and lights, which the shaders depend on
   g.ui.title(!!(store.get(KEY) ?? store.get(KEY + '.bak')));

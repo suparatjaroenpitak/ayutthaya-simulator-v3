@@ -1,0 +1,14 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "Games",
+	"Description": "Ayutthaya simulator: the web game drawn by Unreal Engine",
+	"Modules": [
+		{ "Name": "Ayutthaya", "Type": "Runtime", "LoadingPhase": "Default", "AdditionalDependencies": [ "Engine" ] },
+		{ "Name": "AyutthayaEditor", "Type": "Editor", "LoadingPhase": "Default", "AdditionalDependencies": [ "Engine", "UnrealEd" ] }
+	],
+	"Plugins": [
+		{ "Name": "ProceduralMeshComponent", "Enabled": true },
+		{ "Name": "WebBrowserWidget", "Enabled": true }
+	]
+}

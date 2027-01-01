@@ -1,0 +1,177 @@
+[
+{
+"name": "Plaster",
+"tile": 3,
+"metal": 0
+},
+{
+"name": "Concrete",
+"tile": 3,
+"metal": 0
+},
+{
+"name": "RoofTile",
+"tile": 1.6,
+"metal": 0
+},
+{
+"name": "BrickNew",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Wood",
+"tile": 1.5,
+"metal": 0
+},
+{
+"name": "PaintedWood",
+"tile": 1.5,
+"metal": 0
+},
+{
+"name": "PaintedMetal",
+"tile": 2,
+"metal": 0.15
+},
+{
+"name": "Steel",
+"tile": 1,
+"metal": 0.9
+},
+{
+"name": "Rubber",
+"tile": 0.5,
+"metal": 0
+},
+{
+"name": "Plastic",
+"tile": 0.6,
+"metal": 0
+},
+{
+"name": "Fabric",
+"tile": 0.09,
+"metal": 0
+},
+{
+"name": "Leather",
+"tile": 0.6,
+"metal": 0
+},
+{
+"name": "Glass",
+"tile": 2,
+"metal": 0
+},
+{
+"name": "RuinBrick",
+"tile": 1.6,
+"metal": 0
+},
+{
+"name": "OldStucco",
+"tile": 3,
+"metal": 0
+},
+{
+"name": "Corrugated",
+"tile": 3,
+"metal": 0.35
+},
+{
+"name": "Gold",
+"tile": 1,
+"metal": 0.95
+},
+{
+"name": "Bark",
+"tile": 1.2,
+"metal": 0
+},
+{
+"name": "Leaf",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Palm",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Grass",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Sign",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Shutter",
+"tile": 1.4,
+"metal": 0
+},
+{
+"name": "Window",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "GGrass",
+"tile": 5,
+"metal": 0
+},
+{
+"name": "GDirt",
+"tile": 5,
+"metal": 0
+},
+{
+"name": "GPaddy",
+"tile": 5,
+"metal": 0
+},
+{
+"name": "Asphalt",
+"tile": 4,
+"metal": 0
+},
+{
+"name": "Paving",
+"tile": 2.4,
+"metal": 0
+},
+{
+"name": "Flower",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Clay",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Soil",
+"tile": 1.5,
+"metal": 0
+},
+{
+"name": "Straw",
+"tile": 0.6,
+"metal": 0
+},
+{
+"name": "Blade",
+"tile": 1,
+"metal": 0
+},
+{
+"name": "Skin",
+"tile": 0.25,
+"metal": 0
+}
+]

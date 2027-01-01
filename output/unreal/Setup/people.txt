@@ -1,0 +1,16 @@
+farmer
+mechanic
+islander
+auntie
+rider
+scout
+biker
+boss
+bruiser
+runner
+ranger
+medic
+officer
+diver
+climber
+grandma
