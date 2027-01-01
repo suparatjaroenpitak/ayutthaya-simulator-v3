@@ -27,6 +27,7 @@ const WHY = {
   'auth/unauthorized-domain': `เจ้าของเกมยังไม่ได้เพิ่ม ${location.hostname} ใน Firebase (Authentication > Settings > Authorized domains)`,
   'auth/operation-not-allowed': 'เจ้าของเกมยังไม่ได้เปิดล็อกอิน Google ใน Firebase', 'auth/configuration-not-found': 'เจ้าของเกมยังไม่ได้เปิดล็อกอิน Google ใน Firebase',
 };
+const denied = (e) => /permission/i.test(e?.code + e?.message), wait = (t) => new Promise((f) => setTimeout(f, t));
 const reason = (e) => WHY[e?.code] ?? (/permission/i.test(e?.code + e?.message) ? 'ฐานข้อมูลไม่อนุญาต เจ้าของเกมต้องใส่กฎจากไฟล์ database.rules.json' : `เข้าออนไลน์ไม่ได้ (${e?.code ?? e?.message ?? e})`);
 
 /** Someone else's player: a few positions with their time, played back a moment later so that movement is smooth. */
@@ -187,18 +188,38 @@ export class Online {
       if (this.key !== key) return;
       deaf();
       ears.push(
-        D.onChildAdded(all, (s) => this.got(s, true), (e) => this.fail(e)), D.onChildChanged(all, (s) => this.got(s)),
+        D.onChildAdded(all, (s) => this.got(s, true), (e) => this.lost(e)), D.onChildChanged(all, (s) => this.got(s)),
         D.onChildRemoved(all, (s) => { const o = this.others.get(s.key); if (o) { this.tell(`${o.name} ออกจากห้อง`); this.drop(s.key); } }),
         ...[D.onChildAdded, D.onChildChanged].map((f) => f(sig, (s) => { const t = s.val(); D.remove(s.ref).catch(() => {}); if (typeof t !== 'string') return; if (this.others.has(s.key)) this.voice.got(s.key, t); else this.early.set(s.key, t); })),
       );
     };
     await enter();
     this.on = this.up = true;
+    // The database takes a player out of the room when a connection breaks, sometimes a minute later, when a dead one is noticed while
+    // a new one is at work (a phone that changes its network). Everything that is sent then is refused. So: take the place again,
+    // and only give up when that is refused several times. Nothing is sent until the place is ours.
+    let busy = false, again = false, link = true;
+    this.back = async () => {
+      if (this.key !== key) return;
+      this.up = false; again = true;
+      if (busy) return;
+      busy = true; deaf(); for (const k of [...this.others.keys()]) this.voice.close(k); this.changed?.();
+      for (let n = 0; again;) {
+        again = false;
+        try { await enter(); } catch (e) {
+          if (this.key !== key) return;
+          if (++n > 5) { console.warn(e); this.end(denied(e) ? 'เน็ตหลุด และต่อกลับเข้าห้องไม่ได้ เพราะที่ของคุณมีคนอื่นใช้แล้ว เข้าห้องเดิมใหม่ได้จากล็อบบี้' : reason(e)); return; }
+          again = true; await wait(300 * 2 ** n);
+        }
+        if (this.key !== key) return;
+      }
+      busy = false; this.early.clear(); for (const k of [...this.others.keys()]) this.drop(k);
+      this.t0 = performance.now(); this.up = true; listen(); this.put({ r: this.rdy, g: this.in }); this.changed?.();
+    };
     this.off.push(deaf, D.onValue(this.ref('.info/connected'), (s) => {
-      const up = !!s.val(); if (up === this.up) return;
-      this.up = up;
-      if (!up) { deaf(); for (const k of [...this.others.keys()]) this.voice.close(k); } else enter().then(() => { this.early.clear(); for (const k of [...this.others.keys()]) this.drop(k); this.t0 = performance.now(); listen(); }, (e) => this.fail(e));
-      this.changed?.();
+      if (!!s.val() === link) return;
+      link = !link;
+      if (link) this.back(); else { this.up = false; deaf(); for (const k of [...this.others.keys()]) this.voice.close(k); this.changed?.(); }
     }));
     listen();
   }
@@ -206,9 +227,19 @@ export class Online {
   /** How long until the next position: often for somebody close, seldom when nobody is near. Twenty players would otherwise use up the free database within hours. */
   get pause() { const p = this.g.player; let d = 1e9; for (const o of this.others.values()) if (o.in && o.x !== undefined) d = Math.min(d, Math.hypot(o.x - p.x, o.z - p.z)); return d < 70 ? SEND : d < 420 ? CALM : AWAY; }
 
-  put(o) { if (this.mine && this.up) this.D.update(this.mine, { ...o, t: this.D.serverTimestamp() }).catch((e) => this.fail(e)); }
+  put(o) { if (this.mine && this.up) this.D.update(this.mine, { ...o, t: this.D.serverTimestamp() }).catch((e) => this.lost(e)); }
 
   tell(t) { if (this.g.on) this.g.ui.toast(t); else this.note?.(t); }
+
+  /** Something was refused. Mostly the place in the room is gone (see back); when it happens again and again the rules of the database are the reason. */
+  lost(e) {
+    if (!this.on) return;
+    const now = performance.now();
+    if (!denied(e)) { this.fail(e); return; }
+    if (!this.up) return;                                          // on the way back already
+    this.falls = (this.falls ?? []).filter((t) => now - t < 60000); this.falls.push(now);
+    if (this.falls.length > 8) this.fail(e); else this.back();
+  }
 
   fail(e) { console.warn(e); if (this.on) this.end(reason(e)); }
 
@@ -219,6 +250,7 @@ export class Online {
     const v = s.val(), now = performance.now(), g = this.g;
     if (!v || typeof v !== 'object') return;
     if (s.key === this.user?.uid) {
+      if (v.s === undefined) return;                                // only a part: our place was removed while something was on its way, see back
       if (v.s !== this.key) { if (this.on) { this.stolen = true; this.end('บัญชีนี้เข้าห้องจากอีกหน้าต่างหรืออีกเครื่องแล้ว'); } return; }
       this.born = +v.j || this.born; if (+v.a) this.start(+v.a);
       this.changed?.(); return;
@@ -260,7 +292,7 @@ export class Online {
     if (!this.mine) return;
     const D = this.D, L = this.paths, taken = this.stolen;
     for (const f of this.off) f();
-    this.off = []; this.on = false; this.mine = this.paths = this.key = this.list = null; this.stolen = false; if (!this.g.net) this.at = 0;            // a game that is ending keeps its clock until the page is loaded again
+    this.off = []; this.on = false; this.mine = this.paths = this.key = this.list = null; this.stolen = false; this.falls = []; if (!this.g.net) this.at = 0;            // a game that is ending keeps its clock until the page is loaded again
     this.voice.end(); this.voice = null;
     for (const k of [...this.others.keys()]) this.drop(k);
     this.elSay.classList.add('hide');

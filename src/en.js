@@ -866,4 +866,5 @@ export default {
   "{0}/{1} คน": "{0}/{1} players",
   "ตุ๊กตุ๊กหัวกบ": "Frog-head tuk-tuk",
   "สีตุ๊กตุ๊กของเรา": "Colour of our tuk-tuk",
+  "เน็ตหลุด และต่อกลับเข้าห้องไม่ได้ เพราะที่ของคุณมีคนอื่นใช้แล้ว เข้าห้องเดิมใหม่ได้จากล็อบบี้": "The connection was lost and your place in the room is taken by somebody else. You can join the same room again from the lobby",
 };
