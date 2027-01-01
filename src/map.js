@@ -476,7 +476,7 @@ export const camps = [];
       const a = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.5, x = x0 + a * c, z = z0 - a * t, w = sample(roadD, x, z);
       if (w < 2 || w > 3.6 || stalls.some((q) => q !== o && Math.hypot(q.x - x, q.z - z) < 7)) continue;
       o.x = -9e3; if (!clear(x, z, .95, .15)) { o.x = x0; continue; }
-      o.x = x; o.z = z; s = pick1(); if (s) file(o, 2); else { o.x = x0; o.z = z0; }
+      o.x = x; o.z = z; s = pick1(); if (s) { o.was = { m: o.m, x: x0, z: z0 }; file(o, 2); } else { o.x = x0; o.z = z0; }
     }
     o.y = y;
     if (!s) { group(o.x, o.z, o.yaw, [['umbrella', side * 2.2, .5], ['cooler', -side * 1.5, .1]], y, { road: .15 }); continue; }
