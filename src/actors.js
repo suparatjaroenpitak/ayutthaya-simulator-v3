@@ -1,6 +1,7 @@
 // People and vehicles: the player's own ones and the crowd.
 import { A } from './assets.js';
 import { FLEET, kindOf, paint } from './fleet.js';
+import { ease, write } from './grip.js';
 import * as M from './map.js';
 import { deck } from './physics.js';
 import { clamp, damp, lerp, lin, mat, rng, wrap } from './util.js';
@@ -28,13 +29,14 @@ export class Person {
 
   done() { return this.t * FPS >= A.clips[this.clip].frames - 1; }
 
-  tick(dt) { this.t += dt * this.rate; this.mix = Math.min(1, this.mix + dt * 6); }
+  tick(dt) { this.t += dt * this.rate; this.mix = Math.min(1, this.mix + dt * 6); if (this.wield) ease(this, dt); }
 
   draw(world, cx, cz, D) {
     const q = Math.hypot(this.x - cx, this.z - cz);
     if (q > 170 * D || (q > 12 && !world.sees(this.x, this.y + 1, this.z, 1.6) && !world.shades(this.x, this.y, this.z, 1, 1.8))) return;
     const b = world.person(this.kind, q < world.hi * .5 ? 'h' : q < 26 * D ? 0 : 1), i = b.push(mat(this.x, this.y, this.z, this.yaw), this.shirt), g = b.mesh.geometry.attributes;
-    g.iAnim.array.set([this.frame(this.last, this.lt), this.frame(this.clip, this.t), this.mix, world.blood ? this.wound ?? 0 : 0], i * 4);
+    const s = this.wield ? write(this) : -1;                          // a gun in the hands: this body was solved for it
+    g.iAnim.array.set([s < 0 ? this.frame(this.last, this.lt) : s, s < 0 ? this.frame(this.clip, this.t) : s, s < 0 ? this.mix : 1, world.blood ? this.wound ?? 0 : 0], i * 4);
     g.iCs.array.set([pack(this.pants), pack(this.skin), pack(this.hair)], i * 3);
   }
 

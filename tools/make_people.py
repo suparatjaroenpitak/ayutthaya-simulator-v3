@@ -8,6 +8,7 @@ import paths
 import bpy  # noqa: F401
 import numpy as np
 from im3d import anim, geo, rig
+import hands
 import pack
 from pack import soup, tree_of, flat
 
@@ -15,7 +16,9 @@ ULTRA = "--ultra" in sys.argv                    # one very dense level of the s
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 T = json.loads((paths.SK / "character-tpose-rigging/templates/joints.json").read_text())["joints"]
 sk = rig.Skeleton({k: v for k, v in T.items() if not any(f in k for f in rig.FINGERS)})
-BONES = sk.names
+BODY = sk.names                                  # the clips move these 26; the game itself moves the fingers and the twist of the forearms
+BONES = [*BODY, *[b for b, _, _ in hands.EXTRA]]
+UP = {b: p for b, p, _ in hands.EXTRA}
 
 
 def oval(x, y, z, w, d, n=2.4, seg=16):
@@ -97,7 +100,7 @@ def person(f=False, police=False, skirt=False, hat=None, seg=16):
 
     def arm(sd):
         def fn(P):
-            return blend(np.abs(P[:, 0]), [(f"clavicle_{sd}", None), (f"upperarm_{sd}", .185), (f"lowerarm_{sd}", .448), (f"hand_{sd}", .712)], .05)
+            return blend(np.abs(P[:, 0]), [(f"clavicle_{sd}", None), (f"upperarm_{sd}", .185), (f"lowerarm_{sd}", .448), (f"twist_{sd}", .60), (f"hand_{sd}", .712)], {f"twist_{sd}": .13})
         return fn
 
     def leg(sd):
@@ -106,10 +109,17 @@ def person(f=False, police=False, skirt=False, hat=None, seg=16):
         return fn
 
     def blend(v, ks, width):
+        width = [width] * len(ks) if not isinstance(width, dict) else [width.get(b, .05) for b, _ in ks]
         W = np.zeros((len(v), len(BONES)))
-        st = [np.ones(len(v))] + [np.clip((v - c) / width + .5, 0, 1) for _, c in ks[1:]] + [np.zeros(len(v))]
+        st = [np.ones(len(v))] + [np.clip((v - c) / q + .5, 0, 1) for (_, c), q in zip(ks[1:], width[1:])] + [np.zeros(len(v))]
         for i, (b, _) in enumerate(ks):
             W[:, BONES.index(b)] += st[i] - st[i + 1]
+        return W
+
+    def named(w, sd, n):
+        W = np.zeros((n, len(BONES)))
+        for b, a in w.items():
+            W[:, BONES.index(f"{b}_{sd}")] += a
         return W
 
     def foot(sd):
@@ -160,15 +170,30 @@ def person(f=False, police=False, skirt=False, hat=None, seg=16):
         k = .88 if f else 1
         put(limb([(.135, y + .02, z - .012, .13 * k, .13 * k), (.20, y, z - .006, .125 * k, .125 * k), (.30, y, z - .004, .112 * k, .115 * k), (.385, y, z - .004, .114 * k, .118 * k), (.39, y, z - .004, .09 * k, .09 * k)], shirt, 1, A), arm(sd))
         put(limb([(.34, y, z, .080 * k, .082 * k), (.42, y, z, .073 * k, .075 * k), (.448, y, z, .072 * k, .076 * k), (.50, y, z, .074 * k, .076 * k), (.60, y, z, .058 * k, .062 * k), (.70, y, z, .040 * k, .052 * k), (.73, y, z, .036 * k, .06 * k)], skin, 3, A), arm(sd))
-        put(limb([(.70, y, z, .036, .05), (.745, y - .004, z - .002, .032, .083), (.80, y - .002, z - .004, .030, .084), (.845, y, z - .012, .026, .074), (.885, y, z - .034, .020, .06), (.895, y, z - .05, .014, .045)], skin, 3, max(6, A - 2)), only(f"hand_{sd}"))
-        th = geo.sweep([(.725, y - .03, z - .004), (.765, y - .062, z - .014), (.805, y - .074, z - .028)], .0125, 6, skin, taper=lambda t: 1 - .3 * t)
-        th.slot, th.smooth = 3, 80
-        put(th, only(f"hand_{sd}"))
-        if seg >= 30:                                             # ultra: fingers, nails, cuffs
-            for i, (dy, l) in enumerate(((-.030, .082), (-.010, .092), (.010, .086), (.029, .068))):  # noqa: E741
-                fg = geo.sweep([(.828, y + dy, z - .010), (.828 + l * .45, y + dy * 1.05, z - .013), (.828 + l * .8, y + dy * 1.05, z - .026), (.828 + l, y + dy, z - .042)], .0098, 10, skin, taper=lambda t: 1.02 - .30 * t)
-                fg.slot, fg.smooth = 3, 80
-                put(fg, only(f"hand_{sd}"))
+        if seg > 8:
+            for kind, g_, w_ in hands.mesh(seg, .9 if f else 1):
+                fn = lambda P, w_=w_, sd=sd: named(w_(P * [1 if sd == "l" else -1, 1, 1]), sd, len(P))  # noqa: E731
+                if kind == "skin":
+                    m = geo.loft(g_, skin)
+                    m.slot = 3
+                else:                                             # a nail: a flat shell on the back of the finger
+                    c, d, q = g_
+                    d = d / np.linalg.norm(d)
+                    top = np.array([0, 0, 1.]) - d * d[2]
+                    top /= np.linalg.norm(top)
+                    m = geo.sphere(1, 12, 8, "Plastic#e2b79c")
+                    M = np.stack([d * q * .95, np.cross(top, d) * q * .72, top * q * .30], 1)
+                    for v in m.bm.verts:
+                        v.co = tuple(c + top * q * .78 + M @ np.array(v.co))
+                    m.slot = 0
+                m.smooth = 80
+                put(m, fn)
+        else:                                                     # far away: a mitten that closes, and a thumb
+            put(limb([(.70, y, z, .036, .05), (.745, y - .004, z - .002, .032, .083), (.80, y - .002, z - .004, .030, .084), (.845, y, z - .008, .024, .074), (.885, y, z - .012, .018, .06), (.900, y, z - .014, .012, .045)], skin, 3, 8), lambda P, sd=sd: blend(np.abs(P[:, 0]), [(f"hand_{sd}", None), (f"middle_01_{sd}", .818), (f"middle_02_{sd}", .852)], .012))
+            th = geo.sweep([(.725, y - .03, z - .004), (.765, y - .058, z - .020), (.800, y - .078, z - .040)], .0125, 6, skin, taper=lambda t: 1 - .3 * t)
+            th.slot, th.smooth = 3, 80
+            put(th, only(f"thumb_01_{sd}"))
+        if seg >= 30:                                             # ultra: cuffs
             cf = limb([(.368, y, z - .004, .122 * k, .126 * k), (.392, y, z - .004, .122 * k, .126 * k)], shirt, 1, A)
             put(cf, arm(sd))
         lx = .105
@@ -294,7 +319,7 @@ def low(lean, armsfree=True):
 def armed(clips):
     """Standing and walking with a pistol in both hands or a long gun at the shoulder: legs from Idle and Walk, arms by two-bone IK to the grips."""
     out = {}
-    for n, turn, grip in (("Gun", 0, {"r": (-.03, -.47, 1.36), "l": (.03, -.45, 1.33)}), ("Rifle", -14, {"r": (-.12, -.27, 1.28), "l": (-.075, -.52, 1.33)})):
+    for n, turn, grip in (("Gun", 0, {"r": (-.03, -.47, 1.36), "l": (.03, -.45, 1.33)}), ("Rifle", -34, {"r": (-.12, -.27, 1.28), "l": (-.075, -.52, 1.33)})):
         for m, base in ((n, "Idle"), (n + "Walk", "Walk"), (n + "Crouch", "_still"), (n + "Creep", "_creep")):
             if base not in clips:
                 continue
@@ -335,8 +360,8 @@ def main():
         for pose, mv in fr:
             pose = {b: (rig.rot(*q) if isinstance(q, tuple) else q) for b, q in pose.items()}
             fk = sk.fk(pose, mv)
-            m = np.zeros((len(BONES), 3, 4), np.float32)
-            for i, b in enumerate(BONES):
+            m = np.zeros((len(BODY), 3, 4), np.float32)
+            for i, b in enumerate(BODY):
                 R, H = fk[b]
                 m[i, :, :3] = C @ R @ C.T
                 m[i, :, 3] = C @ (H - R @ sk.J[b])
@@ -365,13 +390,19 @@ def main():
         P = np.stack([V["p"][:, 0], -V["p"][:, 2], V["p"][:, 1]], 1).astype(float)
         models[n] = e
         print(n, [q[3] // 3 for q in e["lod"]], "tris")
+    W26 = np.zeros((len(W), len(BODY)))                                # the check knows the body only: fingers count as the hand
+    for i, b in enumerate(BONES):
+        while b in UP:
+            b = UP[b]
+        W26[:, BODY.index(b)] += W[:, i]
     for n, c in clips.items():
-        r = anim.check(sk, c, P, W)
+        r = anim.check(sk, c, P, W26)
         print(f"{n:6s} {info[n]['frames']:4d} frames", r["issues"])
     V, I, W = np.concatenate(Vs), np.concatenate(Is), np.concatenate(Ws)
     paths.squeeze(("u_" if ULTRA else "") + "people.pack", V.tobytes() + I.tobytes() + W.tobytes())
-    J = {b: [float(x) for x in C @ sk.J[b]] for b in BONES}
-    (paths.OUT / (("u_" if ULTRA else "") + "people.json")).write_text(json.dumps({"vertices": len(V), "indices": len(I), "models": models, "bones": BONES, "joints": J, "clips": info, "frames": len(M), "fps": anim.FPS}, separators=(",", ":")))
+    J = {b: [round(float(x), 5) for x in C @ sk.J[b]] for b in BODY}
+    E = [[b, BONES.index(p), *[round(float(x), 5) for x in C @ j]] for b, p, j in hands.EXTRA]
+    (paths.OUT / (("u_" if ULTRA else "") + "people.json")).write_text(json.dumps({"vertices": len(V), "indices": len(I), "models": models, "bones": BODY, "extra": E, "joints": J, "clips": info, "frames": len(M), "fps": anim.FPS}, separators=(",", ":")))
     print("people", len(V), "vertices;", len(M), "frames;", len(BONES), "bones")
 
 

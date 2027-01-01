@@ -1,6 +1,7 @@
 // Guns: numbers, the straight shot through the city, holding and firing. Hits knock people down; there is no blood.
 import { ARMS } from './arms.js';
 import { A } from './assets.js';
+import { shot } from './grip.js';
 import { clamp, wrap } from './util.js';
 
 /** rate = seconds between shots; spread in radians; muzzle = distance from the grip; cost of the gun and of one box of cartridges */
@@ -41,12 +42,6 @@ export function trace(g, o, d, far, side = 'player') {
     for (const p of g.gang.targets()) if (!p.down) see(post(o, d, p.x, p.y + .75, p.y + 1.85, p.z, .27), 'target', p);
   } else if (!g.player.car) see(man(o, d, g.player), 'player', g.player);
   return b;
-}
-
-/** Matrix of a gun in the right hand of somebody, muzzle along yaw and pitch. */
-export function hold(p, joint, yaw, pitch) {
-  const h = p.held('hand_r', [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...joint, 1]), c = Math.cos(yaw), s = Math.sin(yaw), a = Math.cos(pitch), b = Math.sin(pitch), f = [s * a, b, c * a];
-  return [c, 0, -s, 0, -s * b, a, -c * b, 0, ...f, 0, h[12] + f[0] * .08, h[13] + f[1] * .08, h[14] + f[2] * .08, 1];
 }
 
 /** Flash, smoke, sound and the bright line of one shot. */
@@ -105,6 +100,7 @@ export function fire(g, p, id) {
     ends.push(q);
     if (h.kind) land(g, h, q, w, G);
   }
+  shot(p);
   flash(g, id, p.gunMat(), ends);
   C.pitch = clamp(C.pitch - G.kick, -.75, 1.25); C.shakeV = Math.min(.5, C.shakeV + G.kick * 1.6);
   if (!g.gang.quiet(p)) { g.crime(.14, p.x, p.z); }
@@ -123,7 +119,7 @@ export function reload(g, p, id) {
 
 /** Somebody of the gang shoots at the player. acc 0..1 */
 export function shootAt(g, t, id, acc) {
-  const G = GUNS[id], p = g.player, m = t.gunMat(), q = p.car ?? p, o = { x: t.x, y: t.y + 1.42, z: t.z }, hit = Math.random() < acc, k = hit ? .1 : .9;
+  const G = GUNS[id], p = g.player, m = (shot(t), t.gunMat()), q = p.car ?? p, o = { x: t.x, y: t.y + 1.42, z: t.z }, hit = Math.random() < acc, k = hit ? .1 : .9;
   const x = q.x + R() * k * 2 - o.x, y = q.y + (p.car ? .9 : p.low ? .7 : 1.15) + R() * k - o.y, z = q.z + R() * k * 2 - o.z, l = Math.hypot(x, y, z), d = { x: x / l, y: y / l, z: z / l }, h = trace(g, o, d, G.far, 'thug');
   const e = { x: o.x + d.x * h.t, y: o.y + d.y * h.t, z: o.z + d.z * h.t };
   if (h.kind === 'player') p.shot(G.n > 1 ? clamp(26 - h.t, 6, 18) : id === 'rifle' ? 4 : 6); else if (h.kind === 'car') { h.q.damage(g, 2.2, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 3); } else if (h.kind === 'wall') g.fx.dust(e.x, e.y, e.z, .25, 1);

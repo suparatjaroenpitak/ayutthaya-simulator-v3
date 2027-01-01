@@ -64,7 +64,7 @@ GRAIN = lambda a, b: (b, a)                                                 # no
 
 class K:
     def __init__(s, length, x0, x1, gx, gy):
-        s.k, s.gx, s.gy, s.x1, s.o, s.up = length / (x1 - x0), gx, gy, x1, [], 0
+        s.k, s.gx, s.gy, s.x1, s.o, s.up, s.trig = length / (x1 - x0), gx, gy, x1, [], 0, None
         s.len = length
 
     def y(s, px):
@@ -172,6 +172,7 @@ class K:
         """Trigger guard with the trigger in it."""
         s.s([(x0, y0, .5), (x1, y0, .5), (x1 - 2, y1, 9), (x0 + 3, y1, 9)], w, m, .0015, [[(x0 + t, y0 + .6, 2), (x1 - t, y0 + .6, 2), (x1 - t - 1.5, y1 - t, 7), (x0 + t + 2, y1 - t, 7)]])
         x, h = tr or x0 + (x1 - x0) * .42, (y1 - y0)
+        s.trig = x + 2, y0 + h * .45
         s.s([(x - 2, y0 - 1), (x + 2.4, y0 - 1), (x + 1.4, y0 + h * .35), (x + 3.4, y0 + h * .68), (x + 1.6, y0 + h * .72), (x - 1.8, y0 + h * .4)], .007, steel or STL, .001, (), 2)
 
     def grip(s, P, w, m, x=None, chk=None, step=3, b=.004, screw=(), d=None):
@@ -1165,6 +1166,7 @@ def svd():
 LIST = [(1, "m1911", m1911), (2, "m17", m17), (3, "m3", m3), (4, "thompson", thompson), (5, "m1carbine", m1carbine), (6, "garand", garand), (7, "bar", bar), (8, "m14", m14), (9, "m60", m60), (10, "m16", m16),
         (11, "m4", m4), (12, "m7", m7), (13, "m24", m24), (14, "m110", m110), (15, "m107", m107), (16, "nagant", nagant), (17, "tt33", tt33), (18, "makarov", makarov), (19, "mosin", mosin), (20, "svt40", svt),
         (21, "sks", sks), (22, "ppd40", lambda: ppsh(True)), (23, "ppsh41", lambda: ppsh(False)), (24, "pps43", pps43), (25, "dp27", dp27), (26, "rpd", rpd), (27, "pkm", pkm), (28, "ak47", lambda: ak(28)), (29, "svd", svd), (30, "ak74", lambda: ak(30))]
+TRIG = {"m1911": (233, 165), "m17": (713, 166), "nagant": (238, 172), "tt33": (729, 150), "makarov": (1233, 152), "thompson": (251.5, 368), "m107": (1103, 992)}   # front of the trigger, where the finger lies
 UP = {"m1911": 115, "m17": 113, "m3": 122}
 
 
@@ -1178,7 +1180,7 @@ def add(P):
         for g in k.o:
             g.bm.free()
         L = k.len
-        P.add(name, lambda fn=fn: fn().o, "tool", l1=(.022 * L, .32), l2=(.07 * L, .14), reach=.22, gun=no, muzzle=round(-k.y(k.x1), 3), up=round(k.z(k.up or UP[name]), 3))
+        P.add(name, lambda fn=fn: fn().o, "tool", l1=(.022 * L, .32), l2=(.07 * L, .14), reach=.22, gun=no, muzzle=round(-k.y(k.x1), 3), up=round(k.z(k.up or UP[name]), 3), trig=[round(-k.y((TRIG.get(name) or k.trig)[0]), 4), round(k.z((TRIG.get(name) or k.trig)[1]), 4)])
     t = things
     P.add("gunboard", lambda: [t.bx(0, 0, 0, 5.5, .03, 2.36, "Wood#4a3322"), *[t.bx(0, -.018, .02 + .1 * i, 5.44, .012, .088, "Wood#6b4a30", .003) for i in range(23)], *[t.bx(s * 2.75, -.01, -.03, .07, .07, 2.42, "Wood#3a2617", .006) for s in (-1, 1)],
                                *[t.bx(0, -.01, z, 5.57, .07, .07, "Wood#3a2617", .006) for z in (-.05, 2.34)], *[t.cyl(.007, .05, x, -.02, z, "Steel#a8acb0", n(8, 16), None, "Y").move(0, -.05, 0) for x in np.linspace(-2.5, 2.5, 21) for z in (.57, 1.17, 1.77)]], "tool", l1=(.02, .6), l2=(.3, .5), reach=.4)

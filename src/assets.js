@@ -1,5 +1,6 @@
 // Loads the packs made by tools/*.py and builds the one material that everything in the city shares.
 import * as THREE from 'three';
+import { prepare } from './grip.js';
 
 export const U = { uNight: { value: 0 }, uIn: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uMetal: { value: [] }, uRel: { value: [] }, uTile: { value: [] }, uPom: { value: 0 }, uWet: { value: 0 }, uDith: { value: -1 }, uAge: { value: 1 }, uNoise: { value: null } };
 { const d = new Uint8Array(65536); let s = 7; for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; d[i] = s >> 16; } const t = U.uNoise.value = new THREE.DataTexture(d, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
@@ -183,12 +184,14 @@ export async function loadAll(progress, small = false) {
       A.clips = info.clips;
       A.bones = info.bones;
       A.joints = info.joints;
-      const w = info.bones.length * 3;
-      A.boneData = new Float32Array(clips);
-      const t = new THREE.DataTexture(A.boneData, w, info.frames, THREE.RGBAFormat, THREE.FloatType);
+      const b = prepare(info, clips);
+      A.boneData = b.data;
+      A.frames = info.frames;
+      A.extra = info.extra;
+      const t = new THREE.DataTexture(A.boneData, b.width, b.height, THREE.RGBAFormat, THREE.FloatType);
       t.needsUpdate = true;
       U.uBones.value = t;
-      A.boneW = w;
+      A.boneW = b.width;
     }
   }
 }

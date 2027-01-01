@@ -5,8 +5,9 @@ import { mul, Person, turn } from './actors.js';
 import { baht } from './farm.js';
 import { FOLK } from './farmdata.js';
 import { BOSS, BOUNTY, CUT, DARK, FROM, GANG, PEOPLE, SITES } from './gangdata.js';
-import { GUNS, hold, LICENCE, shootAt, VEST } from './guns.js';
+import { GUNS, LICENCE, shootAt, VEST } from './guns.js';
 import * as M from './map.js';
+import { gunAt } from './grip.js';
 import { gunIcon } from './ui.js';
 import { lin, mat } from './util.js';
 
@@ -21,7 +22,9 @@ export class Thug extends Person {
     this.shirt = lin(boss ? 0xf0ece0 : [0x17181b, 0x2a1418, 0x1d2226][Math.floor(Math.random() * 3)]); this.pants = lin(boss ? 0xe6e0d0 : 0x14161a);
   }
 
-  gunMat() { return hold(this, A.joints.hand_r, this.yaw, this.aim ? this.pitch : -.9); }
+  wield() { return this.gun && this.hp > 0 ? { id: this.arm ?? this.gun, aim: this.aim, pitch: this.pitch, load: 0 } : null; }
+
+  gunMat() { return gunAt(this); }
 
   gear(w) {
     if (this.hp <= 0) return;
@@ -114,6 +117,9 @@ export class Gang {
     const g = this.g, L = M.items.filter((o) => o.m === 'warehouse' && !o.dark);
     g.ui.list(() => ({ h: 'หมายจับที่เหลือ', sub: `ส่งตัวไปแล้ว ${this.stats.bounty} กลุ่ม`, rows: [{ t: `ลูกน้องเก่าของ${GANG} <b>${baht(BOUNTY)}</b>`, d: 'ซ่อนตัวอยู่ในโกดังแห่งหนึ่ง มีปืน', b: [[this.bounty ? 'ยกเลิก' : 'รับหมายจับ', () => { this.clear(); this.bounty = this.bounty ? null : { i: L[Math.floor(Math.random() * L.length)].i, left: 5 }; g.ui.close(); }]] }] }));
   }
+
+  /** One opponent, for the tests. */
+  someone(p, gun) { return new Thug('man', p, gun, false); }
 
   /** The place where something happens now: {o, s} */
   get site() {

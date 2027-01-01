@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import * as Dr from './doors.js';
 import { A, ALL, loadAll, loadDense, loadUltra, dropUltra, mobileSet, sharper, SMALL, U } from './assets.js';
 import { Post } from './post.js';
+import { solve } from './grip.js';
 import { GUNS, reload } from './guns.js';
 import { clamp, damp, lerp, LEVEL, NAMES, mat, wrap } from './util.js';
 
@@ -499,7 +500,7 @@ async function main() {
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
   try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low' || (g.set.q === 'mob' && MEM < 6)); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
   const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga, Bl, Na] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js'), import('./blood.js'), import('./nav.js')]);
-  M = g.M = map; g.A = A; g.GUNS = GUNS;
+  M = g.M = map; g.A = A; g.GUNS = GUNS; g.solve = solve;
   await D.Destroy.init();
   g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad; g.Person = Ac.Person;
   g.ui = new Ui.Ui(g); g.ui.progress(.9);

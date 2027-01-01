@@ -329,6 +329,46 @@ const T = {
     const c = await ev(() => [game.player.money, game.farm.debt, Math.hypot(game.player.x - game.jobs.home.x, game.player.z - game.jobs.home.z) < 9]);
     ok(c[0] === 4321 && c[1] === 20000 && c[2], 'old save', c);
   },
+  /** Hands on all guns: both wrists meet their arms, the index finger reaches the trigger and pulls it, nothing is torn or bent too far; standing, walking, crouched, aiming up and down, loading; the gang too. */
+  async grip({ p, ev }) {
+    await p.waitForFunction(() => !game.A.models.ak47.wait);
+    const r = await ev(() => {
+      const g = game, q = g.player, J = g.A.joints, B = [...g.A.bones, ...g.A.extra.map((e) => e[0])], X = Object.fromEntries(g.A.extra.map((e) => [e[0], e.slice(2)])), n = g.near(700, -188), e = g.M.along(n.e, 20), bad = [], far = {}, wr = {}, all = { n: 0, miss: 0, pulled: 0, bend: 0, tip: 0 };
+      g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; q.licence = true; go(e[0], e[1], Math.atan2(e[2], e[3]));
+      const at = (m, v) => [0, 4, 8].map((i) => m[i] * v[0] + m[i + 1] * v[1] + m[i + 2] * v[2] + m[i + 3]), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      const look = (w, k, what) => {
+        const s = g.solve(w), M = (b) => s.B.subarray(B.indexOf(b) * 12, B.indexOf(b) * 12 + 12), o = []; all.n++;
+        if (!s.B.every(Number.isFinite)) return bad.push([k, what, 'nan']);
+        for (const c of ['l', 'r']) {
+          const u = M('upperarm_' + c), l = M('lowerarm_' + c), h = M('hand_' + c), t = M('twist_' + c), L = J['lowerarm_' + c], H = J['hand_' + c];
+          o.push(d(at(u, L), at(l, L)), d(at(l, H), at(h, H)), d(at(t, H), at(h, H)), d(at(M('clavicle_' + c), J['upperarm_' + c]), at(u, J['upperarm_' + c])));
+          for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) for (let i = 1; i < 4; i++) { const b = f + '_0' + i + '_' + c, m = M(b); o.push(d(at(i > 1 ? M(f + '_0' + (i - 1) + '_' + c) : h, X[b]), at(m, X[b])), Math.abs(Math.hypot(m[0], m[4], m[8]) - 1)); }
+          const w = Math.acos(Math.min(1, l[0] * h[0] + l[4] * h[4] + l[8] * h[8])) * 57.3; if (w > 75) { const z = c + ' ' + what + ' ' + k; wr[z] = Math.max(wr[z] ?? 0, Math.round(w)); } all.bend = Math.max(all.bend, w);
+        }
+        const gap = Math.max(...o); if (gap > .004) bad.push([k, what, 'gap', o.indexOf(gap), +gap.toFixed(4)]);
+        all.miss = Math.max(all.miss, s.miss); if (s.pulled > all.pulled) { all.pulled = s.pulled; all.at = k + ' ' + what; } return { s, M };
+      };
+      for (const k in g.GUNS) {
+        Object.assign(q.guns[k], { own: true, mag: g.GUNS[k].mag }); q.ammo[k] = 90; q.take(q.toolOf(k)); q.low = false; q.aimT = 0;
+        const go1 = (what, t, inp, pitch = .05) => { g.cam.pitch = pitch; run(t, inp); return look(q, k, what); };
+        go1('low', .5, {}); go1('run', .3, { z: 1 }); go1('half', .1, { aim: true }); const a = go1('aim', .6, { aim: true }); go1('up', .5, { aim: true }, -.7); go1('down', .5, { aim: true }, .8); go1('walk', .4, { aim: true, z: 1 });
+        // the tip of the index finger in front of the trigger, and the way it goes when the gun fires
+        const tr = g.A.models[k].trig, rest = X.index_03_r.map((v, i) => v + (v - X.index_02_r[i]) * .6), tip = (z) => { const m = z.s.G, v = at(z.M('index_03_r'), rest), w = [v[0] - m[3], v[1] - m[7], v[2] - m[11]]; return [0, 1, 2].map((i) => m[i] * w[0] + m[4 + i] * w[1] + m[8 + i] * w[2]); };
+        q.gr.pull = 0; const z0 = tip(g.solve(q) && look(q, k, 'rest')); q.gr.pull = 1; const z1 = tip(look(q, k, 'pull')), move = d(z0, z1);
+        if (tr) { const w = d(z1, [0, tr[1], tr[0]]); far[k] = +(w * 1000).toFixed(0); all.tip = Math.max(all.tip, w); }
+        if (move < .001 || move > .025 || z1[2] > z0[2]) bad.push([k, 'trigger', move, z0, z1]);
+        q.low = true; go1('crouch', .5, { aim: true }); go1('creep', .4, { aim: true, z: 1 }); q.low = false;
+        q.reloadT = g.GUNS[k].load; q.loading = k; for (let i = 0; i < 4; i++) go1('load' + i, g.GUNS[k].load * .22, { aim: true }); q.reloadT = 0;
+      }
+      // the gun points where the player aims
+      run(.6, { aim: true }); g.cam.pitch = .3; run(.6, { aim: true }); const m = q.gunMat(), dir = Math.hypot(m[8] - Math.sin(q.yaw) * Math.cos(-.25), m[9] - Math.sin(-.25), m[10] - Math.cos(q.yaw) * Math.cos(-.25));
+      // more people with guns than free rows: the others use their clips
+      const T = g.gang.someone, P = Array.from({ length: 40 }, (_, i) => { const t = T({ x: q.x + i % 8 - 4, y: q.y, z: q.z + Math.floor(i / 8) + 2 }, ['pistol', 'shotgun', 'rifle'][i % 3]); t.aim = i % 2 > 0; t.play(i % 2 ? 'Gun' : 'Idle'); for (let j = 0; j < 9; j++) t.tick(.05); look(t, t.arm, 'gang'); return t; });
+      g.gang.thugs.push(...P); g.render(.02); const ids = Object.values(g.world.batches).filter((b) => b?.skin && b.n).flatMap((b) => Array.from(b.mesh.geometry.attributes.iAnim.array.slice(0, b.n * 4)).filter((_, i) => i % 4 === 1)), solved = new Set(ids.filter((v) => v >= g.A.frames)).size; g.gang.thugs.length = 0;
+      return { bad: bad.slice(0, 6), nb: bad.length, wr: Object.entries(wr).sort((a, b) => b[1] - a[1]).slice(0, 12).join(' | '), wn: Object.keys(wr).length, all, far, dir, solved, rows: g.A.boneData.length / g.A.boneW / 4 - g.A.frames };
+    });
+    ok(!r.nb && r.all.n > 33 * 15 && r.all.miss < .003 && r.all.pulled < .16 && r.all.bend < 97 && r.all.tip < .024 && r.dir < .03 && r.rows === 32 && r.solved === 32, 'hands on the guns', r);
+  },
   /** The thirty guns of the sheets: every one can be bought, held, fired and filled again; bag, shop room, gang and saves know them. */
   async arms({ p, ev }) {
     const shot = async (n) => { if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `arms_${n}.png`), timeout: 60000 }).catch((e) => console.log(String(e).slice(0, 200))); };

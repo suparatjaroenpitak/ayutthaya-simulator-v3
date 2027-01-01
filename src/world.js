@@ -1,6 +1,7 @@
 // Draws the static city: ground, roads, water, sky and all placed items (instanced, three detail levels, culled by 125 m cells).
 import * as THREE from 'three';
 import { Fine } from './fine.js';
+import { begin as handsFree } from './grip.js';
 import { A, Batch, NOISE, U, cityMaterial } from './assets.js';
 import * as M from './map.js';
 import { clamp, hash2, lerp, noise2, smooth } from './util.js';
@@ -380,6 +381,7 @@ export class World {
   begin(camera) {
     this.eye = camera.position;
     this.fine.tick();
+    handsFree();
     for (const k in this.batches) this.batches[k]?.begin();
     this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const cx = camera.position.x, cz = camera.position.z, D = this.detail, E = D * (D < .7 ? .55 : 1) * this.thrift, hi = this.hi * this.thrift;                  // phones change to the lighter levels sooner, but see as far

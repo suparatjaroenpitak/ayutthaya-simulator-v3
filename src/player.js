@@ -1,7 +1,8 @@
 // The player: walking, swimming, driving, tools, needs, crime.
 import { A } from './assets.js';
 import { mul, nearestRoad, Person, turn } from './actors.js';
-import { fire, GUNS, hold } from './guns.js';
+import { gunAt } from './grip.js';
+import { fire, GUNS } from './guns.js';
 import * as M from './map.js';
 import { clamp, damp, lerp, lin, wrap } from './util.js';
 
@@ -34,7 +35,10 @@ export class Player extends Person {
 
   get aiming() { return !!this.gun && !this.car && this.down <= 0 && (this.aimT > 0 || (this.g.input.touch ? this.g.gang.fight : !!this.g.I?.aim)); }
 
-  gunMat() { const a = this.aiming; return hold(this, A.joints.hand_r, this.yaw, a ? (this.reloadT > 0 ? -.7 : this.aimT > 0 ? this.gunP : -this.g.cam.pitch + .05) : -.95); }
+  /** The gun in the hands: read by grip.js, which bends arms and fingers around it. load = 0..1 while cartridges go in. */
+  wield() { return this.gun && !this.car && this.down <= 0 && !this.prop && this.clip !== 'Swim' ? { id: this.gunId, aim: this.aiming, pitch: this.aimT > 0 ? this.gunP : clamp(-this.g.cam.pitch + .05, -1, 1), load: this.reloadT > 0 ? clamp(1 - this.reloadT / GUNS[this.loading].load, .001, 1) : 0 } : null; }
+
+  gunMat() { return gunAt(this); }
 
   /** What the body does with a gun in the hands. */
   gunClip(G) { const v = this.speed > .4; return G.clip + (this.low ? (v ? 'Creep' : 'Crouch') : v ? 'Walk' : ''); }
@@ -207,7 +211,7 @@ export class Player extends Person {
     if (this.prop) { const J = A.joints.hand_r; world.batch(this.prop, 0).push(this.held('hand_r', [...LAY, J[0] - .10, J[1] - .035, J[2] + .02, 1])); return; }
     if (this.busy > 0 && ['Hoe', 'Plant', 'Water', 'Reap', 'Wai'].includes(this.clip)) return;
     const T = TOOLS[this.tool].id;
-    if (this.gun) { world.hand(T, 0)?.push(this.gunMat()); return; }
+    if (this.gun) { const m = this.gunMat(); if (m) world.hand(T, 0)?.push(m); return; }
     if (T === 'fist' || (T === 'bomb' && this.busy > .2 && this.busy < .55)) return;
     const J = A.joints[T === 'launcher' ? 'spine_05' : 'hand_r'];
     if (T === 'launcher') {
