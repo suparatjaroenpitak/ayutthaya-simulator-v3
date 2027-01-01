@@ -6,6 +6,7 @@ import { Person, Vehicle } from './actors.js';
 import CONFIG from './online.config.js';
 import { FLEET } from './fleet.js';
 import { CAST } from './people.js';
+import { BLOW } from './player.js';
 import { clamp, lin, wrap } from './util.js';
 import { Voice } from './voice.js';
 import * as M from './map.js';
@@ -30,7 +31,7 @@ const reason = (e) => WHY[e?.code] ?? (/permission/i.test(e?.code + e?.message) 
 
 /** Someone else's player: a few positions with their time, played back a moment later so that movement is smooth. */
 class Other {
-  constructor(id) { this.id = id; this.q = []; this.man = new Person('man', 0, 0); this.man.keep = true; this.car = null; this.said = ''; }
+  constructor(id) { this.id = id; this.q = []; this.man = new Person('man', 0, 0); this.man.keep = true; this.car = this.left = null; this.said = ''; }
 
   look(v) { [this.man.kind, this.man.shirt] = looks(v); }
 
@@ -51,16 +52,24 @@ class Other {
   update(dt, now) {
     const Q = this.q, t = now - LATE;
     if (!Q.length) return;
+    // no news for a moment: a little further the same way, then back to the last place that is known (who stopped sends nothing more)
     while (Q.length > 2 && Q[1].t <= t) Q.shift();
-    const a = Q[0], b = Q[1] ?? a, u = b === a ? 0 : clamp((t - a.t) / Math.max(1, b.t - a.t), 0, 1.6), m = u > .5 ? b : a, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, y = a.y + (b.y - a.y) * Math.min(1, u), yaw = a.yaw + wrap(b.yaw - a.yaw) * Math.min(1, u);
+    const a = Q[0], b = Q[1] ?? a, k = b === a ? 0 : Math.max(0, (t - a.t) / Math.max(1, b.t - a.t)), u = k > 1.6 ? Math.max(1, 2.2 - k * .375) : k, m = u > .5 ? b : a, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, y = a.y + (b.y - a.y) * Math.min(1, u), yaw = a.yaw + wrap(b.yaw - a.yaw) * Math.min(1, u);
     if (m.car) {
-      if (this.car?.kind !== m.car) { this.car = new Vehicle(m.car, x, z, yaw, [1, 1, 1]); this.car.driver = this.man; }
-      const c = this.car;
+      if (this.car?.kind !== m.car) { this.car = this.left?.kind === m.car ? this.left : new Vehicle(m.car, x, z, yaw, [1, 1, 1]); this.car.driver = this.man; this.car.other = true; this.left = null; Object.assign(this.car, { x, z }); }
+      const c = this.car, sx = (x - c.x) / Math.max(dt, .001), sz = (z - c.z) / Math.max(dt, .001), sp = Math.hypot(sx, sz), s = Math.min(1, (Math.abs(m.v) + 2) / (sp || 1));      // the speed it really moves with here: a car that waits for news hurts nobody
+      c.vx = sx * s; c.vz = sz * s;
       c.c = [16, 8, 0].map((s) => (((m.c >> s) & 255) / 255) ** 2);
       Object.assign(c, { x, z, y, yaw, v: m.v, steer: m.st });
       c.spin += c.v * dt / (c.m.wheels[0]?.[1] ?? 1);
       c.seat(this.man);
-    } else { this.car = null; Object.assign(this.man, { x, z, y, yaw }); this.man.play(m.clip, m.v || 1); }
+    } else {
+      if (this.car) { this.left = this.car; Object.assign(this.left, { driver: null, v: 0, vx: 0, vz: 0, steer: 0 }); this.car = null; }      // the car stays where it was left
+      if (this.left && Math.hypot(this.left.x - x, this.left.z - z) > 120) this.left = null;
+      const man = this.man; Object.assign(man, { x, z, y, yaw });
+      if (m.clip === man.clip && BLOW.test(m.clip) && m.v !== man.rate) { man.t = 0; man.last = man.clip; }                                // the same blow once more
+      man.play(m.clip, m.v || 1);
+    }
     this.man.tick(dt);
     this.x = x; this.z = z; this.y = y;
   }
@@ -71,7 +80,7 @@ const LOBBY = 'krungkao-lobby', DO = { t: 'till', w: 'water', r: 'reap' };
 
 export class Online {
   constructor(g) {
-    this.g = g; this.on = false; this.others = new Map(); this.user = null; this.n = 0; this.off = []; this.at = 0; this.skew = 0;
+    this.g = g; this.on = false; this.others = new Map(); this.cars = []; this.folk = []; this.user = null; this.n = 0; this.off = []; this.at = 0; this.skew = 0;
     this.me = { name: '', shirt: 6, open: true, ...g.set.net, kind: Math.max(0, LOOKS.findIndex((l) => l[0] === g.player.kind)) };
     const ui = document.getElementById('ui').querySelector('#hud');
     ui.insertAdjacentHTML('beforeend', `<div id="names"></div><div id="net" class="hide"></div><div id="say" class="hide"></div><button id="mic" aria-label="กดค้างเพื่อพูด">${MIC}<span>${g.input.touch ? 'พูด' : '<kbd>P</kbd> พูด'}</span></button>`);
@@ -290,8 +299,43 @@ export class Online {
     return null;
   }
 
+  // ---------------------------------------------------------------- friends are solid and can hurt each other
+  /** Nobody walks through a friend. Only the own player moves: the friend's computer does the same there. */
+  bump(p) {
+    for (const o of this.folk) {
+      if (o.clip === 'Fall' || o.clip === 'Lie' || Math.abs(o.y - p.y) > 1.5) continue;
+      const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
+      if (d >= .62) continue;
+      const a = d > .01 ? Math.atan2(dx, dz) : this.seat * 1.57; p.x = o.x + Math.sin(a) * .62; p.z = o.z + Math.cos(a) * .62;
+      this.g.phys.walls(p, .36, p.y + .52, p.y + 1.7);
+    }
+  }
+
+  /** A blow of this player lands at x, z. The friend's computer decides about the health there. It travels in the field of the farm help, with numbers from 200 on. */
+  strike(x, z, r, k, n) {
+    if (!this.on || !this.g.net) return false;
+    let b = null, m = r;
+    for (const o of this.others.values()) { const q = o.man, d = Math.hypot(q.x - x, q.z - z); if (o.in && !o.car && o.x !== undefined && o.seat >= 0 && q.clip !== 'Fall' && q.clip !== 'Lie' && d < m && Math.abs(q.y - this.g.player.y) < 1.5) { m = d; b = o; } }
+    if (!b) return false;
+    this.n = (this.n + 1) % 99999; this.put({ h: `${this.n}-${b.seat}-${k}-${200 + n}` });
+    const p = this.g.player, l = Math.hypot(b.x - p.x, b.z - p.z) || 1; this.g.blood.hit(b.man, n / 45, { x: (b.x - p.x) / l, z: (b.z - p.z) / l });
+    return true;
+  }
+
+  /** A friend hit this player. Nothing is believed that is too far away, too often or too hard. */
+  struck(o, k, n) {
+    const g = this.g, p = g.player, now = performance.now(), l = o.q[o.q.length - 1], dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
+    if (!o.in || o.car || p.car || p.down > 0 || p.hp <= 0 || g.paused || g.losing || !(Math.min(d, l ? Math.hypot(p.x - l.x, p.z - l.z) : d) < 4.5) || Math.abs(o.y - p.y) > 2.5 || now - (o.blowT ?? -9e9) < 250) return;
+    o.blowT = now; n = clamp(n, 1, 30) || 1;
+    g.sound.hit(p, k === 'w' ? .8 : .6); g.shake(.2, p);
+    if (k === 'w' || n > 20) p.fall(dx / d * 4, dz / d * 4, n); else { p.hurt(n); p.speed = 0; const q = { x: p.x + dx / d * .25, z: p.z + dz / d * .25 }; g.phys.walls(q, .36, p.y + .52, p.y + 1.7); p.x = q.x; p.z = q.z; }
+    if (now - (o.foe ?? -9e9) > 8000) g.ui.toast(k === 'w' ? `${o.name} เตะคุณ!` : `${o.name} ต่อยคุณ!`);
+    o.foe = now;
+  }
+
   /** A friend worked on our farm: checked here, because only this computer knows the real state of the field. */
   helped(o, [, seat, k, i]) {
+    if (+i >= 200) { if (+seat === this.seat && DO[k]) this.struck(o, k, +i - 200); return; }
     const F = this.g.farm, t = F.tiles[+i], n = DO[k];
     if (+seat !== this.seat || !t?.p.own) return;
     if (n === 'till' ? t.till : n === 'water' ? !t.c || t.w > .45 : n === 'reap' ? !F.ripe(t) : true) return;
@@ -305,6 +349,7 @@ export class Online {
     const now = performance.now(), v = this.voice, L = this.on ? [...(v.live ? ['คุณ'] : []), ...[...this.others.values()].filter((o) => o.mic && !v.muted.has(o.id)).map((o) => o.name)] : [];
     const t = this.on && this.g.net ? `<b>ห้อง ${this.code}</b> · ${this.others.size + 1}/${SEATS} คน${this.up ? '' : ' · กำลังต่อใหม่…'}${L.length ? `<br>${MIC} ${esc(L.join(', '))}` : ''}` : '';
     if (this.text !== t) { this.text = t; this.elNet.innerHTML = t; this.elNet.classList.toggle('hide', !t); document.body.classList.toggle('online', !!t); document.body.classList.toggle('talking', !!v?.live); }
+    this.cars = []; this.folk = [];
     if (!this.on) { this.t0 = now; return; }
     if (this.up && this.sent && now - this.sent > SEND) {
       const p = this.state(), o = {};
@@ -312,14 +357,19 @@ export class Online {
       if (this.in && now - (this.sentF ?? 0) > 1000) { this.sentF = now; const f = this.g.farm.pack(); if (f !== this.lastF) o.f = this.lastF = f; }
       if (Object.keys(o).length || now - this.sent > BEAT) { this.sent = now; this.put(o); }
     }
-    for (const [k, o] of this.others) { if (now - o.seen > GONE) this.drop(k); else if (o.in) o.update(dt, now); }
+    for (const [k, o] of this.others) { if (now - o.seen > GONE) this.drop(k); else if (o.in) {
+      const was = o.man.clip; o.update(dt, now);
+      if (o.x === undefined || !this.g.net) continue;
+      if (o.car) this.cars.push(o.car); else { this.folk.push(o.man); if (o.left) this.cars.push(o.left); }
+      if (o.man.clip === 'Fall' && was !== 'Fall') { this.g.sound.hit(o.man, .6); this.g.blood.hit(o.man, .5); }                         // run over or kicked down
+    } }
   }
 
   draw(w, cx, cz, D) {
     const g = this.g, c = g.cam.c, now = performance.now();
     for (const o of this.others.values()) {
       if (o.x === undefined || !o.in) { o.el.style.display = 'none'; continue; }
-      if (o.car) o.car.draw(w, cx, cz, D);
+      if (o.car ?? o.left) (o.car ?? o.left).draw(w, cx, cz, D);
       if (!o.car || Math.hypot(o.x - cx, o.z - cz) < 80) o.man.draw(w, cx, cz, D);
       const d = Math.hypot(o.x - g.player.x, o.z - g.player.z), a = Math.sin(g.cam.yaw) * (o.x - c.position.x) + Math.cos(g.cam.yaw) * (o.z - c.position.z);
       if (d > 120 || a < .5) { o.el.style.display = 'none'; continue; }

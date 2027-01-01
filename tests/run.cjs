@@ -571,15 +571,15 @@ const T = {
       const m = man('officer'); m.car = new g.Vehicle('police', q.x + 9, q.z, 0); m.car.cop = true; g.police.men = [m]; o.cop = cash(() => { for (let k = 0; k < 6; k++) g.police.hurt(m, 27); }); o.car = m.car.cop; g.police.men = []; g.heat = 0;
       const t = Object.assign(man('man'), { hp: 100, mood: 'hunt', gun: null }); g.gang.thugs = [t]; o.thug = cash(() => { for (let k = 0; k < 6; k++) g.gang.hit(t, 27, d); }); g.gang.thugs = [];
       // coins: in every kind of building with rooms, near the floor of a room, and they can be picked up
-      const C = g.coins, seen = new Set(); o.bad = []; o.n = []; o.high = 0; for (const b of g.M.items) { const R = g.A.models[b.m].rooms; if (!R || seen.has(b.m)) continue; seen.add(b.m); const L = C.place(b); o.n.push(L.length); if (!L.length) o.bad.push(b.m); for (const l of L) { if (l.y - b.y > Math.min(...R.map((z) => z[1])) + .25) o.high++; if (g.phys.indoors(l.x, l.y + .5, l.z) !== b) o.bad.push(b.m + '!'); } }
+      const C = g.coins, seen = new Set(); o.bad = []; o.n = []; o.high = 0; for (const b of g.M.items) { const R = g.A.models[b.m].rooms; if (!R || seen.has(b.m)) continue; seen.add(b.m); const L = C.place(b); o.n.push(L.length); o.full ??= [0, 0]; o.full[0] += new Set(L.map((l) => l.room)).size; o.full[1] += R.length; if (!L.length) o.bad.push(b.m); for (const l of L) { if (l.y - b.y > Math.min(...R.map((z) => z[1])) + .25) o.high++; if (g.phys.indoors(l.x, l.y + .5, l.z) !== b) o.bad.push(b.m + '!'); } }
       const b = g.M.items.find((x) => x.m === 'h24'), R = g.A.models.h24.rooms[0], c = Math.cos(b.yaw), s = Math.sin(b.yaw); go(b.x + R[0] * c + R[2] * s, b.z - R[0] * s + R[2] * c); q.y = b.y + R[1] + .05; run(.8); o.inside = g.phys.indoors(q.x, q.y + 1, q.z) === b; o.list = C.list.length; const same = JSON.stringify(C.place(b)) === JSON.stringify(C.place(b));
       o.sums = []; const l = { ...C.list[0] }, N = C.list.length; q.x = l.x + .9; q.z = l.z; q.y = l.y; let k = 0; for (; k < 16; k++) { q.x = l.x + .9 * Math.cos(k * .4); q.z = l.z + .9 * Math.sin(k * .4); if (g.jobs.action()?.label === 'เก็บเหรียญทอง') break; }
-      o.label = g.jobs.action()?.label; o.sums.push(cash(() => g.key('KeyE'))); o.left = N - C.list.length; for (let i = 0; i < 30; i++) o.sums.push(cash(() => C.take({ id: 'x' }))); C.got.delete('x');
-      const sv = JSON.parse(JSON.stringify(C.save())); C.load(sv); q.x = b.x + R[0] * c + R[2] * s; q.z = b.z - R[0] * s + R[2] * c; run(.8); o.again = [C.list.length, C.list.some((x) => x.id === l.id), same]; g.day++; run(.8); o.next = C.list.length; g.render(.02); return o;
+      o.label = g.jobs.action()?.label; const ids = C.list.map((q) => q.id); o.sums.push(cash(() => g.key('KeyE'))); const took = ids.find((q) => !C.list.some((w) => w.id === q)); o.left = N - C.list.length; for (let i = 0; i < 30; i++) o.sums.push(cash(() => C.take({ id: 'x' }))); C.got.delete('x');
+      const sv = JSON.parse(JSON.stringify(C.save())); C.load(sv); q.x = b.x + R[0] * c + R[2] * s; q.z = b.z - R[0] * s + R[2] * c; run(.8); o.again = [C.list.length, C.list.some((x) => x.id === took), same]; g.day++; run(.8); o.next = C.list.length; g.render(.02); return o;
     });
     const many = (a) => new Set(a).size > 5;
     ok(r.push === 0 && !r.alive && ['walk', 'flee'].includes(r.up) && r.paid.every((v) => v >= 20 && v <= 250) && many(r.paid) && r.lies[0] && r.lies[1] === 'Lie' && !r.gone && r.others === 0 && r.otherDead && r.cop === 0 && !r.car && r.thug >= 80, 'money of the dead', r);
-    ok(!r.bad.length && r.high > 0 && Math.max(...r.n) > 1 && r.inside && r.list > 0 && r.label === 'เก็บเหรียญทอง' && r.left === 1 && r.sums.every((v) => v >= 10 && v <= 200) && many(r.sums) && r.again[0] === r.list - 1 && !r.again[1] && r.again[2] && r.next > 0, 'coins', r);
+    ok(!r.bad.length && r.high > 0 && Math.max(...r.n) > 1 && r.full[0] > r.full[1] * .55 && r.full[0] < r.full[1] && r.inside && r.list > 0 && r.label === 'เก็บเหรียญทอง' && r.left === 1 && r.sums.every((v) => v >= 10 && v <= 200) && many(r.sums) && r.again[0] === r.list - 1 && !r.again[1] && r.again[2] && r.next > 0, 'coins', r);
   },
   /** Everybody who gets hurt bleeds a little: air, clothes, ground; it stops, heals, and can be switched off. */
   async blood({ p, ev }) {
@@ -731,6 +731,42 @@ const T = {
     if (process.env.SHOW) console.log(r);
     ok(r.time[0] === 2 && Math.abs(r.time[1] - 11.5) < .1, 'the clock of the room', r.time); ok(r.home < .01 && r.own.join() === '0,0,3,0' && r.far > 100 && r.car && r.money === 500, 'an own farm, and a random place to begin', r);
     ok(r.grown > 1.9 && r.grown < 2.4 && r.slept < .1 && r.text, 'time cannot be stopped or skipped', r); ok(r.rest > 27, 'rest', r.rest); ok(r.len === 149 && r.copy.join() === 'rice,durian,true,true,false,thai,3' && r.mine === 'rice' && /ช่วย ส้ม เก็บเกี่ยว/.test(r.lend), "a friend's farm", r); ok(r.help === 2 && r.wet > .9 && !r.gone[0] && r.gone[1] === 'hut', 'help', r); ok(!r.bad, 'places to begin', r.bad); ok(r.net === 1 && !r.p && await ev(() => localStorage['krungkao-save']) === before, 'saved apart', r);
+  },
+  /** Friends online are solid: people, cars that drive and cars that were left; cars, fists and feet hurt. The friend is made up here: only what would come over the network. */
+  async friends({ p, ev }) {
+    const r = await ev(() => { const g = game, O = g.online, M = g.M, q = g.player, o = {}, sent = []; while (g.ui.talking) g.ui.nextTalk(); g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0;
+      O.voice = { open() {}, close() {}, got() {}, end() {}, muted: new Set(), live: false }; O.early = new Map(); O.on = true; O.up = false; O.seat = 1; g.net = true; O.at = Date.now() - 6e5; O.t0 = 0; O.put = (v) => sent.push(v);
+      let now = 1e6; performance.now = () => now;
+      const n = g.near(700, -188), e = M.along(n.e, 60), fx = e[2], fz = e[3], yaw = Math.atan2(fx, fz), P = (d, s = 0) => [e[0] + fx * d + fz * s, e[1] + fz * d - fx * s], V = { n: 'ส้ม', l: '0-0', s: 'x', k: '2', r: true, g: true, j: 5 };
+      const tell = (w) => O.got({ key: 'f', val: () => ({ ...V, ...w }) }), man = (d, c = 'Idle,1', s) => { const [x, z] = P(d, s); tell({ p: `${x},${z},2,${yaw},${c}` }); }, car = (d, v, s, k = 'songthaew') => { const [x, z] = P(d, s); tell({ p: `${x},${z},2,${yaw},=${k},${v},0,zz` }); };
+      const tick = (t, inp = {}, each) => { g.input.read = () => ({ x: 0, z: 0, ...inp }); for (let i = 0; i < t / .025; i++) { now += 25; each?.(i * .025); O.update(.025); g.step(.025); } delete g.input.read; }, put = (d, s = 0) => { const [x, z] = P(d, s); Object.assign(q, { x, z, y: 2.1, yaw, hp: 100, down: 0, busy: 0, speed: 0, vx: 0, vz: 0, armor: 0 }); q.play('Idle'); g.cam.yaw = yaw; }, along = () => (q.x - e[0]) * fx + (q.z - e[1]) * fz;
+      man(3); tick(1); tell({ p: `${P(4)[0]},${P(4)[1]},2,${yaw},Idle,1` }); tick(2); { const f = [...O.others.values()][0]; o.stop = (f.x - e[0]) * fx + (f.z - e[1]) * fz; }
+      // walking into a friend
+      man(5); tick(.6, {}, () => man(5)); put(0); tick(3, { z: 1, sprint: true }, () => man(5)); o.walk = along(); o.hpWalk = q.hp; const F = [...O.others.values()][0];
+      put(5.2); tick(.5, {}, () => man(5)); o.apart = Math.hypot(q.x - F.x, q.z - F.z);
+      // into the car of a friend that stands, and into the one that was left
+      car(12, 0); tick(1, {}, () => car(12, 0)); put(0); tick(4, { z: 1, sprint: true }, () => car(12, 0)); o.car = along(); o.carL = F.car.L / 2; man(20); tick(1, {}, () => man(20)); o.left = !!F.left && !F.car && O.cars.length; put(0); tick(4, { z: 1, sprint: true }, () => man(20)); o.carLeft = along();
+      // run over
+      const ride = (v, t, stop) => { car(-40, v); let d = -40; tick(t, {}, (k) => { if (!(stop && k > stop)) { d = -40 + v * k; car(d, v); } if (q.clip === 'Fall' && !o.fell) o.fell = [k, (F.x - e[0]) * fx + (F.z - e[1]) * fz]; }); };
+      put(0); ride(14, 3.6); o.run = [q.hp, o.fell?.[0], o.fell?.[1]]; put(0); ride(2.5, 1); tick(.2); car(-60, 0); tick(1); put(0); car(-7, 3); let d = -7; tick(3, {}, (k) => { d = -7 + 3 * k; car(d, 3); }); o.slow = [q.hp, along(), q.clip];
+      // no news for a while: a frozen car hurts nobody
+      car(-20, 14); tick(.8, {}, (k) => car(-20 + 14 * k, 14)); tick(2); const at = (F.x - e[0]) * fx + (F.z - e[1]) * fz; put(at + F.car.L / 2 + .2); tick(.5); o.frozen = q.hp;
+      // car against car
+      const mine = (d, v) => { g.vehicles.length = 0; const [x, z] = P(d), c = new g.Vehicle('pickup', x, z, yaw); g.vehicles.push(c); put(d); q.enter(c); c.v = v; return c; };
+      car(20, 0); tick(1, {}, () => car(20, 0)); let c = mine(0, 15); tick(2.5, { z: 1 }, () => car(20, 0)); o.ram = [c.hp, along.call(0), (c.x - e[0]) * fx + (c.z - e[1]) * fz, F.car.L / 2 + c.L / 2, q.hp]; q.leave(); tick(3);
+      car(-40, 12); c = mine(0, 0); tick(4, {}, (k) => car(-40 + 12 * k, 12)); o.hit = [c.hp, (c.x - e[0]) * fx + (c.z - e[1]) * fz]; q.leave(); g.vehicles.length = 0;
+      // fists: right, left, kick; sent to the seat of the friend
+      man(1.3); tick(1, {}, () => man(1.3)); put(0); sent.length = 0; const clips = new Set(); tick(1.5, { fire: true }, () => { man(1.3); clips.add(q.clip); }); o.clips = [...clips]; o.sent = sent.map((v) => v.h?.split('-').slice(1).join('-')); sent.length = 0; tick(.7, {}, () => man(1.3)); sent.length = 0; tick(.5, { fire: true, aim: true }, () => man(1.3)); o.kick = [q.clip, sent[0]?.h]; tick(1, {}, () => man(1.3)); q.yaw = g.cam.yaw = yaw + Math.PI; sent.length = 0; tick(1.5, { fire: true }, () => man(1.3)); o.behind = sent.length;
+      // and the other way round
+      let i = 0; const blow = (h) => { now += 400; man(1); O.helped(F, `${++i}-${h}`.split('-')); }; tick(1, {}, () => man(1)); put(0); blow('1-t-209'); o.punched = [q.hp, q.down]; O.helped(F, ['9', '1', 't', '209']); o.fast = q.hp; blow('1-w-215'); o.kicked = [q.hp, q.clip]; put(0); blow('1-t-999'); o.cap = q.hp; put(0); blow('3-t-209'); blow('1-x-209'); o.other = q.hp; put(-30); blow('1-t-209'); o.far = q.hp;
+      put(0); q.hp = 5; q.money = 1000; blow('1-t-209'); tick(.1); o.out = g.losing; 
+      // the same blow twice in a row is seen twice
+      man(1, 'Kick,1'); tick(.9, {}, () => man(1, 'Kick,1')); const t1 = F.man.t; man(1, 'Kick,1.1'); tick(.5, {}, () => man(1, 'Kick,1.1')); o.twice = [t1, F.man.t]; for (let k = 0; k < 3; k++) g.render(.02); O.on = false; O.update(.01); o.none = O.cars.length + O.folk.length; return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(r));
+    ok(Math.abs(r.stop - 4) < .05, 'who stops is shown in the right place', r.stop); ok(r.walk > 4 && r.walk < 4.5 && r.hpWalk === 100 && r.apart > .6, 'nobody walks through a friend', r); ok(r.car < 12 - r.carL && r.car > 10.5 - r.carL && r.left === 1 && Math.abs(r.carLeft - r.car) < .4, 'nor through the car, also when it was left', r);
+    ok(r.run[0] > 20 && r.run[0] < 80 && r.run[1] > 2 && r.run[2] > -5 && r.run[2] < 0 && r.slow[0] === 100 && r.slow[1] > 1 && r.frozen === 100, 'run over', r); ok(r.ram[0] < 96 && r.ram[2] < 20 - r.ram[3] + .6 && r.hit[0] < 97 && r.hit[1] > 2, 'car against car', r);
+    ok(['Punch', 'PunchL', 'Kick'].every((c) => r.clips.includes(c)) && r.sent.join().startsWith('2-t-209,2-t-209,2-w-215') && r.kick[0] === 'Kick' && /-2-w-215$/.test(r.kick[1]) && r.behind === 0, 'punch, punch, kick', r);
+    ok(r.punched[0] === 91 && !(r.punched[1] > 0) && r.fast === 91 && r.kicked[0] === 76 && r.kicked[1] === 'Fall' && r.cap === 70 && r.other === 100 && r.far === 100 && r.out, 'being hit', r); ok(r.twice[0] > .5 && r.twice[1] < .5 && r.none === 0, 'every blow is seen', r);
   },
   async phone30({ p, ev }) {
     const r = await ev(async () => { const g = game, o = { cap: +g.set.cap, lean: g.world.lean, q: g.set.q, n: {} }, P = g.pace; await g.A.late; let n = 0, last = 0; const gaps = []; for (let i = 0; i <= 600; i++) { const t = i * 1000 / 60 + (i % 7) * .4; if (P.due(t, last)) { gaps.push(t - last); last = t; n++; } } o.shown = n / 10; o.gap = [Math.min(...gaps.slice(2)), Math.max(...gaps.slice(2))];

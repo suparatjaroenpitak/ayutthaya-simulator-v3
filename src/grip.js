@@ -7,7 +7,7 @@ import { clamp, damp } from './util.js';
 export const ROWS = 32;                                             // people with a gun that can be solved in one frame
 const FIN = ['thumb', 'index', 'middle', 'ring', 'pinky'], ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const TURN = -.60;                                                  // the chest stands sideways behind a long gun
-const FIST = ['Swing', 'Hoe', 'Water', 'Reap', 'Work', 'Drive', 'Ride', 'Throw'];
+const FIST = ['Swing', 'Punch', 'PunchL', 'Kick', 'Hoe', 'Water', 'Reap', 'Work', 'Drive', 'Ride', 'Throw'];
 const TWO = /^(Idle|Walk|Run|Crouch|Creep|Gun|Rifle|Aim)/;            // in these the left hand may stay on a long gun
 let N = 0, row = 0, ix, J, EX, loose, last = null;
 

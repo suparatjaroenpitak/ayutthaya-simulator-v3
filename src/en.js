@@ -857,4 +857,8 @@ export default {
   "เปิดไมค์ไม่ได้": "Could not open the microphone",
   "ห้อง {0}": "Room {0}",
   "· {0}/{1} คน{2}{3}": "· {0}/{1} players{2}{3}",
+  "ต่อย–เตะ / ตี / ขว้าง / ยิง": "Punch and kick / hit / throw / shoot",
+  "เล็งปืน · มือเปล่า: กดค้างแล้วคลิกซ้าย = เตะอย่างเดียว": "Aim · bare hands: hold and left-click = kicks only",
+  "{0} เตะคุณ!": "{0} kicked you!",
+  "{0} ต่อยคุณ!": "{0} punched you!",
 };

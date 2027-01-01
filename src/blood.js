@@ -65,7 +65,7 @@ export class Blood {
     const g = this.g, p = g.player;
     p.wound = Math.min(p.wound ?? 0, (100 - p.hp) / 45, MOST);                          // heals together with the health bar
     if (p.hp < 35 && p.wound > .2) p.bleedT = Math.max(p.bleedT ?? 0, .1);
-    for (const q of [p, ...g.crowd.peds, ...g.police.men, ...g.gang.thugs]) this.bleed(q, dt);
+    for (const q of [p, ...g.crowd.peds, ...g.police.men, ...g.gang.thugs, ...g.online.folk]) this.bleed(q, dt);
     let any = false;
     for (let i = 0; i < N; i++) {
       const o = this.s[i];

@@ -1,4 +1,4 @@
-// Gold coins in the rooms: when the player enters a building, one to five lie at random places on the floor and the furniture.
+// Gold coins in the rooms: when the player enters a building, most rooms have one to three at random places on the floor and the furniture.
 // The places are drawn from the building and the day, so a saved game remembers what is gone and new coins come every day.
 import { A } from './assets.js';
 import { GUNS } from './guns.js';
@@ -14,9 +14,11 @@ export class Coins {
 
   /** Random free places in the rooms of building o. */
   place(o) {
-    const g = this.g, P = g.phys, rooms = A.models[o.m].rooms, r = rng(Math.floor(hash2(o.i + 7, g.day * 31 + 5) * 4294967295)), n = 1 + Math.floor(r() * Math.min(5, 1.6 + rooms.length * .7)), L = [], c = Math.cos(o.yaw), s = Math.sin(o.yaw);
-    for (let k = 0; k < 90 && L.length < n; k++) {
-      const [u, h, v] = r.pick(rooms), a = r() * 6.283, d = .6 + r() * 3.6, dx = Math.cos(a), dz = Math.sin(a), R = { x: o.x + u * c + v * s, y: o.y + h, z: o.z - u * s + v * c }, x = R.x + dx * d, z = R.z + dz * d;
+    const g = this.g, P = g.phys, rooms = A.models[o.m].rooms, r = rng(Math.floor(hash2(o.i + 7, g.day * 31 + 5) * 4294967295)), L = [], c = Math.cos(o.yaw), s = Math.sin(o.yaw);
+    const want = rooms.map(() => { const q = r(); return q < .22 ? 0 : q < .72 ? 1 : q < .94 ? 2 : 3; }); if (!want.some(Boolean)) want[Math.floor(r() * want.length)] = 1;      // some rooms are empty: looking is part of the fun
+    for (let j = 0, k = 0, n = 0; j < rooms.length; k++) {
+      if (n >= want[j] || k >= 40) { j++; k = -1; n = 0; continue; }
+      const [u, h, v] = rooms[j], a = r() * 6.283, d = .6 + r() * 3.6, dx = Math.cos(a), dz = Math.sin(a), R = { x: o.x + u * c + v * s, y: o.y + h, z: o.z - u * s + v * c }, x = R.x + dx * d, z = R.z + dz * d;
       const y = P.floor(x, z, R.y + .1, .95), up = y - R.y, q = { x, z };
       if (up < -.1 || (up > .06 && up < .3)) continue;                                                      // a flat floor, or the top of a table or a cupboard
       if (P.walls(q, .16, y + .05, y + .5)) continue;
@@ -24,7 +26,7 @@ export class Coins {
       for (let i = 0; i < 16 && dist(w, q) > 1.1; i++) { const e = { x: w.x + dx * .25, z: w.z + dz * .25 }, f = P.floor(e.x, e.z, w.y, .3); if (Math.abs(f - w.y) > .3 || P.walls(e, .32, f + .35, f + 1.6)) break; w.x = e.x; w.z = e.z; w.y = f; }
       if (!this.reach(w, { x, y, z }, 1.6)) continue;
       if (P.indoors(x, y + .5, z) !== o || L.some((l) => dist(l, q) < 1.2)) continue;
-      L.push({ x, y, z, id: `${o.i}.${L.length}` });
+      L.push({ x, y, z, room: j, id: `${o.i}.${L.length}` }); n++;
     }
     return L;
   }

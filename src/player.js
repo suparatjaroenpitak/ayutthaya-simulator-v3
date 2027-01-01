@@ -10,6 +10,9 @@ export const TOOLS = [
   { id: 'fist', name: 'มือเปล่า', icon: '✋' }, { id: 'hammer', name: 'ค้อนปอนด์', icon: '🔨' }, { id: 'bomb', name: 'ระเบิดรื้อถอน', icon: '🧨', ammo: true }, { id: 'launcher', name: 'เครื่องยิงจรวด', icon: '🚀', ammo: true },
   ...Object.entries(GUNS).map(([id, G]) => ({ id, name: G.name, gun: G })),
 ];
+/** Bare hands, one after the other: clip, when it lands, how long it takes, what it does to somebody of the city / a gangster / a friend online, reach. */
+const BLOWS = [{ c: 'Punch', at: .2, t: .44, n: 15, gang: 14, friend: 9, r: 1.1 }, { c: 'PunchL', at: .19, t: .43, n: 15, gang: 14, friend: 9, r: 1.1 }, { c: 'Kick', at: .3, t: .72, n: 26, gang: 24, friend: 15, r: 1.3, kick: true }];
+export const BLOW = /^(Punch|PunchL|Kick)$/;
 const LAY = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0];                  // tool's up axis -> forward in the T-posed hand
 
 export class Player extends Person {
@@ -86,7 +89,8 @@ export class Player extends Person {
     if ((TOOLS[this.tool].id === 'launcher' && I.aim) || this.aiming) this.yaw = turn(this.yaw, yaw, 14 * dt);
     g.phys.walls(this, .36, this.y + .52, this.y + (this.low ? 1.2 : 1.7));
     for (const o of g.world.postsNear(this.x, this.z, .28)) { const m = A.models[o.m]; if (m.radius > .8 && m.kind === 'tree') continue; const dx = this.x - o.x, dz = this.z - o.z, d = Math.hypot(dx, dz) || 1, q = Math.min(m.radius, .75) * (o.s ?? 1) + .28; if (d < q) { this.x = o.x + dx / d * q; this.z = o.z + dz / d * q; } }
-    for (const c of g.vehicles) {
+    g.online.bump(this);
+    for (const c of g.online.cars.length ? [...g.vehicles, ...g.online.cars] : g.vehicles) {
       if (Math.abs(c.x - this.x) > 7 || Math.abs(c.z - this.z) > 7) continue;
       const dx = this.x - c.x, dz = this.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw), f = dx * s + dz * k, r = dx * k - dz * s, a = c.L / 2 + .3 - Math.abs(f), b = c.W / 2 + .3 - Math.abs(r);
       if (a <= 0 || b <= 0 || this.y > c.y + 1.3) continue;
@@ -95,6 +99,7 @@ export class Player extends Person {
       if (a < b) { const q = Math.sign(f) * a; this.x += s * q; this.z += k * q; } else { const q = Math.sign(r) * b; this.x += k * q; this.z -= s * q; }
     }
     this.x = clamp(this.x, -2480, 2480); this.z = clamp(this.z, -2480, 2480);
+    if (this.down > 0) return;                                         // run over just now: nothing below may stand him up again
     const h = M.sample(M.water, this.x, this.z) < -1.5 && this.y < .5 ? -.72 : g.phys.floor(this.x, this.z, this.y, this.air ? .25 : .58);
     if (!I.jump) this.held0 = false; else if (this.low && !this.held0) { this.held0 = true; this.duck(false); }          // the jump key first of all gets up
     if (I.jump && !this.held0 && !this.air && !swim && this.busy <= 0) { this.vy = 5.4; this.air = true; this.play('Jump', 1.1); this.t = .55; }
@@ -104,6 +109,7 @@ export class Player extends Person {
       this.y += this.vy * dt;
       if (this.y <= h) { if (this.vy < -3) g.sound.land(); if (this.vy < -11) this.hurt((-this.vy - 11) * 7); this.y = h; this.vy = 0; this.air = false; }
     } else { this.y = damp(this.y, h, 16, dt); this.vy = 0; }
+    if (this.busy > 0 && BLOW.test(this.clip)) return;
     if (this.busy > 0 && ['Swing', 'Throw', 'Wai', 'Hoe', 'Plant', 'Water', 'Reap'].includes(this.clip)) return;
     if (swim) { this.play('Swim', .5 + this.speed * .4); this.stepT = (this.stepT ?? 0) + dt * (.4 + this.speed); if (this.stepT > 1.6) { this.stepT = 0; g.sound.swim(); } }
     else if (this.air) { if (this.clip !== 'Jump') { this.play('Jump'); this.t = .8; } } else if (this.aiming) this.play(this.gunClip(this.gun), this.speed > .4 ? Math.max(.7, this.speed / (this.low ? 1.1 : 1.6)) : 1);
@@ -182,20 +188,49 @@ export class Player extends Person {
   /** Hit by a bullet or a stick: a vest takes most of a bullet. */
   shot(n, bullet = true) { if (bullet && this.armor > 0) { const k = Math.min(this.armor, n * .65); this.armor -= k; n -= k; } this.hurt(n); }
 
+  /** Bare hands find whoever stands in front, half a step to the side too. -> where to turn */
+  target(yaw) {
+    const g = this.g; let b = yaw, m = 1;
+    for (const q of [...g.online.folk, ...g.gang.thugs.filter((t) => t.hp > 0), ...g.crowd.peds.filter((p) => !p.dead && p.state !== 'fall' && p.state !== 'lie')]) {
+      const dx = q.x - this.x, dz = q.z - this.z, d = Math.hypot(dx, dz), a = wrap(Math.atan2(dx, dz) - yaw), k = d / 2.1 + Math.abs(a) / 2;
+      if (d < 2.1 && Math.abs(a) < .9 && Math.abs(q.y - this.y) < 1.5 && k < m) { m = k; b = wrap(yaw + a); }
+    }
+    return b;
+  }
+
+  /** Right, left, kick; with the right mouse button held only kicks. */
+  box(I, yaw, dir) {
+    const g = this.g, i = I?.aim ? 2 : g.time - (this.boxT ?? -9) < 1.5 ? ((this.blow ?? 2) + 1) % 3 : 0, B = BLOWS[i], fx = Math.sin(yaw), fz = Math.cos(yaw);
+    this.blow = i; this.boxT = g.time; this.beat = !this.beat;
+    this.yaw = yaw; this.busy = B.t; this.play(B.c, this.beat ? 1.1 : 1); this.t = 0;             // two speeds in turn: that is how friends online see that it is a new blow
+    g.after(.06, () => g.sound.swing(this));
+    g.after(B.at, () => {
+      if (this.down > 0 || this.car) return;
+      const k = B.kick ? 1.15 : .95, x = this.x + fx * k, z = this.z + fz * k, y = this.y + (B.kick ? .95 : 1.35) + clamp(dir.y, -.5, .4); let on = false;
+      for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < B.r && Math.abs(p.y - this.y) < 1.5) { const was = p.dead; g.crowd.knock(p, fx * (B.kick ? 5 : 3), fz * (B.kick ? 5 : 3), B.n, true); if (was) continue; on = true; g.crime(p.cop ? (B.kick ? 1.3 : .8) : B.kick ? .6 : .35, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
+      if (g.gang.strike(x, z, B.r + .1, B.gang, { x: fx, z: fz })) on = true;
+      if (g.online.strike(x, z, B.r, B.kick ? 'w' : 't', B.friend)) on = true;
+      if (on) { g.sound.hit({ x, z }, B.kick ? .7 : .5); return; }
+      for (const c of g.vehicles) if (Math.hypot(c.x - x, c.z - z) < c.W * .5 + .8) c.damage(g, B.kick ? 3 : 1, x, z);
+      if (g.destroy.hit(x, y, z, .5, .12, null) || g.touchWall(x, y, z)) g.sound.hit(this, .3, 'wall');
+    });
+  }
+
   attack(I) {
     if (this.busy > 0 || this.down > 0 || this.car || this.swimming) return;
     const g = this.g, T = TOOLS[this.tool].id, yaw = g.cam.yaw, dir = g.cam.dir();
     if (this.gun) { if (this.has(this.tool)) fire(g, this, T); return; }
-    if (T === 'fist' || T === 'hammer') {
-      this.yaw = yaw; this.busy = .85; g.after(.25, () => g.sound.swing(this)); this.play('Swing', 1.15); this.t = T === 'fist' ? .15 : 0;
+    if (T === 'fist') this.box(I, this.target(yaw), dir); else if (T === 'hammer') {
+      this.yaw = yaw; this.busy = .85; g.after(.25, () => g.sound.swing(this)); this.play('Swing', 1.15); this.t = 0;
       g.after(.42, () => {
-        const x = this.x + Math.sin(yaw) * 1.25, z = this.z + Math.cos(yaw) * 1.25, y = this.y + 1.05 + clamp(dir.y, -.5, .7), h = T === 'hammer';
-        for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < 1.1 && Math.abs(p.y - this.y) < 1.5) { { const was = p.dead; g.crowd.knock(p, Math.sin(yaw) * 4, Math.cos(yaw) * 4, h ? 55 : 24, true); if (was) continue; } g.sound.hit(p, .5); g.crime(p.cop ? 1.3 : .6, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
-        if (g.gang.strike(x, z, 1.25, h ? 45 : 22, { x: Math.sin(yaw), z: Math.cos(yaw) })) g.sound.hit(this, .6);
-        for (const c of g.vehicles) if (Math.hypot(c.x - x, c.z - z) < c.W * .5 + 1) { c.damage(g, h ? 16 : 2, x, z); if (h) g.crime(.25, x, z); }
-        const o = g.phys.near?.(x, z), n = g.destroy.hit(x, y, z, h ? 1.1 : .5, h ? 1.05 : .12, null);
-        if (n || g.touchWall(x, y, z)) { g.sound.hit(this, h ? .8 : .3, 'wall'); if (h) { g.fx.dust(x, y, z, .8, 6); g.shake(.12, this); } }
-        if (h) for (const q of g.world.postsNear(x, z, .5)) if ((A.models[q.m].mass ?? 99) < 200) g.destroy.topple(q, Math.sin(yaw) * 5, Math.cos(yaw) * 5);
+        const x = this.x + Math.sin(yaw) * 1.25, z = this.z + Math.cos(yaw) * 1.25, y = this.y + 1.05 + clamp(dir.y, -.5, .7);
+        for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < 1.1 && Math.abs(p.y - this.y) < 1.5) { { const was = p.dead; g.crowd.knock(p, Math.sin(yaw) * 4, Math.cos(yaw) * 4, 55, true); if (was) continue; } g.sound.hit(p, .5); g.crime(p.cop ? 1.3 : .6, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
+        const friend = g.online.strike(x, z, 1.1, 't', 30);
+        if (g.gang.strike(x, z, 1.25, 45, { x: Math.sin(yaw), z: Math.cos(yaw) }) || friend) g.sound.hit(this, .6);
+        for (const c of g.vehicles) if (Math.hypot(c.x - x, c.z - z) < c.W * .5 + 1) { c.damage(g, 16, x, z); g.crime(.25, x, z); }
+        const o = g.phys.near?.(x, z), n = g.destroy.hit(x, y, z, 1.1, 1.05, null);
+        if (n || g.touchWall(x, y, z)) { g.sound.hit(this, .8, 'wall'); g.fx.dust(x, y, z, .8, 6); g.shake(.12, this); }
+        for (const q of g.world.postsNear(x, z, .5)) if ((A.models[q.m].mass ?? 99) < 200) g.destroy.topple(q, Math.sin(yaw) * 5, Math.cos(yaw) * 5);
         void o;
       });
     } else if (this.ammo[T] <= 0) { g.ui.toast('กระสุนหมด ซื้อเพิ่มได้ที่โกดังหรือร้านสะดวกซื้อ'); this.busy = .5; } else if (T === 'bomb') {

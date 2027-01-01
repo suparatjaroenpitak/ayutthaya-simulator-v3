@@ -2,6 +2,7 @@
 character-tpose-rigging), faces fitted to the pictures and painted from them (portrait.py), clothes cut, draped and painted (wardrobe.py, cast.py,
 drape.py), and the clips (character-animation). -> people.pack/json, u_people.pack/json, clips.pack, tex/p_*.webp, texu/p_*.webp
     python tools/make_people.py            builds everyone (four at a time)
+    python tools/make_people.py clips      only the movements
     python tools/make_people.py one NAME   only the pieces of one person, kept in the work folder
 Vertex layout = pack.VT, 4 bone indices, 4 weights (u1). c = metres per unit of the picture / 24 (two) and the mean of its slot; l = layer, person + 16 (+ 32: hair, cut
 out by its opacity), slot: 1 shirt, 2 trousers or skirt, 3 skin, 4 hair."""
@@ -111,6 +112,45 @@ def armed(clips):
     return out
 
 
+def fists():
+    """Bare hands: right, left, and a kick with the right foot. Hands and feet go to points in space by the IK of the skill; the hips and the chest turn with them."""
+    base, mv0 = anim.idle(sk)["frames"][0]
+    base = {b: (rig.rot(*q) if isinstance(q, tuple) else q) for b, q in base.items()}
+    A, B = sk.J["foot_r"] * [1.1, 1, 1], sk.J["ball_r"] * [1.1, 1, 1]
+    L0, R0 = sk.J["foot_l"] * [1.1, 1, 1] + [0, -.17, 0], B + rig.rot(X, 16) @ (A - B) + np.array([0, .17, 0])
+    R, L = (-.13, -.27, 1.37), (.11, -.33, 1.40)                     # the guard in front of the face
+    G = dict(r=R, l=L, turn=-14, lean=6, y=0, z=-.05, foot=R0, up=16)
+    hi, mid = np.array([-.10, -.30, .66]), np.array([-.07, -.79, .92])
+    sets = {
+        "Punch": [(0, G), (.10, {**G, "r": (-.19, -.17, 1.33), "turn": -26}), (.21, {**G, "r": (-.01, -.66, 1.42), "turn": 30, "lean": 11, "y": -.07}), (.28, {**G, "r": (-.01, -.66, 1.42), "turn": 30, "lean": 11, "y": -.07}), (.5, G)],
+        "PunchL": [(0, G), (.09, {**G, "l": (.17, -.22, 1.36), "turn": -2}), (.20, {**G, "l": (0, -.68, 1.43), "turn": -36, "lean": 10, "y": -.07}), (.27, {**G, "l": (0, -.68, 1.43), "turn": -36, "lean": 10, "y": -.07}), (.48, G)],
+        "Kick": [(0, G), (.17, {**G, "foot": hi, "up": 30, "lean": 0, "y": -.05, "z": -.03}), (.30, {**G, "foot": mid, "up": -48, "lean": -16, "turn": 8, "y": -.10, "z": -.03, "l": (.20, -.24, 1.36), "r": (-.26, -.08, 1.20)}), (.38, {**G, "foot": mid, "up": -48, "lean": -16, "turn": 8, "y": -.10, "z": -.03, "l": (.20, -.24, 1.36), "r": (-.26, -.08, 1.20)}), (.55, {**G, "foot": hi, "up": 20, "lean": 0, "y": -.03}), (.78, G)],
+    }
+    out = {}
+    for n, K in sets.items():
+        fr = []
+        for i in range(round(K[-1][0] * anim.FPS) + 1):
+            t = i / anim.FPS
+            j = next((k for k in range(1, len(K)) if t <= K[k][0]), len(K) - 1)
+            u = min(1, (t - K[j - 1][0]) / (K[j][0] - K[j - 1][0]))
+            u = u * u * (3 - 2 * u)
+            q = {k: np.asarray(K[j - 1][1][k], float) * (1 - u) + np.asarray(K[j][1][k], float) * u for k in G}
+            p, mv = dict(base), np.array([0, q["y"], q["z"]])
+            p["spine_02"] = p.get("spine_02", np.eye(3)) @ rig.rot(X, q["lean"])
+            for b, f in (("pelvis", .25), ("spine_03", .3), ("spine_05", .45)):
+                p[b] = p.get(b, np.eye(3)) @ rig.rot(Z, q["turn"] * f)
+            p = anim.legs(sk, p, mv, {"l": (L0, 0, 0), "r": (q["foot"], float(q["up"]), -float(q["up"]) if q["up"] > 0 and q["foot"][2] < .3 else 0)})
+            for s, g in (("l", 1), ("r", -1)):
+                H = sk.fk(p, mv)[f"upperarm_{s}"][1]
+                U, W = anim.limb(sk, f"upperarm_{s}", f"lowerarm_{s}", f"hand_{s}", H, q[s] + mv, (g * .7, .2, -1), (0, 1, 0))
+                anim.set_global(sk, p, mv, f"upperarm_{s}", U)
+                anim.set_global(sk, p, mv, f"lowerarm_{s}", W)
+                p[f"hand_{s}"] = np.eye(3)
+            fr.append((anim.level_head(sk, p, mv), mv))
+        out[n] = {"frames": fr, "loop": False, "speed": 0, "planted": False}
+    return out
+
+
 def one(n):
     """Everything about one person -> work folder, pictures."""
     from PIL import Image
@@ -209,6 +249,7 @@ def main():
     clips["Crouch"], clips["Creep"] = low(30)
     a, b = low(9)
     clips.update({k: v for k, v in armed({**clips, "_still": a, "_creep": b}).items() if k not in clips})
+    clips.update(fists())                                              # last again, for the same reason
     # bone matrices per frame, y-up: v' = M v, 3 rows of 4
     C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
     rows, info = [], {}
@@ -225,6 +266,16 @@ def main():
                 m[i, :, 3] = C @ (H - R @ sk.J[b])
             rows.append(m)
     M = np.array(rows, np.float32)
+    if "clips" in sys.argv:                                            # only the movements: the people stay as they are
+        import gzip
+        old = np.frombuffer(gzip.decompress((paths.OUT / "clips.pack").read_bytes()), np.float32).reshape(-1, len(BODY), 3, 4)
+        same = min(len(old), info["Punch"]["start"])
+        print("largest change of an older frame", float(np.abs(old[:same] - M[:same]).max()), same)
+        paths.squeeze("clips.pack", M.tobytes())
+        for q in ("people.json", "u_people.json"):
+            d = json.loads((paths.OUT / q).read_text())
+            (paths.OUT / q).write_text(json.dumps({**d, "clips": info, "frames": len(M)}, separators=(",", ":")))
+        return
     paths.squeeze("clips.pack", M.tobytes())
     sets = everyone()
     V, _, W, models = sets[0]

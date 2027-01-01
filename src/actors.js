@@ -112,7 +112,7 @@ export class Vehicle {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), lx = fz, lz = -fx;
     const vx = fx * this.v + lx * this.slip, vz = fz * this.v + lz * this.slip;
     this.vx = vx; this.vz = vz;
-    if (Math.abs(this.v) + Math.abs(this.slip) > .02) { this.x += vx * dt; this.z += vz * dt; this.idle = 0; this.collide(dt, g); } else this.idle += dt;
+    if (Math.abs(this.v) + Math.abs(this.slip) > .02) { this.x += vx * dt; this.z += vz * dt; this.idle = 0; this.collide(dt, g); } else { this.idle += dt; if (this.driver === g.player && g.online?.cars.length) this.collide(dt, g); }      // a friend can run into a car that stands
     this.x = clamp(this.x, -2470, 2470); this.z = clamp(this.z, -2470, 2470);
     this.spin += this.v * dt / (this.m.wheels[0]?.[1] ?? 1);
     if (this.boat) {
@@ -154,12 +154,21 @@ export class Vehicle {
           if (e > heavy * .42 + 20) { g.destroy.topple(o2, this.vx, this.vz); this.v *= clamp(1 - heavy / (mass * 1.6), .3, .98); this.damage(g, Math.min(14, heavy / 60), o2.x, o2.z); if (this.driver === g.player) g.crime?.(.06, this.x, this.z); } else { const dx = p.x - o2.x, dz = p.z - o2.z, d = Math.hypot(dx, dz) || 1, q = m.radius * (o2.s ?? 1) + r - d; this.x += dx / d * q; this.z += dz / d * q; if (sp > 3) this.damage(g, sp * .6, o2.x, o2.z); this.v *= .2; }
         }
       }
-      for (const c of g.vehicles) {
+      const mine = this.driver === g.player && g.online?.cars.length;
+      for (const c of mine ? [...g.vehicles, ...g.online.cars] : g.vehicles) {
         if (c === this || Math.abs(c.x - p.x) > 9 || Math.abs(c.z - p.z) > 9 || Math.abs(c.y - this.y) > 2) continue;
         for (const [o3, r3] of c.circles()) {
           const dx = p.x - c.x - Math.sin(c.yaw) * o3, dz = p.z - c.z - Math.cos(c.yaw) * o3, d = Math.hypot(dx, dz) || .01, q = r + r3 - d;
           if (q <= 0) continue;
           const nx = dx / d, nz = dz / d, k = c.m.mass / (mass + c.m.mass), rel = -((this.vx - (c.vx ?? 0)) * nx + (this.vz - (c.vz ?? 0)) * nz);
+          if (c.other) {                                                 // the car of a friend: each computer moves and dents only its own one
+            this.x += nx * q; this.z += nz * q; this.idle = 0;
+            if (rel > 1) {
+              const a = rel * 1.15 * k; this.v += (fx * nx + fz * nz) * a; this.slip += (fz * nx - fx * nz) * a; this.vx += nx * a; this.vz += nz * a;
+              if (g.time > (c.hitT ?? 0)) { c.hitT = g.time + .5; this.damage(g, rel * k * 1.3, p.x, p.z); }
+            }
+            continue;
+          }
           this.x += nx * q * k; this.z += nz * q * k; c.x -= nx * q * (1 - k); c.z -= nz * q * (1 - k); c.idle = 0;
           if (rel > 1) {
             const a = rel * 1.15, cf = (c2, s) => { const f = Math.sin(c2.yaw) * nx + Math.cos(c2.yaw) * nz, l = Math.cos(c2.yaw) * nx - Math.sin(c2.yaw) * nz; c2.v += s * f * a; c2.slip += s * l * a; };
