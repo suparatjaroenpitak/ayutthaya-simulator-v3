@@ -472,6 +472,7 @@ export default {
   "หมดเวลางานรื้อถอน": "The demolition job ran out of time",
   "ลุก": "Stand",
   "ย่อ": "Crouch",
+  "หน่วยความจำภาพเต็ม กำลังเปิดเกมใหม่": "Graphics memory is full, restarting the game",
   "ครั้งก่อนเครื่องรับภาพระดับนั้นไม่ไหว จึงใช้ระดับ{0}แทน": "This device could not handle that graphics level last time, so it now uses {0}",
   "ภาพช้าเกินไป จึงปิด ray tracing และอัปสเกล": "Too slow, so ray tracing and upscaling were turned off",
   "เครื่องช้าเกินไปสำหรับระดับ{0} จึงปรับเป็น{1}": "This device is too slow for {0}, so graphics were set to {1}",

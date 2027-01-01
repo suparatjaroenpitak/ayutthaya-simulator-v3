@@ -251,11 +251,38 @@ async function densePack(p, step) {
 /** The ultra level of phones: what is met close by and is small enough for the memory of the device (GB, as far as the browser tells). Houses keep their normal level. */
 export const mobileSet = (mem) => (mem >= 8 ? [...SMALL, 'vehicles', 'trees', 'farm', 'things', 'arms'] : mem >= 6 ? [...SMALL, 'vehicles', 'trees'] : SMALL);
 
+/** Puts new textures on the graphics card and looks whether they really are there. A card without room for them raises an error or hands out black
+    pictures; then they are given back and this throws, and the game keeps the ones it has. */
+function arrive(...L) {
+  const R = A.R, gl = R?.getContext();
+  if (!gl) return;
+  for (let i = 0; i < 9 && gl.getError(); i++);
+  let bad = gl.isContextLost();
+  const old = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), fb = gl.createFramebuffer(), px = new Uint8Array(1024);
+  for (const t of L) {
+    if (bad) break;
+    const { width: w, depth } = t.image;
+    R.initTexture(t);
+    if (gl.getError()) { bad = true; break; }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+    for (const z of [0, depth >> 1, depth - 1]) {
+      gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, R.properties.get(t).__webglTexture, 0, z);
+      if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) continue;
+      gl.readPixels(w >> 1, w >> 1, 16, 16, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      if (!px.some(Boolean)) bad = true;
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, old);
+  }
+  gl.deleteFramebuffer(fb);
+  if (bad || gl.getError()) { for (const t of L) t.dispose(); throw new Error('no room on the graphics card for the textures'); }
+}
+
 /** From the 256 px textures of the lowest level to those of 512 px. */
 export async function sharper() {
   if (A.texN >= 512) return;
   const L = A.layers.map((l) => l.name), [c, n] = await Promise.all([textureArray(L, 'c', true), textureArray(L, 'n', false)]);
   if (A.ultra) { c.dispose(); n.dispose(); return; }
+  arrive(c, n);
   for (const [k, t] of [['uC', c], ['uN', n]]) { U[k].value.dispose(); U[k].value = t; }
   A.texN = 512;
 }
@@ -263,6 +290,7 @@ export async function sharper() {
 /** A phone leaves the full ultra level: its textures and the dense models it cannot carry go. Gives the names of the models that lost theirs. */
 export async function dropUltra(keep) {
   if (!A.ultra) return [];
+  if (A.ultra === 'phone') { A.ultra = false; return []; }        // it has nothing that the other levels could not carry
   A.ultra = false; A.texN = 0;
   try { await sharper(); const p = await portraits(A.people, 512); U.uP.value.dispose(); U.uP.value = p; } catch (e) { A.ultra = true; throw e; }
   const L = Object.values(A.models).filter((m) => m.set && !keep.includes(m.set));
@@ -270,13 +298,22 @@ export async function dropUltra(keep) {
   return L.map((m) => m.id);
 }
 
-/** The ultra set: 1024 px textures with height, and the dense level of every model. About 60 MB, once. */
-export async function loadUltra(progress) {
+/** The ultra set: 1024 px textures with height, and the dense level of every model. About 60 MB, once.
+    phone: names of the dense sets its memory can hold. Its textures stay at 512 px: those of 1024 px take almost half a gigabyte on the graphics card. */
+export async function loadUltra(progress, phone) {
   if (A.ultra) return;
+  if (phone) {
+    let i = 0;
+    await loadDense(phone, () => progress?.(Math.min(1, ++i / phone.length / 2)));
+    await sharper();
+    A.ultra = 'phone';
+    return;
+  }
   const L = A.layers.map((l) => l.name), total = (L.length * 3 + A.people.length * 2) + ALL.length * 2;
   let done = 0;
   const step = () => progress?.(++done / total);
   const [c, n, p] = await Promise.all([textureArray(L, 'c', true, step, 1024, 'texu'), textureArray(L, 'n', false, step, 1024, 'texu', true), portraits(A.people, 1024, step), loadDense(ALL, step)]);
+  arrive(c, n, p);
   for (const [k, t] of [['uC', c], ['uN', n], ['uP', p]]) { U[k].value.dispose(); U[k].value = t; }
   U.uPom.value = 1;
   A.ultra = true;
