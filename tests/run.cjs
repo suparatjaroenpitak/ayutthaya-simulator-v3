@@ -769,6 +769,10 @@ const T = {
     ok(solo.farms === 20 && !solo.bad.length, 'twenty farms', solo.bad); ok(solo.seat === 0 && solo.own.every((n) => n === 3) && solo.homes.every((m) => m === 'hut') && solo.sleep && solo.menu, 'alone everything is as before', solo);
     const before = await ev(() => localStorage['krungkao-save']);
     await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 });
+    // how many people are online, as the lobby shows it
+    const n = await ev(async () => { const O = game.online, keep = [O.rooms, O.load, O.user], out = []; O.load = async () => {}; O.user = { uid: 'me' };
+      for (const L of [[], [{ code: 'AAAAA', n: 3, names: 'a', play: true }, { code: 'BBBBB', n: 2, names: 'b', play: false }]]) { O.rooms = async () => L; O.panel(() => {}); await new Promise((q) => setTimeout(q, 200)); out.push(document.querySelector('.netbox .now')?.textContent ?? document.querySelector('.netbox')?.textContent); game.ui.close(); } [O.rooms, O.load, O.user] = keep; return out; });
+    ok(/ยังไม่มีคนออนไลน์/.test(n[0]) && /5 คน ใน 2 ห้อง/.test(n[1]), 'people online', n);
     const r = await ev(() => { const g = game, O = g.online, M = g.M, o = {}, run = (t) => { for (let i = 0; i < t / .05; i++) g.step(.05); }; g.manual = true; O.seat = 2; O.at = Date.now() - 27 * 60000; document.querySelector('#load').remove(); document.querySelector('#hud').classList.remove('hide'); g.begin(true, true);
       const F = g.farm, s = M.steads[2], q = g.player; o.time = [g.day, g.hour]; o.home = Math.hypot(g.jobs.home.x - s.x + 44, g.jobs.home.z - s.z - 38) + Math.hypot(F.folk.kaew.x - s.x + 37, F.folk.kaew.z - s.z - 35.5) + Math.hypot(g.gang.at.farm.x - g.jobs.home.x, 0); o.own = M.land.map((L) => L.filter((v) => v.own).length); o.far = Math.hypot(q.x - s.x, q.z - s.z); o.car = g.vehicles.some((c) => c.kind === 'motorbike' && Math.hypot(c.x - q.x, c.z - q.z) < 4); o.money = q.money;
       // plants follow the clock of the room, also through a menu; sleeping does nothing

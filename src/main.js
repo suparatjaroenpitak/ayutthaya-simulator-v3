@@ -136,7 +136,8 @@ class Game {
     // phones that were given a level by an older, more generous guess: guess again, but never higher
     if (this.coarse && store.get(SETKEY) && !this.set.own && this.set.v !== 2 && this.set.q === 'mid' && guess() === 'low') Object.assign(this.set, { q: 'low', ...LEVEL.low });
     this.set.v = 2;
-    if (store.get(HEAVY)) { store.set(HEAVY, 0); if (this.coarse && this.set.q !== 'low' && this.set.q !== 'mid') { const n = this.set.q === 'mob' ? 'mid' : 'mob'; Object.assign(this.set, { q: n, own: false, ...LEVEL[n] }); this.news = `ครั้งก่อนเครื่องรับภาพระดับนั้นไม่ไหว จึงใช้ระดับ${NAMES[n]}แทน`; } }
+    const heavy = store.get(HEAVY);      // 2: the graphics card was lost, which also happens to a computer
+    if (heavy) { store.set(HEAVY, 0); if ((this.coarse || heavy === 2) && this.set.q !== 'low' && this.set.q !== 'mid') { const n = this.coarse ? (this.set.q === 'mob' ? 'mid' : 'mob') : this.set.q === 'ultra' ? 'high' : 'mid'; Object.assign(this.set, { q: n, own: false, ...LEVEL[n] }); this.news = `ครั้งก่อนเครื่องรับภาพระดับนั้นไม่ไหว จึงใช้ระดับ${NAMES[n]}แทน`; } }
     addEventListener('pagehide', () => { if (!this.dark) store.set(HEAVY, 0); });      // left on purpose; a browser that ran out of memory does not get here
     if (this.set.rt === undefined) Object.assign(this.set, LEVEL[this.set.q]);
     this.set.cap ??= this.coarse ? 30 : 0;                      // phones: an even 30 pictures a second instead of 60 that are not reached; it also keeps them cool
@@ -163,13 +164,13 @@ class Game {
     this.ui.toast(n === q ? 'ภาพช้าเกินไป จึงปิด ray tracing และอัปสเกล' : `เครื่องช้าเกินไปสำหรับระดับ${NAMES[q]} จึงปรับเป็น${NAMES[n]}`);
   }
 
-  /** The system took the graphics card away (too little memory, a driver that started anew): everything on it is gone. Save and start again, a phone one level lower. */
+  /** The system took the graphics card away (too little memory, a driver that started anew): everything on it is gone. Save and start again one level lower. */
   lost() {
     if (this.dark) return;
     this.dark = true;
     const shown = !document.hidden;
     try { if (this.on) this.save(); } catch (e) { console.warn(e); }
-    const go = () => { if (shown) store.set(HEAVY, 1); if (this.net) this.online.constructor.reload(true); else location.reload(); };
+    const go = () => { if (shown) store.set(HEAVY, 2); if (this.net) this.online.constructor.reload(true); else location.reload(); };
     if (shown) { this.ui.toast('หน่วยความจำภาพเต็ม กำลังเปิดเกมใหม่'); setTimeout(go, 1500); } else document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
   }
 
