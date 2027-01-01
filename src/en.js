@@ -491,7 +491,6 @@ export default {
   "สลบไปแล้ว": "You passed out",
   "เปิดเกมไม่ได้": "The game could not start",
   "เบราว์เซอร์นี้ไม่รองรับ WebGL 2 ลองใช้ Chrome, Edge หรือ Safari รุ่นใหม่": "This browser has no WebGL 2. Try a recent Chrome, Edge or Safari",
-  "กรุงเก่า": "Ayutthaya",
   "โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.": "An open world in the old capital of Siam, 5 × 5 km",
   "กำลังโหลด…": "Loading…",
   "วัดพระศรีสรรเพชญ์": "Wat Phra Si Sanphet",

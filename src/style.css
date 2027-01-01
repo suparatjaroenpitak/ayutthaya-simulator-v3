@@ -9,7 +9,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 kbd{font:700 .8em Sarabun,sans-serif;background:var(--paper);color:var(--ink);border-radius:4px;padding:1px 7px;margin-right:7px;white-space:nowrap}
 #load{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:clamp(24px,6vw,72px);background:linear-gradient(200deg,#d98b3f,#8a2f1f 45%,#1d1712 85%);pointer-events:auto}
 #load.ready{background:linear-gradient(200deg,transparent 30%,rgba(29,23,18,.88) 92%)}
-#load h1{font-size:clamp(56px,13vw,148px);line-height:1.15;margin:0;font-weight:700;color:var(--paper)}
+#load h1{margin:0 0 10px;line-height:0}#load h1 img{width:min(620px,84vw,98vh);height:auto;filter:drop-shadow(0 6px 18px rgba(0,0,0,.35))}
 #load p{font-size:clamp(17px,2.4vw,24px);margin:0 0 22px}
 .pb{width:min(420px,80vw);height:6px;background:rgba(255,255,255,.22);margin-bottom:12px}.pb i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
 #load.ready .pb{display:none}
@@ -94,7 +94,7 @@ kbd{font:700 .8em Sarabun,sans-serif;background:var(--paper);color:var(--ink);bo
 #pick .name{margin-left:8%;font-size:clamp(20px,5vh,34px);color:#fff}#pick .go{margin-left:8%;display:flex;gap:10px}#pick .go button{padding:clamp(9px,2vh,14px) 28px;font-size:19px;font-weight:700;border-radius:6px;background:var(--gold);color:var(--ink)}#pick .go .quiet{background:rgba(255,255,255,.2);color:#fff}
 @media (orientation:portrait){#pick{grid-template-columns:1fr;grid-template-rows:1fr auto}#pick .side{background:linear-gradient(transparent,rgba(29,23,18,.9) 12%);padding-top:30px}#pick .side>*{margin-left:0!important;max-width:none!important}}
 #load .lang{display:inline-flex;border:1px solid rgba(255,255,255,.45);border-radius:6px;overflow:hidden;vertical-align:middle}#load small .lang button{background:none;color:#fff;margin:0;border-radius:0;font-size:16px;padding:9px 16px}#load small .lang [aria-pressed]{background:#fff;color:var(--ink)}
-:lang(en) .touch #quest.more:after,html:lang(en) .touch #quest.more:after{content:'▾ scroll to read on'}html:lang(en) #load h1{font-size:clamp(44px,10vw,118px)}
+:lang(en) .touch #quest.more:after,html:lang(en) .touch #quest.more:after{content:'▾ scroll to read on'}
 /* rooms and voice */
 #mic{position:absolute;display:none;align-items:center;gap:7px;right:20px;top:254px;background:var(--glass);border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:5px 11px;font-size:13px;touch-action:none;user-select:none;-webkit-user-select:none}.online #mic{display:flex}
 #mic svg,#net svg,.netbox svg{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;vertical-align:-.25em}

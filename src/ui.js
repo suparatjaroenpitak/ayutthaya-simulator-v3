@@ -37,7 +37,7 @@ export class Ui {
       <div id="tbtn" class="hide"><button data-k="map">แผนที่</button><button data-k="menu">เมนู</button><button data-k="full">เต็มจอ</button><button data-k="say">ทัก</button></div>
     </div>
     <div id="turn"><i></i><b>หมุนเครื่องเป็นแนวนอน</b><span>เกมนี้เล่นแนวนอน ถ้าหมุนแล้วภาพไม่ตาม ให้ปิดล็อกการหมุนหน้าจอของเครื่อง</span><button>เล่นแนวตั้งต่อ</button></div><div id="red"></div><div id="black"></div><div id="panel" class="hide"></div><div id="talk" class="hide" role="dialog"><b></b><p></p><small></small></div>
-    <div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังสร้างเมือง…</small></div>`;
+    <div id="load"><h1><img src="./logo.webp" width="1200" height="608" alt="Ayutthaya simulator"></h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังสร้างเมือง…</small></div>`;
     this.q = (s) => r.querySelector(s);
     this.mini = this.q('#mini canvas').getContext('2d');
     this.queue = [];
