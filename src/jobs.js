@@ -52,7 +52,7 @@ export class Jobs {
 
   earn(n, why) { this.g.player.money += Math.round(n); this.g.sound.good(); this.g.ui.big(`+฿${Math.round(n)}`, why); }
 
-  sleep() { const g = this.g, p = g.player; g.ui.fade(() => { const h = g.hour > 6 ? 30.5 - g.hour : 6.5 - g.hour; if (g.hour > 6) g.day++; g.farm.pass(Math.max(0, h)); g.hour = 6.5; p.energy = 100; p.hp = 100; p.food = Math.max(25, p.food - 20); g.heat = 0; g.save(); }); g.ui.toast('พักผ่อนเต็มอิ่ม บันทึกเกมแล้ว'); }
+  sleep() { const g = this.g, p = g.player; if (g.net) return; g.ui.fade(() => { const h = g.hour > 6 ? 30.5 - g.hour : 6.5 - g.hour; if (g.hour > 6) g.day++; g.farm.pass(Math.max(0, h)); g.hour = 6.5; p.energy = 100; p.hp = 100; p.food = Math.max(25, p.food - 20); g.heat = 0; g.save(); }); g.ui.toast('พักผ่อนเต็มอิ่ม บันทึกเกมแล้ว'); }
 
   start(k) {
     const g = this.g, p = g.player;

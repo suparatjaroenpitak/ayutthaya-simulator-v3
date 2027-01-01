@@ -244,17 +244,34 @@ class Game {
   /** Held upright although the game wants to be sideways: wait. */
   get upright() { return this.on && this.input.touch && !this.set.upright && innerHeight > innerWidth; }
 
-  begin(cont) {
-    this.on = true;
+  /** net = a room with friends: another saved game, the clock of the room, an own farm, and a random place to wake up. */
+  begin(cont, net) {
+    this.on = true; this.net = !!net; this.gone = 0;
+    if (net) { this.online.settle(); this.tell(this.online.clock); }
     if (this.news) { this.ui.toast(this.news); this.news = null; }
     this.sound.start();
     if (this.input.touch) this.fullscreen(true);
-    const S = cont ? store.get(KEY) ?? store.get(KEY + '.bak') : null;
+    const S = cont || net ? store.get(this.slot) ?? store.get(this.slot + '.bak') : null;
     if (S) this.restore(S);
     if (S?.version !== 2) { const h = this.jobs.home, p = this.player; p.x = h.x + 4.6; p.z = h.z + 2.4; p.y = M.LAND + .1; p.yaw = this.cam.yaw = -2.2; this.cam.pitch = .2; }
+    if (net) this.land(!S);
     this.homeCar();
     this.input.lock();
-    if (!S) this.after(.8, () => this.farm.meet('kaew'));
+    if (!S && !net) this.after(.8, () => this.farm.meet('kaew'));
+  }
+
+  get slot() { return this.net ? KEY + '-net' : KEY; }
+
+  /** The time as the room says it; gone = hours since the last look, also those while a menu was open. */
+  tell(c) { this.gone = this.seenH === undefined ? 0 : clamp(c.all - this.seenH, 0, 48); this.seenH = c.all; this.day = c.day; this.hour = c.hour; }
+
+  land(fresh) {
+    const p = this.player, s = this.online.spot(), c = new this.Vehicle('motorbike', s.x + Math.sin(s.yaw) * 2.4, s.z + Math.cos(s.yaw) * 2.4, s.yaw, [1, 1, 1]);
+    Object.assign(p, { x: s.x, z: s.z, y: M.landY(s.x, s.z) + .1, yaw: s.yaw, down: 0, speed: 0 }); p.hp = Math.max(p.hp, 60); this.cam.yaw = s.yaw; this.cam.pitch = .2; this.heat = 0;
+    c.keep = true; this.vehicles.push(c);
+    this.farm.today();
+    this.ui.big(M.place(s.x, s.z), `คุณมาโผล่ที่นี่ ไร่ของคุณคือไร่ ${this.online.seat + 1} ในทุ่งนาทางเหนือ`);
+    this.after(4, () => this.ui.toast(fresh ? 'มอเตอร์ไซค์ข้างตัวเป็นของคุณ ขับตามลูกศรไปหายายแก้วที่ไร่' : 'มอเตอร์ไซค์ข้างตัวเป็นของคุณ'));
   }
 
   homeCar() { this.farm.spawn('tuktuk'); this.farm.spawn('motorbike'); }
@@ -263,6 +280,7 @@ class Game {
 
   key(c) {
     if (!this.on) return;
+    if (c === 'KeyP' && this.net) return;                         // talks, see online.js
     if (c === 'Escape' || c === 'KeyP') { if (this.ui.isOpen) this.ui.close(); else this.ui.menu(); return; }
     if (c === 'KeyT' && !this.ui.isOpen) { this.online.toggleSay(); return; }
     if (c.startsWith('Digit') && !this.online.elSay.classList.contains('hide')) { this.online.say((+c.slice(5) + 9) % 10); return; }
@@ -378,23 +396,23 @@ class Game {
 
   save() {
     const p = this.player, r = (v) => Math.round(v * 10) / 10;
-    return store.set(KEY, { version: 2, coins: this.coins.save(), farm: this.farm.save(), gang: this.gang.save(), day: this.day, hour: r(this.hour), heat: r(this.heat), player: { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), hp: r(p.hp), food: r(p.food), energy: r(p.energy), money: Math.round(p.money), tool: p.tool, ammo: p.ammo, guns: p.guns, licence: p.licence, armor: Math.round(p.armor) }, seen: [...this.jobs.seen], stats: this.jobs.stats, total: this.destroy.total, damage: this.destroy.save() });
+    return store.set(this.slot, { version: 2, coins: this.coins.save(), farm: this.farm.save(), gang: this.gang.save(), day: this.day, hour: r(this.hour), heat: r(this.heat), player: { x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), hp: r(p.hp), food: r(p.food), energy: r(p.energy), money: Math.round(p.money), tool: p.tool, ammo: p.ammo, guns: p.guns, licence: p.licence, armor: Math.round(p.armor) }, seen: [...this.jobs.seen], stats: this.jobs.stats, total: this.destroy.total, damage: this.net ? undefined : this.destroy.save() });
   }
 
   restore(S) {
     const { x, y, z, ...o } = S.player, p = this.player;
     o.ammo = { ...p.ammo, ...o.ammo }; o.guns = { ...p.guns, ...o.guns };        // saves from before the guns
     Object.assign(p, o, { x, z, y: Math.max(y, M.landY(x, z)) });
-    this.day = S.day; this.hour = S.hour; this.heat = Math.min(1, S.heat);
+    if (!this.net) { this.day = S.day; this.hour = S.hour; } this.heat = Math.min(1, S.heat);
     this.jobs.seen = new Set(S.seen); this.jobs.stats = S.stats; this.destroy.total = S.total;
-    this.coins.load(S.coins);
-    if (S.version === 2) { this.farm.load(S.farm); this.gang.load(S.gang); this.destroy.load(S.damage); }      // version 1 had another map: keep money and progress only
+    if (!this.net) this.coins.load(S.coins);
+    if (S.version === 2) { this.farm.load(S.farm); this.gang.load(S.gang); if (S.damage) this.destroy.load(S.damage); }      // version 1 had another map: keep money and progress only
     this.cam.yaw = p.yaw;
   }
 
   step(dt) {
     this.time += dt;
-    this.hour += dt / 60;                                         // one game day = 24 minutes
+    if (this.net) this.tell(this.online.clock); else this.hour += dt / 60;       // one game day = 24 minutes
     if (this.hour >= 24) { this.hour -= 24; this.day++; }
     for (const t of this.timers) if (t[0] <= this.time) { t[2] = true; t[1](); }
     this.timers = this.timers.filter((t) => !t[2]);

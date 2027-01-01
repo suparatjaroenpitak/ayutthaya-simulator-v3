@@ -1,69 +1,119 @@
-// Two players meet in the online mode, against the Firebase emulator (no real account or project is touched).
-// npx firebase-tools emulators:start --only auth,database --project demo-ayutthaya   (needs Java), then: npm run build && npm run test:online
+// Two players meet in a room and talk, others come as bare requests, against the Firebase emulator (no real account or project is touched).
+// npx firebase-tools@14 emulators:start --only auth,database --project demo-ayutthaya   (needs Java), then: npm run build && npm run test:online
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const PORT = 5232, URL = `http://localhost:${PORT}/?q=low&emu=1`, DB = 'http://127.0.0.1:9000', NS = 'ns=demo-ayutthaya-default-rtdb';
 const ok = (c, m, v = '') => { if (!c) throw new Error(`${m} ${JSON.stringify(v)}`); console.log(`  ok ${m}`); };
-const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required'];
 
 (async () => {
   const sv = spawn(process.execPath, [path.join(__dirname, '../node_modules/vite/bin/vite.js'), 'preview', '--port', PORT, '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   const B = [], errs = []; let bad = 0;
+  /** The game runs as usual but draws only for pictures: two pages without a graphics card would take minutes. */
+  const light = async (p) => { await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await p.evaluate(() => { game.manual = true; game.crowd.maxCars = game.crowd.maxPeds = 0; setInterval(() => { if (game.on && !game.paused) game.step(.05); game.online.update(.05); game.ui.update(.05); }, 50); }); };
   const open = async (o = {}) => {
-    const b = await chromium.launch({ args }), c = await b.newContext({ viewport: { width: 640, height: 400 }, locale: 'th-TH', ...o }), p = await c.newPage(); B.push(b);
+    const b = await chromium.launch({ args }), c = await b.newContext({ viewport: { width: 640, height: 400 }, locale: 'th-TH', permissions: ['microphone'], ...o }), p = await c.newPage(); B.push(b);
     p.on('pageerror', (e) => errs.push(String(e.stack).slice(0, 300)));
-    await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 });
+    await p.goto(URL); await light(p);
     return p;
   };
   /** The emulator takes a made-up Google account. The real Google window is not part of this test. */
   const login = async (p, mail, name) => {
     await p.click('[data-a=net]'); await p.click('[data-a=play]'); await p.waitForSelector('[data-n=in]:not([disabled])', { timeout: 20000 });
     await p.evaluate(([email, name]) => { const o = game.online; o.signIn = async () => { await o.U.signInWithCredential(o.auth, o.U.GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name }))); o.user = o.auth.currentUser; }; }, [mail, name]);
-    await p.click('[data-n=in]'); await p.waitForSelector('[data-n=join]:not([disabled])', { timeout: 20000 });
+    await p.click('[data-n=in]'); await p.waitForSelector('[data-n=new]:not([disabled])', { timeout: 20000 });
   };
-  const enter = async (p, name, room) => { await p.fill('[data-m=name]', name); if (room) await p.selectOption('[data-m=room]', String(room)); await p.click('[data-n=join]'); await p.waitForFunction('game.online.on', null, { timeout: 15000 }); await p.evaluate(() => { while (game.ui.talking) game.ui.nextTalk(); }); };
+  const quiet = (p) => p.evaluate(() => { while (game.ui.talking) game.ui.nextTalk(); });
+  const admin = async (q = '') => (await fetch(`${DB}/${q}.json?${NS}`, { headers: { Authorization: 'Bearer owner' } })).json();
+  /** A player without a browser: only an account and its requests. */
+  const guest = async (mail) => { const r = await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestUri: 'http://localhost', returnSecureToken: true, postBody: `providerId=google.com&id_token=${encodeURIComponent(JSON.stringify({ sub: mail, email: mail, email_verified: true }))}` }) })).json(); return [r.idToken, r.localId]; };
+  const send = async (m, q, d, k) => (await fetch(`${DB}/${q}.json?${NS}${k ? `&auth=${k}` : ''}`, { method: m, body: d === undefined ? undefined : JSON.stringify(d) })).status;
+  const shot = async (p, n) => { if (!process.env.SHOTS) return; await p.evaluate(() => { for (let i = 0; i < 4; i++) game.render(.3, .01); }); await p.screenshot({ path: path.join(process.env.SHOTS, `net_${n}.png`) }); };
   try {
     await new Promise((r) => setTimeout(r, 1200));
     await fetch(`${DB}/.json?${NS}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
     const [a, b] = await Promise.all([open(), open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })]);
     await Promise.all([login(a, 'a@example.com', 'Real Name A'), login(b, 'b@example.com', 'Real Name B')]);
-    ok(true, 'sign in, computer and phone');
-    if (process.env.SHOTS) { await a.screenshot({ path: path.join(process.env.SHOTS, 'net_p1.png') }); await b.screenshot({ path: path.join(process.env.SHOTS, 'net_p2.png') }); }
-    await enter(a, 'สมชาย', 2); await enter(b, '<b>x</b>');
-    ok(await b.evaluate(() => game.online.room) === 2, 'automatic city = the one with a player');
-    await a.waitForFunction('[...game.online.others.values()][0]?.x !== undefined'); await b.waitForFunction('[...game.online.others.values()][0]?.x !== undefined');
-    ok(await a.evaluate(() => document.querySelector('#names span').textContent === '<b>x</b>' && !document.querySelector('#names b')), 'names are shown as plain text');
-    await a.waitForTimeout(2500);
+    ok(true, 'sign in, computer and phone'); await shot(a, 'list');
+    // the lobby
+    await a.fill('[data-m=name]', 'สมชาย'); await a.click('[data-n=new]'); await a.waitForFunction('game.online.on', null, { timeout: 15000 });
+    const code = await a.evaluate(() => game.online.code); ok(/^[A-HJ-NP-Z2-9]{5}$/.test(code), 'a room with a code', code);
+    await b.fill('[data-m=name]', '<b>x</b>'); await b.click('[data-n=again]'); await b.waitForSelector(`[data-c="${code}"]`); await shot(b, 'rooms');
+    await b.fill('[data-m=code]', 'ZZZZZ'); await b.click('[data-n=code]'); await b.waitForFunction('document.querySelector(".msg").textContent.includes("ไม่พบห้อง")'); ok(true, 'a wrong code is told');
+    await b.fill('[data-m=code]', code.toLowerCase()); await b.click('[data-n=code]'); await b.waitForFunction('game.online.on', null, { timeout: 15000 });
+    await a.waitForFunction('document.querySelectorAll(".seat:not(.none)").length === 2');
+    ok(await a.evaluate(() => document.querySelector('.seats').textContent.includes('<b>x</b>') && document.querySelector('[data-n=go]').disabled), 'the lobby shows both; the host waits until the other is ready');
+    // voice, already in the lobby
+    for (const p of [a, b]) await p.waitForFunction('[...game.online.voice.peers.values()][0]?.state === "on"', null, { timeout: 20000 });
+    const heard = (p) => p.evaluate(async () => { const c = [...game.online.voice.peers.values()][0]; let e = 0; for (const r of (await c.pc.getStats()).values()) if (r.type === 'inbound-rtp' && r.kind === 'audio') e += r.totalAudioEnergy ?? 0; return e; });
+    const q0 = await heard(b); await b.waitForTimeout(1500); const q1 = await heard(b); ok(q1 - q0 < 1e-6, 'silence while nobody presses', [q0, q1]);
+    await a.keyboard.down('KeyP'); await b.waitForFunction('document.querySelector(".seat.mic")', null, { timeout: 8000 }); await b.waitForTimeout(2500); await shot(b, 'voice'); const q2 = await heard(b);
+    await a.keyboard.up('KeyP'); await b.waitForFunction('!document.querySelector(".seat.mic")'); await b.waitForTimeout(700); const q3 = await heard(b); await b.waitForTimeout(1500); const q4 = await heard(b);
+    ok(q2 > q1 + 1e-4 && q4 - q3 < 1e-6, 'P on the computer: the voice arrives while it is held and stops after', [q1, q2, q3, q4]);
+    await b.click('[data-n=go]'); await a.waitForSelector('[data-n=go]:not([disabled])'); await shot(a, 'lobby'); await a.click('[data-n=go]');
+    for (const p of [a, b]) { await p.waitForFunction('game.on && game.net', null, { timeout: 15000 }); await quiet(p); }
+    ok(true, 'the host starts and both are in the game');
+    // one clock, different places, different farms
+    for (const p of [a, b]) await p.waitForFunction('[...game.online.others.values()][0]?.x !== undefined', null, { timeout: 15000 });
+    const who = (p) => p.evaluate(() => ({ x: game.player.x, z: game.player.z, h: game.online.clock.all, now: Date.now(), seat: game.online.seat, own: game.M.plots.filter((q) => q.own).length, px: game.M.plots[0].x, home: game.jobs.home.x, wet: game.M.sample(game.M.water, game.player.x, game.player.z) }));
+    const [A, B2] = await Promise.all([who(a), who(b)]);
+    ok(Math.abs(A.h - B2.h - (A.now - B2.now) / 60000) < .02, 'the same clock', [A, B2]);
+    ok(Math.hypot(A.x - B2.x, A.z - B2.z) > 100 && A.wet > 5 && B2.wet > 5, 'random places, apart and dry');
+    ok(A.seat !== B2.seat && A.px !== B2.px && A.home !== B2.home && A.own === 3 && B2.own === 3, 'everybody has an own farm');
+    await a.evaluate(() => { if (!game.ui.isOpen) game.key('Escape'); }); ok(await a.evaluate(() => game.paused), 'menu'); await shot(a, 'menu'); await a.waitForTimeout(4000); await a.evaluate(() => game.ui.close()); await a.waitForTimeout(600);
+    const [h1, h2] = await Promise.all([a, b].map((p) => p.evaluate(() => [game.day * 24 + game.hour, Date.now()]))); ok(Math.abs(h1[0] - h2[0] - (h1[1] - h2[1]) / 60000) < .03, 'a menu does not stop the time', [h1, h2]);
+    ok(await a.evaluate(() => { const h = game.hour, d = game.day; game.farm.homePanel(); const t = document.querySelector('#panel').textContent; game.ui.close(); game.jobs.sleep(); return !t.includes('นอน') && t.includes('นั่งพัก') && game.day === d && Math.abs(game.hour - h) < .01; }), 'nobody can sleep');
+    // the friend's field
+    await a.evaluate(() => { const F = game.farm; for (let i = 0; i < 12; i++) Object.assign(F.tiles[i], { till: true, c: 'rice', g: 15, w: .1 }); Object.assign(F.tiles[0], { g: 3 }); });
+    await b.waitForFunction('game.farm.lots[[...game.online.others.values()][0].seat][1].c === "rice"', null, { timeout: 8000 });
+    await b.evaluate(() => { const s = [...game.online.others.values()][0].seat, t = game.farm.lots[s][0]; Object.assign(game.player, { x: t.x, z: t.z - .9, y: 2.3, yaw: 0 }); game.cam.yaw = 0; game.cam.pitch = .35; });
+    await b.waitForTimeout(1500); await shot(b, 'friendfarm'); ok(await b.evaluate(() => { const q = game.jobs.action(); if (!q?.label.includes('รดน้ำ')) return q?.label ?? 'none'; q.run(); return true; }) === true, 'the friend may water');
+    await a.waitForFunction('game.farm.tiles[0].w > .9', null, { timeout: 8000 });
+    await b.evaluate(() => { const s = [...game.online.others.values()][0].seat, t = game.farm.lots[s][1]; Object.assign(game.player, { x: t.x, z: t.z - .9, yaw: 0, busy: 0 }); }); await b.waitForTimeout(300);
+    const st = await a.evaluate(() => game.farm.store.paddy); await b.evaluate(() => game.jobs.action().run()); await a.waitForFunction((n) => game.farm.store.paddy === n + 2, st, { timeout: 8000 }); ok(true, 'help on the field: the harvest goes to the owner');
+    // a button on the phone
+    const m = await (await b.$('#mic')).boundingBox(); ok(m.width >= 44 && m.height >= 44, 'a button to talk', m);
+    await b.evaluate(() => document.querySelector('#mic').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true }))).catch(() => {}); await a.waitForFunction('document.querySelector("#net svg")', null, { timeout: 8000 }); await shot(a, 'talk');
+    await b.evaluate(() => document.querySelector('#mic').dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }))); await a.waitForFunction('!document.querySelector("#net svg")', null, { timeout: 8000 }); ok(true, 'the button talks as long as it is held');
+    await a.keyboard.press('KeyP'); ok(!(await a.evaluate(() => game.ui.isOpen)), 'P opens no menu here');
+    // driving and phrases
     await a.evaluate(() => { const n = game.near(700, -188), q = game.M.along(n.e, 60), c = new game.Vehicle('songthaew', q[0], q[1], Math.atan2(q[2], q[3])); game.crowd.maxCars = 0; game.vehicles.push(c); Object.assign(game.player, { x: q[0], z: q[1], y: 2.3 }); game.player.enter(c); });
-    await a.keyboard.down('KeyW'); await a.waitForTimeout(3000); await a.keyboard.up('KeyW');
+    await a.keyboard.down('KeyW'); await a.waitForTimeout(2500); await a.keyboard.up('KeyW');
     await b.waitForFunction('[...game.online.others.values()][0].car?.kind === "songthaew"');
     await a.evaluate(() => { game.player.car.v = 0; }); await a.waitForTimeout(3500);
     const at = await a.evaluate(() => [game.player.car.x, game.player.car.z]), seen = await b.evaluate(() => { const o = [...game.online.others.values()][0]; return [o.x, o.z, o.man.clip]; });
     ok(Math.hypot(at[0] - seen[0], at[1] - seen[1]) < 3 && seen[2] === 'Drive', 'the other sees the same vehicle in the same place', [at, seen]);
-    await b.evaluate(() => game.online.toggleSay()); await b.click('#say [data-i="1"]'); await a.waitForFunction('document.querySelector("#names i").textContent === "ตามมาเลย" && document.querySelector("#toast").textContent.includes("ตามมาเลย")', null, { timeout: 8000 });
-    ok(true, 'phrases arrive');
-    if (process.env.SHOTS) { await b.evaluate(() => { const o = [...game.online.others.values()][0]; Object.assign(game.player, { x: o.x + 6, z: o.z + 6, y: 2.3 }); game.cam.yaw = Math.atan2(-6, -6); game.cam.pitch = .15; }); await a.evaluate(() => game.online.say(0)); await b.waitForTimeout(3000); await b.screenshot({ path: path.join(process.env.SHOTS, 'net_b.png') }); }
+    await b.evaluate(() => game.online.toggleSay()); await b.click('#say [data-i="1"]'); await a.waitForFunction('document.querySelector("#names i").textContent === "ตามมาเลย"', null, { timeout: 8000 }); ok(true, 'phrases arrive');
     // what is stored, and what the rules refuse
-    const all = JSON.stringify(await (await fetch(`${DB}/.json?${NS}`, { headers: { Authorization: 'Bearer owner' } })).json());
-    ok(!/example\.com|Real Name/.test(all), 'no e-mail or real name in the database');
-    const [t, u, v] = await a.evaluate(async () => [await game.online.user.getIdToken(), game.online.user.uid, [...game.online.others.keys()][0]]);
-    const put = async (p, d, k = t) => (await fetch(`${DB}/${p}.json?${NS}${k ? `&auth=${k}` : ''}`, { method: 'PUT', body: JSON.stringify(d) })).status, good = { n: 'a', l: '0-0', s: 'q', t: { '.sv': 'timestamp' }, p: '1,2,3,4,Idle,1' };
-    ok((await fetch(`${DB}/rooms/r2.json?${NS}`)).status === 401, 'nothing can be read without signing in');
-    ok(await put(`rooms/r3/${u}`, good) === 200, 'own place can be written'); await fetch(`${DB}/rooms/r3/${u}.json?${NS}&auth=${t}`, { method: 'DELETE' });
-    const no = [await put(`rooms/r2/${v}`, good), await put(`rooms/r9/${u}`, good), await put(`rooms/r3/${u}`, good, ''), await put(`rooms/r3/${u}`, { ...good, n: 'x'.repeat(40) }), await put(`rooms/r3/${u}`, { ...good, p: 'x'.repeat(400) }), await put(`rooms/r3/${u}`, { ...good, z: 1 }), await put(`rooms/r3/${u}`, { ...good, t: 5 }), await put('x', 1)];
+    ok(!/example\.com|Real Name/.test(JSON.stringify(await admin())), 'no e-mail or real name in the database');
+    const G = await Promise.all(['c', 'd', 'e'].map((n) => guest(`${n}@example.com`))), free = [0, 1, 2, 3].filter((i) => ![A.seat, B2.seat].includes(i)), R = `room/${code}`, [t, u] = await a.evaluate(async () => [await game.online.user.getIdToken(), game.online.user.uid]), v = await b.evaluate(() => game.online.user.uid);
+    const man = (k, o) => ({ n: 'a', l: '0-0', s: 'q', k: String(k), t: { '.sv': 'timestamp' }, j: { '.sv': 'timestamp' }, p: '1,2,3,4,Idle,1', r: true, g: false, ...o });
+    ok(await send('GET', R, undefined, G[0][0]) === 401, 'a stranger cannot look into a room');
+    const fill = [await send('PUT', `${R}/seat/${free[0]}`, G[0][1], G[0][0]), await send('PUT', `${R}/p/${G[0][1]}`, man(free[0]), G[0][0]), await send('PUT', `${R}/seat/${free[1]}`, G[1][1], G[1][0]), await send('PUT', `${R}/p/${G[1][1]}`, man(free[1]), G[1][0])];
+    ok(fill.every((s) => s === 200), 'the third and the fourth player come in', fill); await a.waitForFunction('game.online.others.size === 3');
+    const e5 = []; for (let i = 0; i < 5; i++) e5.push(await send('PUT', `${R}/seat/${i}`, G[2][1], G[2][0])); e5.push(await send('PUT', `${R}/p/${G[2][1]}`, man(0), G[2][0]), await send('GET', R, undefined, G[2][0]), await send('PUT', `open/${code}/${G[2][1]}`, '0x', G[2][0]), await send('PUT', `sig/${code}/${u}/${G[2][1]}`, 'x', G[2][0]));
+    ok(e5.every((s) => s === 401), 'the rules keep the fifth out', e5);
+    const c = G[0], no = [await send('PUT', `${R}/p/${v}`, man(B2.seat), c[0]), await send('PUT', `${R}/seat/${free[1]}`, c[1], c[0]), await send('DELETE', `${R}/seat/${A.seat}`, undefined, c[0]), await send('PUT', 'room/abc/seat/0', c[1], c[0]), await send('PUT', `${R}/p/${c[1]}`, man(free[0], { n: 'x'.repeat(40) }), c[0]), await send('PUT', `${R}/p/${c[1]}`, man(free[0], { p: 'x'.repeat(400) }), c[0]), await send('PUT', `${R}/p/${c[1]}`, man(free[0], { z: 1 }), c[0]), await send('PUT', `${R}/p/${c[1]}`, man(free[0], { t: 5 }), c[0]), await send('PUT', `${R}/p/${c[1]}`, man(free[0], { a: 9e15 }), c[0]), await send('GET', `sig/${code}/${u}`, undefined, c[0]), await send('PUT', 'x', 1, c[0]), await send('GET', 'open')];
     ok(no.every((s) => s === 401), 'the rules refuse other players, long texts and unknown fields', no);
-    const junk = await b.evaluate(() => { const o = [...game.online.others.values()][0]; for (const p of ['a,b,c,d', '1e99,0,0,0,=__proto__,1,1,z', '1,1,1,1,=zzz,1,1,1', '9999,1,1,1,constructor,NaN', '']) o.add(p, performance.now()); game.online.update(.05); return Number.isFinite(o.x); });
+    for (const [i, g] of [G[0], G[1]].entries()) { await send('DELETE', `${R}/p/${g[1]}`, undefined, g[0]); await send('DELETE', `${R}/seat/${free[i]}`, undefined, g[0]); }
+    await a.waitForFunction('game.online.others.size === 1');
+    const junk = await b.evaluate(() => { const o = [...game.online.others.values()][0]; for (const p of ['a,b,c,d', '1e99,0,0,0,=__proto__,1,1,z', '1,1,1,1,=zzz,1,1,1', '9999,1,1,1,constructor,NaN', '']) o.add(p, performance.now()); for (const f of ['', 'zzz', 'fff91' + '~'.repeat(144), 'fff31' + '~'.repeat(144)]) game.farm.unpack(o.seat, f); game.online.helped(o, ['1', String(game.online.seat), 'x', '999']); game.online.voice.got('nobody', '{"i":"1","k":"offer","sdp":"x"}'); game.online.update(.05); game.render(.02); return Number.isFinite(o.x); });
     ok(junk, 'broken data does no harm');
-    // second window with the same account, then leaving
-    for (const p of [a, b]) await p.evaluate(() => { game.manual = true; });         // lighter while the third page loads
-    const a2 = await a.context().newPage(); await a2.goto(URL); await a2.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await a2.click('[data-a=net]'); await a2.click('[data-a=play]'); await a2.waitForSelector('[data-n=join]:not([disabled])', { timeout: 20000 });
-    for (const p of [a, b]) await p.evaluate(() => { game.manual = false; }); ok(true, 'still signed in after opening the page again'); await enter(a2, 'สมชาย', 2);
-    await a.waitForFunction('!game.online.on', null, { timeout: 10000 }); await b.waitForTimeout(1000);
-    ok(await b.evaluate(() => game.online.others.size) === 1 && await a2.evaluate(() => game.online.on), 'a second window takes over from the first');
+    // a lost connection comes back with the same place
+    await b.evaluate(() => { const o = game.online; o.D.goOffline(o.db); }); await a.waitForFunction('game.online.others.size === 0', null, { timeout: 15000 }); await b.evaluate(() => { const o = game.online; o.D.goOnline(o.db); });
+    await a.waitForFunction('game.online.others.size === 1 && [...game.online.voice.peers.values()][0]?.state === "on"', null, { timeout: 25000 }); ok(await b.evaluate((s) => game.online.on && game.online.seat === s, B2.seat), 'after a lost connection: same farm, voice again');
+    // leaving: the online game is saved apart, the next visit finds it again
+    await b.evaluate(() => { game.player.money = 7777; game.key('Escape'); }); await b.evaluate(() => { Object.assign(game.farm.tiles[0], { till: true, c: 'durian', g: 1, w: 1 }); }); await b.click('[data-a=net]'); await shot(b, 'ingame'); await Promise.all([b.waitForEvent('load', { timeout: 30000 }), b.click('[data-n=leave]')]);
+    await light(b); await b.waitForSelector('[data-n=new]:not([disabled])'); await a.waitForFunction('game.online.others.size === 0', null, { timeout: 15000 });
+    ok(await b.evaluate(() => JSON.parse(localStorage['krungkao-save-net']).player.money === 7777 && !localStorage['krungkao-save']), 'back in the lobby, online game saved apart');
+    await b.click('[data-n=again]'); await b.click(`[data-c="${code}"]`); await b.waitForFunction('document.querySelector("[data-n=go]")?.textContent === "เข้าเกม"', null, { timeout: 15000 }); await b.click('[data-n=go]'); await b.waitForFunction('game.on && game.net');
+    ok(await b.evaluate(() => game.player.money === 7777 && game.farm.tiles[0].g < 3), 'joining a running game with the saved farm');
+    // second window with the same account
+    const a2 = await a.context().newPage(); await a2.goto(`${URL}&room=${code}`); await light(a2); await a2.click('[data-a=net]'); await a2.click('[data-a=play]'); await a2.waitForSelector('[data-n=code]:not([disabled])', { timeout: 20000 });
+    ok(await a2.inputValue('[data-m=code]') === code, 'the link carries the code, still signed in'); await a2.click('[data-n=code]'); await a.waitForFunction('!game.online.on && document.querySelector("[data-n=lobby]")', null, { timeout: 15000 }); await a2.waitForFunction('game.online.on'); ok(true, 'a second window takes over from the first');
     await a2.close(); await b.waitForFunction('game.online.others.size === 0', null, { timeout: 15000 }); ok(true, 'closing the page removes the player');
-    await b.evaluate(() => { while (game.ui.talking) game.ui.nextTalk(); if (!game.ui.isOpen) game.key('Escape'); }); await b.click('[data-a=net]'); await b.click('[data-n=out]'); await b.waitForSelector('[data-n=in]:not([disabled])');
-    ok(await (await fetch(`${DB}/.json?${NS}`, { headers: { Authorization: 'Bearer owner' } })).json() === null, 'signing out leaves nothing behind');
+    await b.evaluate(() => game.online.signOut()); await b.waitForTimeout(500); ok(await admin() === null, 'nothing is left behind', await admin());
     ok(!errs.length, 'no browser errors', errs.slice(0, 3)); console.log('PASS online');
   } catch (e) { bad = 1; console.log(`FAIL online: ${String(e.message).slice(0, 900)}`, errs.slice(0, 3)); if (process.env.SHOTS) for (const [i, b] of B.entries()) await b.contexts()[0].pages()[0].screenshot({ path: path.join(process.env.SHOTS, `fail${i}.png`) }).catch(() => {}); }
   for (const b of B) await b.close();

@@ -151,8 +151,12 @@ export const landmarks = [
 ];
 // the player's farm (12 plots of 4 x 3 tiles, 3 m each) and the rice mill, both by the northern country road
 export const farm = { x: 380, z: -1207, w: 132, d: 96, mill: { x: 510, z: -1112 } };
-export const plots = Array.from({ length: 12 }, (_, i) => ({ i, x: farm.x - 36 + (i % 4) * 16, z: farm.z + 4 - Math.floor(i / 4) * 14 }));
-export const farmBed = (x, z) => (Math.abs(x - farm.x + 4) < 4.4 && z > farm.z + 28 && z < farm.z + 54) || (Math.abs(x - farm.mill.x) < 23.5 && Math.abs(z - farm.mill.z + 6) < 29) || plots.some((p) => p.own && Math.abs(x - p.x) < 6.6 && Math.abs(z - p.z) < 5.1);
+// Four farms along that road. The first one is the player's; in the online mode everybody gets one of them (see settle), alone the others belong to neighbours.
+export const steads = [{ x: farm.x, z: farm.z }, { x: 200, z: farm.z }, { x: 30, z: farm.z }, { x: -105, z: farm.z }];
+export const land = steads.map((s, k) => Array.from({ length: 12 }, (_, i) => ({ i, k, x: s.x - 36 + (i % 4) * 16, z: s.z + 4 - Math.floor(i / 4) * 14, own: k > 0 && i < 3 })));
+export let plots = land[0];
+export const settle = (k) => { plots = land[k]; };
+export const farmBed = (x, z) => steads.some((s) => Math.abs(x - s.x + 4) < 4.4 && z > s.z + 28 && z < s.z + 54) || (Math.abs(x - farm.mill.x) < 23.5 && Math.abs(z - farm.mill.z + 6) < 29) || land.some((L) => Math.abs(x - L[0].x - 24) < 34 && L.some((p) => p.own && Math.abs(x - p.x) < 6.6 && Math.abs(z - p.z) < 5.1));
 landmarks.push({ id: 'farm', name: 'ไร่นาของเรา', x: farm.x, z: farm.z, w: farm.w, d: farm.d, city: true, farm: true, items: [['hut', -44, 26, 0], ['barn', -22, 27, 0], ['board', 9, 43, 0], ['pump', -54, 6, 0], ['scarecrow', -28, -3, .3], ['scarecrow', 4, -17, -.4]] },
   { id: 'mill', name: 'โรงสีข้าวเฮงเจริญ', x: farm.mill.x, z: farm.mill.z, w: 66, d: 66, city: true, farm: true, items: [['mill', 0, 6, Math.PI]] });
 export const RAIL_X = 1470;
@@ -247,9 +251,10 @@ export const landY = (x, z) => sample(HN, x, z);
 export function groundMix(x, z) {
   const w = sample(water, x, z), rd = sample(roadD, x, z), n = noise2(x / 23, z / 23), n2 = noise2(x / 90 + 50, z / 90);
   let dirt = smooth(10, 0, rd) * .8 + smooth(18, 4, w) * .8 + smooth(.62, .8, n) * .7, pav = 0;
-  const pad = Math.abs(x - farm.x) < farm.w / 2 && Math.abs(z - farm.z) < farm.d / 2 ? 0 : FIELD(x, z), den = density(x, z);
+  const pad = steads.some((s) => Math.abs(x - s.x) < farm.w / 2 && Math.abs(z - s.z) < farm.d / 2) ? 0 : FIELD(x, z), den = density(x, z);
   if (den > .9) { dirt += .35; pav = smooth(.3, .7, n2) * .8 * smooth(40, 5, rd); }
   for (const l of landmarks) { const a = Math.abs(x - l.x) - l.w / 2, b = Math.abs(z - l.z) - l.d / 2, k = Math.max(a, b); if (k < 6) { if (l.farm) dirt = Math.max(dirt * .6, smooth(.35, .75, n) * .75 * smooth(6, -2, k), 1.2 * smooth(6, 3, Math.abs(x - farm.x + 4 - 2.5 * Math.sin(z * .1))) * smooth(farm.z + 22, farm.z + 30, z)); else if (l.city || l.live) pav = Math.max(pav, smooth(6, -4, k)); else dirt = Math.max(dirt * .5, smooth(.45, .75, n) * .8); } }
+  for (let i = 1; i < 4; i++) { const s = steads[i], k = Math.max(Math.abs(x - s.x) - farm.w / 2, Math.abs(z - s.z) - farm.d / 2); if (k < 6) dirt = Math.max(dirt * .6, smooth(.35, .75, n) * .75 * smooth(6, -2, k), 1.2 * smooth(6, 3, Math.abs(x - s.x + 4 - 2.5 * Math.sin(z * .1))) * smooth(s.z + 22, s.z + 30, z)); }
   dirt = clamp(dirt, 0, 1) * (1 - pav);
   const p = pad * (1 - dirt) * (1 - pav);
   return [Math.max(0, 1 - dirt - pav - p), dirt, p, pav];
@@ -545,6 +550,22 @@ export const camps = [];
     }
   }
 }
+// The farms of the neighbours come last of all, so that the numbers of everything else stay the same. Trees that stand where the beds and the house go move to the back of the land.
+for (let k = 1; k < 4; k++) {
+  const s = steads[k], hw = farm.w / 2 + 4, hd = farm.d / 2 + 4, H = (x, z) => landY(x, z), old = new Map(items.filter((o) => Math.abs(o.x - s.x) < hw + 12 && Math.abs(o.z - s.z) < hd + 12).map((o) => [o, H(o.x, o.z)]));
+  for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const q = Math.max(Math.abs(G0 + i * GRID - s.x) - hw, Math.abs(G0 + j * GRID - s.z) - hd); if (q < 12 && roadD[j * GN + i] > 0) HN[j * GN + i] = lerp(LAND, HN[j * GN + i], smooth(0, 12, q)); }
+  let n = 0;
+  for (const [o, y] of old) {
+    if (A.models[o.m].kind === 'tree' && o.x > s.x - 62 && o.x < s.x + 28 && o.z < s.z + 50) { o.was ??= { m: o.m, x: o.x, z: o.z }; o.x = s.x - 58 + n * 13; o.z = s.z - 41 + (n % 2) * 4; n++; }
+    o.y += H(o.x, o.z) - y;
+  }
+  const at = (m, x, z, yaw = 0, c) => put(m, s.x + x, s.z + z, yaw, c, landY(s.x + x, s.z + z) - .02);
+  s.home = put('hut', s.x - 44, s.z + 26); s.home.lm = `farm${k}`;
+  for (const [m, x, z, yaw] of [['barn', -22, 27, 0], ['board', 9, 43, 0], ['pump', -54, 6, 0], ['scarecrow', -28, -3, .3], ['scarecrow', 4, -17, -.4]]) put(m, s.x + x, s.z + z, yaw).lm = `farm${k}`;
+  for (const [m, x, z, yaw] of [['buffalo', 47, 14, .6 + k], ['buffalo_lie', 42, -2, 2.1 * k], ['haystack', 36, 8, k], ['dragonjar', -50.5, 31.5, 0], ['dragonjar', -51.6, 30.4, 1], ['firewood', -37, 26, 1.57], ['plantstand', -49.5, 21, -1.57], ['basketstack', -28.6, 34.6, .4], ['wheelbarrow', -15.4, 34.5, 2.2], ['ricesack', -14.8, 32.8, .5]]) at(m, x, z, yaw);
+  for (const [m, x, z, q] of [['mango', -60, 40, 1], ['raintree', 54, 34, .9], ['banana', -60, 12, 1], ['banana', -57, 34, .9], ['coconut', 30, 38, 1], ['bougainvillea', -33, 41, .7]]) { const o = at(m, x, z, (x * 7 + k) % 6, [.95, 1, .9]); o.s = q; }
+}
+steads[0].home = items.find((o) => o.lm === 'farm' && o.m === 'hut');
 export const inIsland = inRing;
 export const isBuilding = (m) => ['building', 'temple', 'ruin'].includes(A.models[m].kind);
 export function place(x, z) {

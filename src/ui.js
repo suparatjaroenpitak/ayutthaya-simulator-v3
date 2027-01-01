@@ -5,6 +5,7 @@ import { CAST } from './people.js';
 import { FLEET } from './fleet.js';
 import * as M from './map.js';
 import { baht } from './farm.js';
+import { Online } from './online.js';
 import { TOOLS } from './player.js';
 import { ICONS, SORT } from './arms.js';
 import { LEVEL, NAMES } from './util.js';
@@ -56,8 +57,10 @@ export class Ui {
     L.classList.add('ready');
     L.querySelector('small').innerHTML = `${hasSave ? '<button data-a="go">เล่นต่อ</button>' : ''}<button data-a="new">${hasSave ? 'เริ่มใหม่' : 'เริ่มเล่น'}</button><button data-a="net">เล่นออนไลน์</button><span class="lang" role="group" aria-label="Language"><button data-l="th" lang="th">ไทย</button><button data-l="en" lang="en">English</button></span>`;
     L.querySelector(`[data-l=${LANG}]`).setAttribute('aria-pressed', 'true');
-    L.onclick = (e) => { const l = e.target.dataset.l, a = e.target.dataset.a; if (l && l !== LANG) choose(l); if (!a) return; const start = (cont) => { L.remove(); this.q('#hud').classList.remove('hide'); this.g.begin(cont); }, title = () => L.classList.remove('hide');
-      L.classList.add('hide'); new Pick(this.g, a === 'net' ? 'ต่อไป' : 'เข้าเกม', a === 'net' ? () => { title(); this.g.online.panel(() => start(hasSave)); } : () => start(a === 'go'), title); };
+    L.onclick = (e) => { const l = e.target.dataset.l, a = e.target.dataset.a; if (l && l !== LANG) choose(l); if (!a) return; const start = (cont, net) => { L.remove(); this.q('#hud').classList.remove('hide'); this.g.begin(cont, net); }, title = () => L.classList.remove('hide');
+      if (a === 'lobby') { this.g.online.panel(() => start(true, true)); return; }
+      L.classList.add('hide'); new Pick(this.g, a === 'net' ? 'ต่อไป' : 'เข้าเกม', a === 'net' ? () => { title(); this.g.online.panel(() => start(true, true)); } : () => start(a === 'go'), title); };
+    if (Online.asked) L.onclick({ target: { dataset: { a: 'lobby' } } });
   }
 
   drawMap() {                                                     // whole map once, 1 px = 2.5 m
@@ -221,7 +224,7 @@ export class Ui {
       ${g.input.touch ? `<h3>ขับรถบนจอสัมผัส</h3><label>พวงมาลัย <select data-s="drv"><option value="wheel">แถบเลื่อน</option><option value="keys">ปุ่มซ้าย–ขวา</option></select></label><label>ช่วยประคองรถตามถนน <input data-s="hold" type="checkbox"></label><h3>หน้าจอ</h3><label>เล่นแนวตั้งได้ <input data-s="upright" type="checkbox"></label>` : ''}
       <h3>ตั้งค่าอื่น</h3><label>ภาษา / Language <select data-s="lang"><option value="th" ${LANG === 'th' ? 'selected' : ''}>ไทย</option><option value="en" ${LANG === 'en' ? 'selected' : ''}>English</option></select></label><label>ตัวละครของเรา <select data-s="who">${CAST.map(([k, t]) => `<option value="${k}" ${k === g.player.kind ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>ความไวกล้อง <input data-s="sens" type="range" min=".3" max="2.5" step=".1"></label><label>เสียง <input data-s="snd" type="checkbox"></label><label>แสดงเลือด <input data-s="blood" type="checkbox"></label></div>
       <div class="keys"><h3>ปุ่มควบคุม</h3><table>${keys.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table></div></div>
-      <button data-a="back">กลับเข้าเกม</button><button data-a="net">${g.online.on ? `ออนไลน์: เมือง ${g.online.room}` : 'เล่นออนไลน์'}</button><button data-a="save">บันทึกเกม</button><button data-a="fix">ซ่อมทุกอาคาร</button><button data-a="home">กลับบ้าน</button><button data-a="full">เต็มจอ</button>`);
+      <button data-a="back">กลับเข้าเกม</button><button data-a="net">${g.net ? `ห้อง ${g.online.code} · เพื่อนและเสียง` : 'เล่นออนไลน์'}</button><button data-a="save">บันทึกเกม</button><button data-a="fix">ซ่อมทุกอาคาร</button><button data-a="home">กลับบ้าน</button><button data-a="full">เต็มจอ</button>`);
     p.querySelector('.box').classList.add('menu');
     const s = g.set, fill = () => { for (const k of ['q', 'rt', 'up', 'cap']) p.querySelector(`[data-s=${k}]`).value = s[k]; }; fill(); p.querySelector('[data-s=fps]').checked = s.fps; p.querySelector('[data-s=sens]').value = s.sens; p.querySelector('[data-s=snd]').checked = s.snd; p.querySelector('[data-s=blood]').checked = s.blood; if (g.input.touch) { p.querySelector('[data-s=drv]').value = s.drv; p.querySelector('[data-s=hold]').checked = s.hold; p.querySelector('[data-s=upright]').checked = !!s.upright; }
     p.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; if (k === 'lang') { if (g.on && !g.player.car && !g.police.stars) g.save(); choose(e.target.value); return; } if (k === 'who') { g.keep('who', e.target.value); g.player.kind = e.target.value; g.player.shirt = [1, 1, 1]; return; } s[k] = k === 'snd' || k === 'blood' || k === 'fps' || k === 'hold' || k === 'upright' ? e.target.checked : k === 'sens' ? +e.target.value : e.target.value; if (k === 'q') { Object.assign(s, LEVEL[s.q]); s.own = s.q === 'ultra'; fill(); } g.apply(); };

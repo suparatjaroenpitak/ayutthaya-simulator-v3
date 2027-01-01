@@ -1,5 +1,5 @@
-// Online mode: Google sign-in and other players in the same city. Shared: where players are, what they drive, short phrases.
-// Not shared: farms, money, traffic, destroyed buildings. The Firebase code is fetched only when the online panel is opened.
+// Online mode: Google sign-in and rooms of at most four friends. Everybody in a room has the same clock and weather, an own farm that the others see and may
+// work on, and a voice. Not shared: money, traffic, story people, destroyed buildings. The Firebase code is fetched only when the online panel is opened.
 import { LANG } from './lang.js';
 import { A } from './assets.js';
 import { Person, Vehicle } from './actors.js';
@@ -7,13 +7,16 @@ import CONFIG from './online.config.js';
 import { FLEET } from './fleet.js';
 import { CAST } from './people.js';
 import { clamp, lin, wrap } from './util.js';
+import { Voice } from './voice.js';
+import * as M from './map.js';
 
-const ROOMS = 8, FULL = 12;                                         // 96 players: the free Firebase plan allows 100 connections
+export const SEATS = 4;                                             // also in database.rules.json, which is what really keeps a fifth player out
+const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CODE = /^[A-HJ-NP-Z2-9]{5}$/;
 const SEND = 250, BEAT = 12000, GONE = 40000, LATE = 350;           // ms: between updates, sign of life, forget a player, playback delay
 export const SAY = ['สวัสดี!', 'ตามมาเลย', 'มาทางนี้', 'ไปแข่งรถกัน', 'ขอบคุณ', 'เก่งมาก!', 'รอแป๊บนะ', 'ช่วยด้วย!', 'ไปก่อนนะ', '555'];
 const LOOKS = CAST, SHIRTS = [[0xc4161c, 'แดง'], [0x2f6fb0, 'น้ำเงิน'], [0x3f8a4a, 'เขียว'], [0xe0b23a, 'เหลือง'], [0xe89ab5, 'ชมพู'], [0xf4f4f0, 'ขาว'], [0xffffff, 'ตามชุดเดิม']];
 /** Two digits are all that the rules of the database let through: people from number 10 on wear only their own clothes and say so with a 9. */
-const code = (k, s) => (k > 9 ? `${k - 10}-9` : `${k}-${s}`), looks = (v) => { let [k, s] = String(v ?? '').split('-').map(Number); if (s === 9) { k += 10; s = 6; } return [(LOOKS[k] ?? LOOKS[0])[0], lin((SHIRTS[s] ?? SHIRTS[0])[0])]; };
+const code = (k, s) => (k > 9 ? `${k - 10}-9` : `${k}-${s}`), lookOf = (m) => code(m.kind, m.shirt), looks = (v) => { let [k, s] = String(v ?? '').split('-').map(Number); if (s === 9) { k += 10; s = 6; } return [(LOOKS[k] ?? LOOKS[0])[0], lin((SHIRTS[s] ?? SHIRTS[0])[0])]; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), clean = (s) => String(s ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 16);
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('emu');      // tests talk to the Firebase emulator
 const APPS = /\bLine\/|FBAN|FBAV|Instagram|TikTok|musical_ly/i;       // Google refuses to sign in inside these apps
@@ -63,16 +66,29 @@ class Other {
   }
 }
 
+const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></svg>';
+const LOBBY = 'krungkao-lobby', DO = { t: 'till', w: 'water', r: 'reap' };
+
 export class Online {
   constructor(g) {
-    this.g = g; this.on = false; this.others = new Map(); this.user = null; this.n = 0; this.off = [];
-    this.me = { name: '', kind: Math.max(0, LOOKS.findIndex((l) => l[0] === g.player.kind)), shirt: 6, ...g.set.net };
+    this.g = g; this.on = false; this.others = new Map(); this.user = null; this.n = 0; this.off = []; this.at = 0; this.skew = 0;
+    this.me = { name: '', shirt: 6, open: true, ...g.set.net, kind: Math.max(0, LOOKS.findIndex((l) => l[0] === g.player.kind)) };
     const ui = document.getElementById('ui').querySelector('#hud');
-    ui.insertAdjacentHTML('beforeend', '<div id="names"></div><div id="net" class="hide"></div><div id="say" class="hide"></div>');
-    this.elNames = ui.querySelector('#names'); this.elNet = ui.querySelector('#net'); this.elSay = ui.querySelector('#say');
+    ui.insertAdjacentHTML('beforeend', `<div id="names"></div><div id="net" class="hide"></div><div id="say" class="hide"></div><button id="mic" aria-label="กดค้างเพื่อพูด">${MIC}<span>${g.input.touch ? 'พูด' : '<kbd>P</kbd> พูด'}</span></button>`);
+    this.elNames = ui.querySelector('#names'); this.elNet = ui.querySelector('#net'); this.elSay = ui.querySelector('#say'); this.hold(ui.querySelector('#mic'));
     this.elSay.innerHTML = SAY.map((s, i) => `<button data-i="${i}">${g.input.touch ? '' : `<kbd>${(i + 1) % 10}</kbd>`}${s}</button>`).join('');
     this.elSay.onclick = (e) => { const b = e.target.closest('button'); if (b) this.say(+b.dataset.i); };
-    if (g.set.net) this.dress();
+    addEventListener('keydown', (e) => { if (e.code === 'KeyP' && !e.repeat && this.on && !e.target.matches?.('input')) this.voice.talk(true); });
+    addEventListener('keyup', (e) => { if (e.code === 'KeyP') this.voice?.talk(false); });
+    addEventListener('blur', () => this.voice?.want && this.voice.talk(false));
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.voice?.want) this.voice.talk(false); });
+  }
+
+  /** A button that talks as long as it is held. */
+  hold(b) {
+    b.addEventListener('pointerdown', (e) => { if (!this.on) return; e.preventDefault(); b.setPointerCapture(e.pointerId); this.voice.talk(true); });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => { if (this.voice?.want) this.voice.talk(false); });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   get ready() { return LOCAL || !!(CONFIG.apiKey && CONFIG.databaseURL && CONFIG.authDomain); }
@@ -87,7 +103,8 @@ export class Online {
       this.auth.languageCode = LANG;
       await this.auth.authStateReady();
       this.user = this.auth.currentUser;
-      u.onAuthStateChanged(this.auth, (v) => { this.user = v; if (!v && this.on) this.leave(); });
+      u.onAuthStateChanged(this.auth, (v) => { this.user = v; if (!v && this.on) this.end('ออกจากระบบแล้ว'); });
+      d.onValue(d.ref(this.db, '.info/serverTimeOffset'), (s) => { this.skew = s.val() ?? 0; });
     })().catch((e) => { this.loading = null; throw e; });
   }
 
@@ -100,71 +117,142 @@ export class Online {
 
   async signOut() { await this.leave(); await this.U.signOut(this.auth); this.user = null; }
 
-  /** Number of players in every city. */
+  ref(p) { return this.D.ref(this.db, p); }
+
+  /** Rooms whose players want to be found: [{code, n, names, play}] */
   async rooms() {
     this.D.goOnline(this.db);
-    const s = (await this.D.get(this.D.ref(this.db, 'lobby'))).val() ?? {};
-    return Array.from({ length: ROOMS }, (_, i) => Object.keys(s[`r${i + 1}`] ?? {}).filter((k) => k !== this.user?.uid).length);
+    const s = (await this.D.get(this.ref('open'))).val() ?? {};
+    return Object.entries(s).filter(([c]) => CODE.test(c)).map(([code, p]) => { const L = Object.values(p).map(String); return { code, n: L.length, names: L.map((v) => clean(v.slice(1))).join(', '), play: L.some((v) => v[0] === '1') }; }).sort((a, b) => (a.n >= SEATS) - (b.n >= SEATS) || b.n - a.n);
   }
 
-  dress() { const p = this.g.player; [p.kind, p.shirt] = looks(code(this.me.kind, this.me.shirt)); }
+  // ---------------------------------------------------------------- the clock of the room
+  get now() { return Date.now() + this.skew; }
 
-  /** room 1..8, or 0 = the fullest one that still has a place. */
-  async join(room = 0) {
+  /** One hour of the game is one minute for everybody, counted from the moment the room started. Nobody can stop or skip it. */
+  get clock() { const h = 8.5 + Math.max(0, this.now - this.at) / 60000; return { all: h, day: 1 + Math.floor(h / 24), hour: h % 24 }; }
+
+  // ---------------------------------------------------------------- rooms
+  /** A free place, or the one this account has already. The database refuses places that are taken. */
+  async seatIn(code) {
+    const D = this.D, id = this.user.uid, have = await D.get(this.ref(`room/${code}/seat`)).then((s) => s.val() ?? {}, () => ({}));
+    for (let i = 0; i < SEATS; i++) if (have[i] === id) return i;
+    const L = [0, 1, 2, 3].map((i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]);           // the farm is drawn by lot
+    for (const [, i] of L) { try { await D.set(this.ref(`room/${code}/seat/${i}`), id); return i; } catch (e) { if (!/permission/i.test(e?.code + e?.message)) throw e; } }
+    throw new Error('ห้องนี้เต็มแล้ว (4 คน)');
+  }
+
+  /** code = a friend's room; without it a new one is made. */
+  async join(code) {
     await this.leave();
-    const D = this.D, n = await this.rooms();
-    if (room ? n[room - 1] >= FULL : Math.min(...n) >= FULL) throw new Error(room ? 'เมืองนี้เต็มแล้ว เลือกเมืองอื่น' : 'ทุกเมืองเต็มแล้ว ลองใหม่ภายหลัง');
-    if (!room) { const free = n.map((v, i) => [v, i + 1]).filter((q) => q[0] < FULL).sort((a, b) => b[0] - a[0] || a[1] - b[1]); room = free[0][1]; }
-    const id = this.user.uid, all = D.ref(this.db, `rooms/r${room}`), mine = this.mine = D.child(all, id), lobby = this.lobby = D.ref(this.db, `lobby/r${room}/${id}`), key = Math.random().toString(36).slice(2, 12);
-    this.key = key; this.room = room; this.last = '';
+    const D = this.D, fresh = !code, id = this.user.uid;
+    if (fresh) code = Array.from(crypto.getRandomValues(new Uint8Array(5)), (v) => ABC[v % 32]).join('');
+    else { code = String(code).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!CODE.test(code)) throw new Error('รหัสห้องมี 5 ตัว ลองดูอีกครั้ง'); }
+    D.goOnline(this.db);
+    await D.get(this.ref('open'));                                  // tells missing rules from a full room
+    const seat = await this.seatIn(code), place = this.ref(`room/${code}/seat/${seat}`), all = this.ref(`room/${code}/p`), mine = D.child(all, id), sig = this.ref(`sig/${code}/${id}`), key = Math.random().toString(36).slice(2, 12);
+    const there = Object.entries((await D.get(all)).val() ?? {}).filter(([k]) => k !== id).map(([, v]) => v);
+    if (!fresh && !there.length) { await D.remove(place).catch(() => {}); throw new Error('ไม่พบห้องนี้ ตรวจรหัสอีกครั้ง หรือสร้างห้องใหม่'); }
+    Object.assign(this, { code, seat, key, mine, last: '', lastF: '', at: Math.min(...there.map((v) => +v.a || Infinity)), born: 0, rdy: false, in: false });
+    if (!Number.isFinite(this.at)) this.at = 0;
+    const list = this.me.open ? this.ref(`open/${code}/${id}`) : null;
+    this.paths = [place, mine, sig, ...(list ? [list] : [])];
+    this.voice = new Voice({ me: () => id, send: (to, t) => D.set(this.ref(`sig/${code}/${to}/${id}`), t), say: (t) => this.tell(t), on: (v) => this.put({ v }), changed: () => this.changed?.() });
     const enter = async () => {                                     // also after every lost connection
       if (this.key !== key) return;
-      await Promise.all([D.onDisconnect(mine).remove(), D.onDisconnect(lobby).remove()]);
+      await D.set(place, id);
       if (this.key !== key) return;
-      this.last = this.state();
-      await Promise.all([D.set(mine, { n: this.me.name, l: code(this.me.kind, this.me.shirt), s: key, t: D.serverTimestamp(), p: this.last }), D.set(lobby, true)]);
+      await Promise.all(this.paths.map((p) => D.onDisconnect(p).remove()));
+      if (this.key !== key) return;
+      this.last = this.state(); this.lastF = this.in ? this.g.farm.pack() : '';
+      await D.set(mine, { n: this.me.name, l: lookOf(this.me), s: key, k: String(seat), t: D.serverTimestamp(), j: this.born || D.serverTimestamp(), p: this.last, r: this.rdy, g: this.in, ...(this.at ? { a: this.at } : {}), ...(this.lastF ? { f: this.lastF } : {}) });
+      if (list) await D.set(list, (this.at ? 1 : 0) + this.me.name);
       this.sent = performance.now();
     };
-    this.dress(); this.g.keep('who', this.g.player.kind);
+    this.list = list; this.early = new Map();
+    // Only members may listen, so after a lost connection the place comes first and the ears are opened again after it.
+    const ears = [], deaf = () => { for (const f of ears.splice(0)) f(); };
+    const listen = () => {
+      if (this.key !== key) return;
+      deaf();
+      ears.push(
+        D.onChildAdded(all, (s) => this.got(s, true), (e) => this.fail(e)), D.onChildChanged(all, (s) => this.got(s)),
+        D.onChildRemoved(all, (s) => { const o = this.others.get(s.key); if (o) { this.tell(`${o.name} ออกจากห้อง`); this.drop(s.key); } }),
+        ...[D.onChildAdded, D.onChildChanged].map((f) => f(sig, (s) => { const t = s.val(); D.remove(s.ref).catch(() => {}); if (typeof t !== 'string') return; if (this.others.has(s.key)) this.voice.got(s.key, t); else this.early.set(s.key, t); })),
+      );
+    };
     await enter();
-    this.on = true; this.up = true;
-    let first = true;
-    this.off.push(
-      D.onValue(D.ref(this.db, '.info/connected'), (s) => { this.up = !!s.val(); if (this.up && !first) enter().catch((e) => this.fail(e)); first = false; }),
-      D.onChildAdded(all, (s) => this.got(s, true), (e) => this.fail(e)), D.onChildChanged(all, (s) => this.got(s)),
-      D.onChildRemoved(all, (s) => { const o = this.others.get(s.key); if (o) { this.g.ui.toast(`${o.name} ออกจากเมือง`); this.drop(s.key); } }),
-    );
+    this.on = this.up = true;
+    this.off.push(deaf, D.onValue(this.ref('.info/connected'), (s) => {
+      const up = !!s.val(); if (up === this.up) return;
+      this.up = up;
+      if (!up) { deaf(); for (const k of [...this.others.keys()]) this.voice.close(k); } else enter().then(() => { this.early.clear(); for (const k of [...this.others.keys()]) this.drop(k); this.t0 = performance.now(); listen(); }, (e) => this.fail(e));
+      this.changed?.();
+    }));
+    listen();
   }
 
-  fail(e) { console.warn(e); if (!this.on) return; this.leave(); this.g.ui.toast(reason(e)); }
+  put(o) { if (this.mine && this.up) this.D.update(this.mine, { ...o, t: this.D.serverTimestamp() }).catch((e) => this.fail(e)); }
+
+  tell(t) { if (this.g.on) this.g.ui.toast(t); else this.note?.(t); }
+
+  fail(e) { console.warn(e); if (this.on) this.end(reason(e)); }
+
+  /** The room is over for this player, whatever the reason. */
+  async end(why) { const g = this.g, play = g.net; if (play) g.save(); await this.leave(); if (play) this.over(why); else { this.note?.(why); this.changed?.(); } }
 
   got(s, fresh) {
-    const v = s.val(), now = performance.now();
+    const v = s.val(), now = performance.now(), g = this.g;
     if (!v || typeof v !== 'object') return;
-    if (s.key === this.user?.uid) { if (v.s !== this.key && this.on) { this.stolen = true; this.leave(); this.g.ui.toast('บัญชีนี้เข้าเล่นจากอีกหน้าต่างหรืออีกเครื่องแล้ว'); } return; }
+    if (s.key === this.user?.uid) {
+      if (v.s !== this.key) { if (this.on) { this.stolen = true; this.end('บัญชีนี้เข้าห้องจากอีกหน้าต่างหรืออีกเครื่องแล้ว'); } return; }
+      this.born = +v.j || this.born; if (+v.a) this.start(+v.a);
+      this.changed?.(); return;
+    }
     let o = this.others.get(s.key);
-    if (!o) { o = new Other(s.key); o.el = document.createElement('div'); o.el.innerHTML = '<i></i><span></span>'; this.elNames.append(o.el); this.others.set(s.key, o); }
-    const name = clean(v.n) || 'ผู้เล่น';
-    if (o.name !== name) { const hello = !o.name && this.on && now - this.t0 > 2500; o.name = name; o.el.lastChild.textContent = name; if (hello) this.g.ui.toast(`${name} เข้ามาในเมือง`); }
+    if (!o) {
+      o = new Other(s.key); o.el = document.createElement('div'); o.el.innerHTML = '<i></i><span></span>'; this.elNames.append(o.el); this.others.set(s.key, o);
+      this.voice.open(s.key); const t = this.early.get(s.key); if (t) { this.early.delete(s.key); this.voice.got(s.key, t); }
+    }
+    if (o.ses && o.ses !== v.s) { this.voice.close(s.key); this.voice.open(s.key); }             // the same friend after loading the page again
+    o.ses = v.s;
+    const name = clean(v.n) || 'ผู้เล่น', seat = /^[0-3]$/.test(v.k) ? +v.k : -1, sig = `${name}${seat}${v.r}${v.g}${v.v}`;
+    if (o.name !== name) { const hello = !o.name && this.on && now - this.t0 > 2500; o.name = name; o.el.lastChild.textContent = name; if (hello) this.tell(`${name} เข้ามาในห้อง`); }
+    Object.assign(o, { seat, rdy: v.r === true, in: v.g === true, mic: v.v === true, born: +v.j || 0 });
     o.look(v.l);
-    if (o.p !== v.p) { o.p = v.p; o.add(v.p, now); }
+    if (o.p !== v.p) { o.p = v.p; if (o.in) o.add(v.p, now); }
     o.seen = now;
+    if (typeof v.f === 'string' && v.f !== o.f) { o.f = v.f; if (g.net) g.farm.unpack(seat, v.f); }
     if (typeof v.e === 'string' && v.e !== o.said) { o.said = v.e; if (!fresh) this.bubble(o, +v.e.split('-')[1]); }
+    if (typeof v.h === 'string' && v.h !== o.help) { o.help = v.h; if (!fresh && g.net) this.helped(o, v.h.split('-')); }
+    if (!this.at && +v.a) { this.put({ a: +v.a }); this.start(+v.a); }
+    if (o.sig !== sig) { o.sig = sig; this.changed?.(); }
   }
 
-  bubble(o, i) { const e = o.el.firstChild; e.textContent = SAY[i] ?? ''; o.talk = performance.now() + 5000; const p = this.g.player; if (SAY[i] && Math.hypot(o.x - p.x, o.z - p.z) > 60) this.g.ui.toast(`${o.name}: ${SAY[i]}`); }
+  /** The room plays from now on. */
+  start(a) { const was = this.at; this.at = a; if (!was) { if (this.list && this.on) this.D.set(this.list, 1 + this.me.name).catch(() => {}); this.begun?.(); } }
 
-  drop(k) { this.others.get(k)?.el.remove(); this.others.delete(k); }
+  /** The game of this player begins: the own farm, and what the friends have on theirs. */
+  settle() { const g = this.g; g.farm.settle(this.seat); for (const o of this.others.values()) if (o.f) g.farm.unpack(o.seat, o.f); }
+
+  /** Everybody waits for the one who has been here longest to start. */
+  get host() { let b = this.user?.uid, j = this.born || Infinity; for (const [k, o] of this.others) if (o.born && (o.born < j || (o.born === j && k < b))) { b = k; j = o.born; } return b; }
+
+  bubble(o, i) { const e = o.el.firstChild; e.textContent = SAY[i] ?? ''; o.talk = performance.now() + 5000; const p = this.g.player; if (SAY[i] && !(Math.hypot(o.x - p.x, o.z - p.z) < 60)) this.tell(`${o.name}: ${SAY[i]}`); }
+
+  drop(k) { const o = this.others.get(k); if (!o) return; o.el.remove(); this.others.delete(k); this.voice?.close(k); if (this.g.net && o.seat >= 0) this.g.farm.unpack(o.seat, null); this.changed?.(); }
 
   async leave() {
     if (!this.mine) return;
-    const D = this.D, mine = this.mine, lobby = this.lobby, taken = this.stolen;
+    const D = this.D, L = this.paths, taken = this.stolen;
     for (const f of this.off) f();
-    this.off = []; this.on = false; this.mine = this.lobby = this.key = null; this.stolen = false;
+    this.off = []; this.on = false; this.mine = this.paths = this.key = this.list = null; this.stolen = false; if (!this.g.net) this.at = 0;            // a game that is ending keeps its clock until the page is loaded again
+    this.voice.end(); this.voice = null;
     for (const k of [...this.others.keys()]) this.drop(k);
     this.elSay.classList.add('hide');
-    try { await Promise.all([D.onDisconnect(mine).cancel(), D.onDisconnect(lobby).cancel(), ...(taken ? [] : [D.remove(mine), D.remove(lobby)])]); } catch (e) { console.warn(e); }
-    if (!this.mine) D.goOffline(this.db);                          // a player who is not in a city uses no connection
+    await Promise.all(L.map((p) => Promise.race([D.onDisconnect(p).cancel(), new Promise((r) => setTimeout(r, 2500))]).catch(() => {})));
+    if (!taken) await Promise.all([...L].reverse().map((p) => Promise.race([D.remove(p), new Promise((r) => setTimeout(r, 2500))]).catch(() => {})));
+    if (!this.mine) D.goOffline(this.db);                          // a player who is not in a room uses no connection
   }
 
   state() {
@@ -178,74 +266,156 @@ export class Online {
     if (!this.on || !SAY[i] || performance.now() - (this.saidT ?? -9e9) < 1500) return;
     this.saidT = performance.now(); this.n = (this.n + 1) % 99999;
     this.g.ui.toast(`คุณ: ${SAY[i]}`);
-    this.D.update(this.mine, { e: `${this.n}-${i}`, t: this.D.serverTimestamp() }).catch((e) => this.fail(e));
+    this.put({ e: `${this.n}-${i}` });
   }
 
   toggleSay() { if (this.on) this.elSay.classList.toggle('hide'); }
 
-  /** Every frame, also while a menu is open. */
-  update(dt) {
-    const now = performance.now(), t = this.on ? `ออนไลน์ · เมือง ${this.room} · ${this.others.size + 1} คน${this.up ? '' : ' · กำลังต่อใหม่…'}` : '';
-    if (this.text !== t) { this.text = t; this.elNet.textContent = t; this.elNet.classList.toggle('hide', !t); document.body.classList.toggle('online', this.on); }
-    if (!this.on) { this.t0 = now; return; }
-    if (this.up && now - this.sent > SEND) {
-      const p = this.state();
-      if (p !== this.last || now - this.sent > BEAT) { this.last = p; this.sent = now; this.D.update(this.mine, { p, t: this.D.serverTimestamp() }).catch((e) => this.fail(e)); }
+  // ---------------------------------------------------------------- working on a friend's farm
+  lend() {
+    const g = this.g, p = g.player, F = g.farm;
+    for (const o of this.others.values()) {
+      const s = M.steads[o.seat];
+      if (!o.in || !s || Math.abs(s.x - p.x) > 70 || Math.abs(s.z - p.z) > 60) continue;
+      const q = F.lend(o.seat);
+      if (!q) continue;
+      const { t, i, n } = q, A1 = { till: ['Hoe', 'hoe'], water: ['Water', 'can'], reap: t.c === 'rice' ? ['Reap', 'sickle'] : ['Plant', null] }[n], name = clean(o.name.replace(/[<>&]/g, ''));
+      return { label: n === 'till' ? `ช่วย ${name} ไถดิน` : n === 'water' ? `ช่วย ${name} รดน้ำ` : `ช่วย ${name} เก็บเกี่ยว`, hold: true, t, run: () => {
+        if (p.busy > 0 || p.down > 0) return;
+        if (p.energy < 2) { g.ui.toast('หมดแรงแล้ว นั่งพักที่บ้านหรือกินข้าวก่อน'); p.busy = .6; return; }
+        F.swing(t, A1);
+        g.after(.5, () => { if (!this.on) return; this.n = (this.n + 1) % 99999; this.put({ h: `${this.n}-${o.seat}-${n[0]}-${i}` }); if (n === 'till') { t.till = true; g.sound.dig(); } else if (n === 'water') { t.w = .8; g.sound.pour(); } else { t.c = null; g.sound.soft(); } o.f = null; });
+      } };
     }
-    for (const [k, o] of this.others) { if (now - o.seen > GONE) this.drop(k); else o.update(dt, now); }
+    return null;
+  }
+
+  /** A friend worked on our farm: checked here, because only this computer knows the real state of the field. */
+  helped(o, [, seat, k, i]) {
+    const F = this.g.farm, t = F.tiles[+i], n = DO[k];
+    if (+seat !== this.seat || !t?.p.own) return;
+    if (n === 'till' ? t.till : n === 'water' ? !t.c || t.w > .45 : n === 'reap' ? !F.ripe(t) : true) return;
+    F.done(t, n, 'hand');
+    if (performance.now() - (o.thank ?? -9e9) > 8000) this.g.ui.toast(`${o.name} มาช่วยทำนาของคุณ`);
+    o.thank = performance.now();
+  }
+
+  // ---------------------------------------------------------------- every frame, also while a menu is open
+  update(dt) {
+    const now = performance.now(), v = this.voice, L = this.on ? [...(v.live ? ['คุณ'] : []), ...[...this.others.values()].filter((o) => o.mic && !v.muted.has(o.id)).map((o) => o.name)] : [];
+    const t = this.on && this.g.net ? `<b>ห้อง ${this.code}</b> · ${this.others.size + 1}/${SEATS} คน${this.up ? '' : ' · กำลังต่อใหม่…'}${L.length ? `<br>${MIC} ${esc(L.join(', '))}` : ''}` : '';
+    if (this.text !== t) { this.text = t; this.elNet.innerHTML = t; this.elNet.classList.toggle('hide', !t); document.body.classList.toggle('online', !!t); document.body.classList.toggle('talking', !!v?.live); }
+    if (!this.on) { this.t0 = now; return; }
+    if (this.up && this.sent && now - this.sent > SEND) {
+      const p = this.state(), o = {};
+      if (this.in && p !== this.last) o.p = this.last = p;
+      if (this.in && now - (this.sentF ?? 0) > 1000) { this.sentF = now; const f = this.g.farm.pack(); if (f !== this.lastF) o.f = this.lastF = f; }
+      if (Object.keys(o).length || now - this.sent > BEAT) { this.sent = now; this.put(o); }
+    }
+    for (const [k, o] of this.others) { if (now - o.seen > GONE) this.drop(k); else if (o.in) o.update(dt, now); }
   }
 
   draw(w, cx, cz, D) {
     const g = this.g, c = g.cam.c, now = performance.now();
     for (const o of this.others.values()) {
-      if (o.x === undefined) { o.el.style.display = 'none'; continue; }
+      if (o.x === undefined || !o.in) { o.el.style.display = 'none'; continue; }
       if (o.car) o.car.draw(w, cx, cz, D);
       if (!o.car || Math.hypot(o.x - cx, o.z - cz) < 80) o.man.draw(w, cx, cz, D);
       const d = Math.hypot(o.x - g.player.x, o.z - g.player.z), a = Math.sin(g.cam.yaw) * (o.x - c.position.x) + Math.cos(g.cam.yaw) * (o.z - c.position.z);
       if (d > 120 || a < .5) { o.el.style.display = 'none'; continue; }
       const v = c.position.clone().set(o.x, o.y + (o.car ? o.car.m.size[2] + .55 : 2.05), o.z).project(c);
-      o.el.style.display = ''; o.el.classList.toggle('talk', now < (o.talk ?? 0));
+      o.el.style.display = ''; o.el.classList.toggle('talk', now < (o.talk ?? 0)); o.el.classList.toggle('mic', o.mic);
       o.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(.5 - v.y * .5) * innerHeight}px)`;
     }
   }
 
-  icons() { return [...this.others.values()].filter((o) => o.x !== undefined).map((o) => ({ x: o.x, z: o.z, c: '#19a7a0', t: esc(o.name) === o.name ? o.name : '', edge: true })); }
+  icons() {
+    const L = [...this.others.values()].filter((o) => o.in), name = (o) => (esc(o.name) === o.name ? o.name : '');
+    return [...L.filter((o) => M.steads[o.seat]).map((o) => ({ x: M.steads[o.seat].x - 44, z: M.steads[o.seat].z + 38, c: '#4f8f86', t: name(o) ? `ไร่ของ ${name(o)}` : '' })), ...L.filter((o) => o.x !== undefined).map((o) => ({ x: o.x, z: o.z, c: '#19a7a0', t: name(o), edge: true }))];
+  }
 
-  // ---------------------------------------------------------------- the panel
-  /** start = called when the player enters from the title screen. */
-  panel(start) {
-    const ui = this.g.ui, p = ui.open(''), box = p.querySelector('.box'), me = this.me;
-    let msg = '', busy = '', n = null, room = 0;
+  /** Somewhere in the province: dry, beside a road, no walls around, and not next to a friend. */
+  spot() {
+    const near = [...this.others.values()].filter((o) => o.in && o.x !== undefined), E = M.edges.filter((e) => e.L > 60);
+    for (let i = 0; i < 400; i++) {
+      const e = E[Math.floor(Math.random() * E.length)], s = 20 + Math.random() * (e.L - 40), [x0, z0, dx, dz] = M.along(e, s), k = (e.w / 2 + 1.4) * (Math.random() < .5 ? -1 : 1), x = x0 - dz * k, z = z0 + dx * k;
+      if (Math.abs(x) > 2250 || Math.abs(z) > 2250 || M.lift(e, s) > .05 || M.sample(M.water, x, z) < 14 || Math.hypot(x - M.farm.x, z - M.farm.z) > 2000) continue;
+      if (near.some((o) => Math.hypot(o.x - x, o.z - z) < 150) || M.steads.some((q) => Math.hypot(q.x - x, q.z - z) < 150)) continue;
+      if (this.g.world.near(x, z).some((o) => M.isBuilding(o.m) && Math.hypot(o.x - x, o.z - z) < A.models[o.m].reach + 1)) continue;
+      if (Math.abs(this.g.phys.floor(x, z, 4, .5) - M.landY(x, z)) > .4) continue;
+      return { x, z, yaw: Math.atan2(dx, dz) };
+    }
+    const h = this.g.jobs.home; return { x: h.x + 4.6, z: h.z + 2.4, yaw: 0 };
+  }
+
+  // ---------------------------------------------------------------- the panel: sign in, list of rooms, lobby
+  /** The page is loaded again between the two kinds of game: nothing of one can leak into the other. */
+  static reload(lobby) { try { if (lobby) sessionStorage.setItem(LOBBY, '1'); } catch { /* no storage: the title appears */ } location.reload(); }
+
+  static get asked() { try { const v = sessionStorage.getItem(LOBBY); sessionStorage.removeItem(LOBBY); return !!v; } catch { return false; } }
+
+  over(why) { const p = this.g.ui.open(`<h2>ออกจากห้องแล้ว</h2><p>${esc(why)}</p><p>ไร่และเงินออนไลน์ของคุณบันทึกไว้แล้ว</p><button data-n="lobby">กลับห้องล็อบบี้</button><button data-n="title" class="quiet">หน้าแรก</button>`); this.g.net = false; this.g.on = false; p.onclick = (e) => { const a = e.target.dataset?.n; if (a) Online.reload(a === 'lobby'); }; }
+
+  /** go() = called when the game starts, from the title screen. */
+  panel(go) {
+    const g = this.g, ui = g.ui, p = ui.open(''), box = p.querySelector('.box'), me = this.me;
+    let msg = '', busy = '', rooms = null, view = '', code = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 5);
     box.classList.add('netbox');
-    const alive = () => box.isConnected, show = () => {
+    const alive = () => box.isConnected, $ = (q) => box.querySelector(q), head = '<h2>เล่นออนไลน์</h2>', foot = '<p class="msg" role="status"></p>', back = '<button data-n="x" class="quiet">ปิด</button>';
+    const once = (k, html) => { if (view !== k) { view = k; box.innerHTML = html(); const m = $('[data-n=mic]'); if (m) this.hold(m); } };
+    const start = () => { if (!go || g.on) return; this.begun = this.changed = this.note = null; ui.close(); this.rdy = true; this.in = true; go(); this.lastF = g.farm.pack(); this.last = this.state(); this.put({ g: true, r: true, p: this.last, f: this.lastF }); };
+    const show = () => {
       if (!alive()) return;
-      const head = '<h2>เล่นออนไลน์</h2>', foot = `<p class="msg" role="status">${esc(busy || msg)}</p>`, back = '<button data-n="x" class="quiet">ปิด</button>';
-      if (!this.ready) { box.innerHTML = `${head}<p>เจ้าของเกมยังไม่ได้เปิดโหมดออนไลน์ เล่นคนเดียวได้ตามปกติ</p>${back}`; return; }
-      if (APPS.test(navigator.userAgent)) { box.innerHTML = `${head}<p>Google ไม่ให้เข้าสู่ระบบจากเบราว์เซอร์ในแอปแชต เปิดหน้านี้ใน Chrome หรือ Safari แล้วลองอีกครั้ง</p>${back}`; return; }
-      if (this.on) { box.innerHTML = `${head}<p>คุณอยู่ที่<b>เมือง ${this.room}</b> ชื่อ <b>${esc(me.name)}</b> มีผู้เล่น ${this.others.size + 1} คน</p><p>${[...this.others.values()].map((o) => esc(o.name)).join(' · ') || 'ยังไม่มีคนอื่น ชวนเพื่อนให้เลือกเมืองเดียวกัน'}</p>${foot}<button data-n="x">กลับเข้าเกม</button><button data-n="leave" class="quiet">ออกจากเมือง</button><button data-n="out" class="quiet">ออกจากระบบ</button>`; return; }
-      if (!this.user) { box.innerHTML = `${head}<p>เดินและขับรถในเมืองเดียวกับผู้เล่นคนอื่น ไร่นา เงิน และอาคารที่พังยังเป็นของคุณคนเดียว</p><p>ผู้เล่นอื่นเห็นเฉพาะชื่อเล่นที่คุณตั้ง ไม่เห็นชื่อจริงหรืออีเมล</p>${foot}<button data-n="in" ${busy ? 'disabled' : ''}>เข้าสู่ระบบด้วย Google</button>${back}`; return; }
-      const opt = (L, v) => L.map(([, t], i) => `<option value="${i}" ${i === v ? 'selected' : ''}>${t}</option>`).join('');
-      box.innerHTML = `${head}<label>ชื่อเล่นในเกม <input data-m="name" type="text" maxlength="16" autocomplete="off" value="${esc(me.name)}" placeholder="ไม่เกิน 16 ตัวอักษร"></label><label>ตัวละคร <select data-m="kind">${opt(LOOKS, me.kind)}</select></label><label>สีเสื้อ <select data-m="shirt">${opt(SHIRTS, me.shirt)}</select></label>
-        <label>เมือง <select data-m="room"><option value="0">เลือกให้อัตโนมัติ</option>${Array.from({ length: ROOMS }, (_, i) => `<option value="${i + 1}" ${room === i + 1 ? 'selected' : ''} ${n?.[i] >= FULL ? 'disabled' : ''}>เมือง ${i + 1}${n ? ` (${n[i]}/${FULL} คน)` : ''}</option>`).join('')}</select></label>${foot}<button data-n="join" ${busy ? 'disabled' : ''}>เข้าเมือง</button>${back}<button data-n="out" class="quiet">ออกจากระบบ</button>`;
+      if (!this.ready) { once('no', () => `${head}<p>เจ้าของเกมยังไม่ได้เปิดโหมดออนไลน์ เล่นคนเดียวได้ตามปกติ</p>${back}`); return; }
+      if (APPS.test(navigator.userAgent)) { once('app', () => `${head}<p>Google ไม่ให้เข้าสู่ระบบจากเบราว์เซอร์ในแอปแชต เปิดหน้านี้ใน Chrome หรือ Safari แล้วลองอีกครั้ง</p>${back}`); return; }
+      if (g.on && !g.net) { once('solo', () => `${head}<p>เกมเดี่ยวจะถูกบันทึกไว้ก่อน แล้วไปที่ห้องล็อบบี้ ไร่และเงินในโหมดออนไลน์แยกจากเกมเดี่ยว</p><button data-n="lobby">บันทึกแล้วไปล็อบบี้</button>${back}`); return; }
+      if (this.on) {
+        once('room', () => `<h2>ห้อง <span class="code">${this.code}</span></h2><div class="seats"></div><p class="tip"></p>${foot}<div class="row"><button data-n="mic" class="mic">${MIC} ${g.input.touch ? 'กดค้างเพื่อพูด' : 'กดค้างหรือกด P เพื่อพูด'}</button><button data-n="share" class="quiet">คัดลอกลิงก์ชวนเพื่อน</button></div>${g.net ? '<button data-n="x">กลับเข้าเกม</button>' : '<button data-n="go"></button>'}<button data-n="leave" class="quiet">ออกจากห้อง</button>`);
+        const host = this.host, id = this.user?.uid, mine = host === id, wait = [...this.others.entries()].filter(([k, o]) => k !== host && !o.rdy && !o.in).length, V = { on: 'ได้ยินเสียง', wait: 'กำลังต่อเสียง', off: 'ต่อเสียงไม่ได้' };
+        const L = [{ id, name: me.name, seat: this.seat, rdy: this.rdy, in: g.net, self: true, mic: this.voice.live }, ...[...this.others].map(([k, o]) => ({ id: k, name: o.name, seat: o.seat, rdy: o.rdy, in: o.in, mic: o.mic }))].sort((a, b) => a.seat - b.seat);
+        $('.seats').innerHTML = [0, 1, 2, 3].map((i) => { const o = L.find((q) => q.seat === i); return o ? `<div class="seat ${o.mic ? 'mic' : ''}"><b>${o.mic ? MIC : ''}${esc(o.name)}${o.self ? ' (คุณ)' : ''}</b><small>ไร่ ${i + 1} · ${o.in ? 'อยู่ในเกม' : o.id === host ? 'หัวหน้าห้อง' : o.rdy ? 'พร้อมแล้ว' : 'ยังไม่พร้อม'}</small>${o.self ? '' : `<small>${V[this.voice.state(o.id)]}</small><button data-u="${esc(o.id)}">${this.voice.muted.has(o.id) ? 'เปิดเสียง' : 'ปิดเสียง'}</button>`}</div>` : `<div class="seat none"><b>ว่าง</b><small>ไร่ ${i + 1}</small></div>`; }).join('');
+        $('.tip').textContent = g.net ? '' : this.at ? 'ห้องนี้เริ่มเล่นแล้ว เข้าไปสมทบได้เลย' : mine ? (wait ? `รอเพื่อนอีก ${wait} คนกดพร้อม` : this.others.size ? 'ทุกคนพร้อมแล้ว' : 'ส่งรหัสห้องให้เพื่อน หรือเริ่มก่อนแล้วให้เพื่อนตามมาก็ได้') : 'เกมเริ่มพร้อมกันเมื่อหัวหน้าห้องกดเริ่ม';
+        const b = $('[data-n=go]'); if (b) { b.textContent = this.at ? 'เข้าเกม' : mine ? 'เริ่มเกม' : this.rdy ? 'ยกเลิกพร้อม' : 'พร้อม'; b.disabled = !this.at && mine && wait > 0; }
+      } else if (!this.user) {
+        once('in', () => `${head}<p>เล่นกับเพื่อนในห้องเดียวกันได้ถึง 4 คน เกิดคนละที่ มีที่นาคนละไร่ เวลาเดินพร้อมกัน และคุยกันด้วยเสียงได้</p><p>ผู้เล่นอื่นเห็นเฉพาะชื่อเล่นที่คุณตั้ง ไม่เห็นชื่อจริงหรืออีเมล</p>${foot}<button data-n="in">เข้าสู่ระบบด้วย Google</button>${back}`);
+        $('[data-n=in]').disabled = !!busy;
+      } else {
+        once('list', () => `<h2>ล็อบบี้</h2><div class="set"><label>ชื่อเล่นในเกม <input data-m="name" type="text" maxlength="16" autocomplete="off" value="${esc(me.name)}" placeholder="ไม่เกิน 16 ตัวอักษร"></label><label>สีเสื้อ <select data-m="shirt">${SHIRTS.map(([, t], i) => `<option value="${i}" ${i === me.shirt ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+          <div class="two"><section><h3>สร้างห้องใหม่</h3><label class="chk"><input type="checkbox" data-m="open" ${me.open ? 'checked' : ''}> ให้คนอื่นเห็นห้องนี้</label><button data-n="new">สร้างห้อง</button></section><section><h3>เข้าห้องเพื่อน</h3><input data-m="code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(code)}" placeholder="รหัส 5 ตัว" aria-label="รหัสห้อง"><button data-n="code">เข้าห้อง</button></section></div>
+          <h3>ห้องที่เปิดอยู่ <button data-n="again" class="small">โหลดใหม่</button></h3><div class="rooms"></div>${foot}${back}<button data-n="out" class="quiet">ออกจากระบบ</button>`);
+        $('.rooms').innerHTML = rooms?.length ? rooms.slice(0, 30).map((r) => `<div><span><b>${esc(r.names)}</b><small>${r.n}/${SEATS} คน · ${r.play ? 'กำลังเล่น' : 'รอในล็อบบี้'}</small></span><button data-c="${r.code}" ${r.n >= SEATS || busy ? 'disabled' : ''}>${r.n >= SEATS ? 'เต็ม' : 'เข้า'}</button></div>`).join('') : `<p>${rooms ? 'ยังไม่มีห้องที่เปิดอยู่ สร้างห้องแรกได้เลย' : ''}</p>`;
+        for (const b of box.querySelectorAll('[data-n=new],[data-n=code]')) b.disabled = !!busy;
+      }
+      const m = $('.msg'); if (m) m.textContent = busy || msg;
     };
-    const run = async (t, f) => { busy = t; msg = ''; show(); try { await f(); } catch (e) { console.warn(e); msg = e?.code || !e?.message || e instanceof TypeError ? reason(e) : /permission/i.test(e.message) ? reason(e) : e.message; } busy = ''; show(); };
-    const count = async () => { if (this.user && !this.on) { n = await this.rooms(); } };
-    const exit = () => { ui.close(); if (!this.on && this.D && !this.mine) this.D.goOffline(this.db); };
-    p.onchange = (e) => { const k = e.target.dataset.m; if (!k) return; if (k === 'name') me.name = clean(e.target.value); else if (k === 'room') room = +e.target.value; else me[k] = +e.target.value; };
-    p.onclick = (e) => {
-      const a = e.target.dataset?.n;
-      if (!a) return;
-      if (a === 'x') exit();
+    const run = async (t, f) => { busy = t; msg = ''; show(); try { await f(); } catch (e) { console.warn(e); msg = e?.code || !e?.message || e instanceof TypeError || /permission/i.test(e.message) ? reason(e) : e.message; } busy = ''; show(); };
+    const count = async () => { if (this.user && !this.on) rooms = await this.rooms(); };
+    const enter = (c) => {
+      me.name = clean($('[data-m=name]').value);
+      if (!me.name) { msg = 'ตั้งชื่อเล่นก่อน'; show(); $('[data-m=name]').focus(); return; }
+      me.kind = Math.max(0, LOOKS.findIndex((l) => l[0] === g.player.kind)); g.keep('net', { name: me.name, shirt: me.shirt, open: me.open });
+      run('กำลังเข้าห้อง…', async () => { await this.join(c); [g.player.kind, g.player.shirt] = looks(lookOf(me)); });
+    };
+    this.changed = show; this.note = (t) => { msg = t; show(); }; this.begun = () => { if (alive() && !busy) start(); };
+    p.onchange = (e) => { const k = e.target.dataset.m; if (k === 'name') me.name = clean(e.target.value); else if (k === 'shirt') me.shirt = +e.target.value; else if (k === 'open') me.open = e.target.checked; };
+    p.oninput = (e) => { if (e.target.dataset.m === 'code') code = e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    p.onclick = async (e) => {
+      const b = e.target.closest('button'), a = b?.dataset.n;
+      if (!b) return;
+      if (b.dataset.u) { this.voice?.mute(b.dataset.u); show(); return; }
+      if (b.dataset.c) { enter(b.dataset.c); return; }
+      if (a === 'x') { this.changed = this.note = this.begun = null; ui.close(); if (!this.on && this.D && !this.mine) this.D.goOffline(this.db); }
+      if (a === 'lobby') { g.save(); Online.reload(true); }
       if (a === 'in' && this.U) run('รอการยืนยันจากหน้าต่าง Google…', async () => { await this.signIn(); await count(); });
       if (a === 'out') run('กำลังออกจากระบบ…', () => this.signOut());
-      if (a === 'leave') run('กำลังออก…', async () => { await this.leave(); await count(); });
-      if (a === 'join') {
-        me.name = clean(box.querySelector('[data-m=name]').value);
-        if (!me.name) { msg = 'ตั้งชื่อเล่นก่อน'; show(); box.querySelector('[data-m=name]').focus(); return; }
-        run('กำลังเข้าเมือง…', async () => { await this.join(room); this.g.keep('net', { ...me }); if (!alive()) return; ui.close(); if (start) start(); ui.toast(`เข้าเมือง ${this.room} แล้ว ${this.g.input.touch ? 'แตะ "ทัก" เพื่อทักทาย' : 'กด T เพื่อทักทาย'}`); });
-      }
+      if (a === 'again') run('กำลังโหลด…', count);
+      if (a === 'new') enter();
+      if (a === 'code') enter(code || ' ');
+      if (a === 'leave') { if (g.net) { g.save(); await this.leave(); Online.reload(true); } else run('กำลังออก…', async () => { await this.leave(); await count(); }); }
+      if (a === 'share') { const u = `${location.origin}${location.pathname}?room=${this.code}`; try { await navigator.clipboard.writeText(u); msg = 'คัดลอกลิงก์แล้ว ส่งให้เพื่อนได้เลย'; } catch { msg = u; } show(); }
+      if (a === 'go') { if (this.at) start(); else if (this.host === this.user.uid) this.put({ a: this.D.serverTimestamp() }); else { this.rdy = !this.rdy; this.put({ r: this.rdy }); show(); } }
     };
-    p.onkeydown = (e) => { if (e.key === 'Enter' && e.target.dataset.m === 'name') { e.preventDefault(); box.querySelector('[data-n=join]')?.click(); } };
-    if (this.ready && !this.on) run('กำลังเชื่อมต่อ…', async () => { await this.load(); await count(); }); else show();
+    p.onkeydown = (e) => { if (e.key !== 'Enter') return; const k = e.target.dataset.m; if (k === 'code') { e.preventDefault(); $('[data-n=code]')?.click(); } };
+    if (this.ready && !this.on && !(g.on && !g.net)) run('กำลังเชื่อมต่อ…', async () => { await this.load(); await count(); }); else show();
   }
 }
