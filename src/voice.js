@@ -68,7 +68,8 @@ export class Voice {
 
   /** The key or button goes down and up. The browser asks for the microphone the first time only. */
   async talk(on) {
-    this.want = on;
+    this.want = on; clearTimeout(this.rest);
+    if (!on && this.track) this.rest = setTimeout(() => { if (!this.want) { this.track?.stop(); this.track = null; } }, 25000);      // an open microphone keeps a phone busy (echo and noise filters) even in silence
     if (on) for (const p of this.peers.values()) if (p.still) { p.still = false; p.el.play().catch(() => { p.still = true; }); }      // some browsers only play after a touch
     if (!on) { if (this.track) this.track.enabled = false; this.show(false); return; }
     if (!Voice.able) { this.say('เบราว์เซอร์นี้ใช้ไมค์ไม่ได้'); return; }
@@ -89,5 +90,5 @@ export class Voice {
   show(v) { if (this.live === v) return; this.live = v; for (const p of this.peers.values()) p.tr?.sender.replaceTrack(v ? this.track : null).catch(() => {}); this.on(v); }
 
   /** Leaving the room: the microphone is switched off completely. */
-  end() { this.gone = true; for (const k of [...this.peers.keys()]) this.close(k); this.track?.stop(); this.track = null; this.want = this.live = false; }
+  end() { this.gone = true; clearTimeout(this.rest); for (const k of [...this.peers.keys()]) this.close(k); this.track?.stop(); this.track = null; this.want = this.live = false; }
 }

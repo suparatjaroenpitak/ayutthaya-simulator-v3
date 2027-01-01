@@ -370,17 +370,26 @@ export class Online {
     } }
   }
 
+  /** How much of the city's own crowd there is room for: every friend close by takes the place of somebody, and phones get fewer from the start. */
+  get room() { return this.g.net ? clamp((this.g.input.touch ? .7 : .9) - (this.by ?? 0) * .05, .35, 1) : 1; }
+
   draw(w, cx, cz, D) {
-    const g = this.g, c = g.cam.c, now = performance.now();
-    for (const o of this.others.values()) {
+    const g = this.g, c = g.cam.c, now = performance.now(), L = [...this.others.values()], hi = w.hi;
+    for (const o of L) o.far = o.in && o.x !== undefined ? Math.hypot(o.x - cx, o.z - cz) : 1e9;
+    L.sort((a, b) => a.far - b.far); this.by = L.filter((o) => o.far < 150).length;
+    for (const [i, o] of L.entries()) {
       if (o.x === undefined || !o.in) { o.el.style.display = 'none'; continue; }
-      if (o.car ?? o.left) (o.car ?? o.left).draw(w, cx, cz, D);
-      if (!o.car || Math.hypot(o.x - cx, o.z - cz) < 80) o.man.draw(w, cx, cz, D);
+      if (i > 2) w.hi = 0;                                              // the three nearest in full detail; twenty of them would be more than the whole street
+      const E = i > 7 ? D * .5 : D;
+      if (o.car ?? o.left) (o.car ?? o.left).draw(w, cx, cz, E);
+      if (!o.car || o.far < 80) o.man.draw(w, cx, cz, i > 7 ? Math.max(E, Math.min(D, .7)) : D);
+      w.hi = hi;
       const d = Math.hypot(o.x - g.player.x, o.z - g.player.z), a = Math.sin(g.cam.yaw) * (o.x - c.position.x) + Math.cos(g.cam.yaw) * (o.z - c.position.z);
       if (d > 120 || a < .5) { o.el.style.display = 'none'; continue; }
       const v = c.position.clone().set(o.x, o.y + (o.car ? o.car.m.size[2] + .55 : 2.05), o.z).project(c);
       o.el.style.display = ''; o.el.classList.toggle('talk', now < (o.talk ?? 0)); o.el.classList.toggle('mic', o.mic);
-      o.el.style.transform = `translate(-50%,-100%) translate(${(v.x * .5 + .5) * innerWidth}px,${(.5 - v.y * .5) * innerHeight}px)`;
+      const to = `translate(-50%,-100%) translate(${Math.round((v.x * .5 + .5) * innerWidth)}px,${Math.round((.5 - v.y * .5) * innerHeight)}px)`;
+      if (o.to !== to) o.el.style.transform = o.to = to;
     }
   }
 
@@ -390,7 +399,13 @@ export class Online {
   }
 
   /** Somewhere in the province: dry, beside a road, no walls around, and not next to a friend. */
+  /** Of four random places the one with the fewest buildings around: the old town is the heaviest part of the map, above all while everything is still loading. */
   spot() {
+    const L = [0, 1, 2, 3].map(() => { const s = this.place(); let n = 0; for (const o of M.items) if (Math.abs(o.x - s.x) < 160 && Math.abs(o.z - s.z) < 160 && M.isBuilding(o.m)) n++; return [n, s]; });
+    return L.sort((a, b) => a[0] - b[0])[0][1];
+  }
+
+  place() {
     const near = [...this.others.values()].filter((o) => o.in && o.x !== undefined), E = M.edges.filter((e) => e.L > 60);
     for (let i = 0; i < 400; i++) {
       const e = E[Math.floor(Math.random() * E.length)], s = 20 + Math.random() * (e.L - 40), [x0, z0, dx, dz] = M.along(e, s), k = (e.w / 2 + 1.4) * (Math.random() < .5 ? -1 : 1), x = x0 - dz * k, z = z0 + dx * k;

@@ -324,14 +324,14 @@ export class Crowd {
       this.t = .25;
       const V = g.vehicles, first = !this.warm;
       this.warm = true;
-      const night = g.hour < 5 || g.hour > 22 ? .45 : 1, want = Math.round(this.maxCars * night * clamp(.45 + M.density(px, pz) * .7, .4, 1));
+      const night = g.hour < 5 || g.hour > 22 ? .45 : 1, want = Math.round(this.maxCars * g.online.room * night * clamp(.45 + M.density(px, pz) * .7, .4, 1));
       let n = V.filter((c) => c.ai && !c.cop).length;
       for (let i = 0; n < want && i < (first ? 40 : 2); i++) if (this.spawnCar(px, pz, first ? 25 : 120)) n++;
       for (let i = V.length - 1; i >= 0; i--) { const c = V[i], d = Math.hypot(c.x - px, c.z - pz); if (c === g.player.car || c.keep) continue; if (d > (c.ai ? 310 : 260) || (c.ai?.stuck > 25 && d > 70)) { if (c.spot !== undefined) this.used.delete(c.spot); V.splice(i, 1); } }
       M.parked.forEach(([x, z, yaw], i) => { if (!this.used.has(i) && Math.hypot(x - px, z - pz) < 170) { this.used.add(i); const c = new Vehicle(kindOf('park', (i * 7919) % 1000 / 1000), x, z, yaw); c.spot = i; V.push(c); } });
       M.show.forEach(([k, x, z, yaw], i) => { const s = 's' + i; if (!this.used.has(s) && Math.hypot(x - px, z - pz) < 200) { this.used.add(s); const c = new Vehicle(k, x, z, yaw, FLEET[k].c[0]); c.spot = s; V.push(c); } });
       M.piers.forEach((p, i) => { const k = 'b' + i; if (!this.used.has(k) && Math.hypot(p.bx - px, p.bz - pz) < 220) { this.used.add(k); const c = new Vehicle('boat', p.bx, p.bz, p.byaw); c.spot = k; V.push(c); } });
-      const wp = Math.round(this.maxPeds * night * clamp(.2 + M.density(px, pz) * .9, .15, 1));
+      const wp = Math.round(this.maxPeds * g.online.room * night * clamp(.2 + M.density(px, pz) * .9, .15, 1));
       for (let i = 0; this.peds.length < wp && i < (first ? 60 : 2); i++) this.spawnPed(px, pz, first ? 8 : 45);
       this.peds = this.peds.filter((p) => p.keep || !(p.gone < 0) && Math.hypot(p.x - px, p.z - pz) < 120);
       for (const [i, v] of this.vendors) if (v.state !== 'work' && Math.hypot(M.stalls[i].x - px, M.stalls[i].z - pz) > 130) this.vendors.delete(i);      // somebody else takes over the stall

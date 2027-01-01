@@ -57,7 +57,7 @@ export class Farm {
       const q = (n - 3) >> 1, c = n > 2 ? KINDS[q >> 2] : null, s = Math.min((q & 3) + 1, c ? LAST(c) : 1);
       Object.assign(t, { till: true, c, w: n > 2 ? ((n - 3) & 1 ? .8 : .2) : n === 2 ? .8 : 0, g: !c ? 0 : s === LAST(c) ? CROPS[c].grow : (CROPS[c].st[s - 1] - .02) * CROPS[c].grow });
     });
-    if (other) { g.world.gc?.clear(); g.world.lc?.clear(); }
+    if (other && Math.hypot(M.steads[k].x - g.player.x, M.steads[k].z - g.player.z) < 260) { g.world.gc?.clear(); g.world.lc?.clear(); }      // the grass is laid anew only where somebody sees it
     const h = v ? +v[3] : 0; if (M.steads[k].home.m !== HOUSES[h].m) this.build(M.steads[k].home, h);
   }
 
