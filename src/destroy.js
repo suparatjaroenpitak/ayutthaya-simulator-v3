@@ -73,6 +73,9 @@ function above({ L, low }, alive, n) {
 /** A hull, or null where the points lie in one plane. */
 function solid(P) { const c = RAPIER.ColliderDesc.convexHull(P), q = c?.shape.intoRaw(); if (!q) return null; q.free(); return c; }
 
+/** Only the list of triangles is this building's own. The points belong to every building of its kind and exist on the graphics card alone: throwing them away takes the walls of all of them. */
+function release(g) { for (const k in g.attributes) g.deleteAttribute(k); g.dispose(); }
+
 /** Points that wrap a model's box. */
 const boxOf = (m) => { const q = A.models[m]; return [q.min, q.max]; };
 
@@ -135,8 +138,7 @@ export class Destroy {
     }
     const old = d.mesh.geometry, g = rangeGeometry(hd ? hd.pack : m.pack, R);
     d.mesh.geometry = g;
-    old.setIndex(null);
-    old.dispose();
+    release(old);
     d.mesh.visible = live.length > 0;
     d.left = live.length; d.frac = live.reduce((s, c) => s + c.w, 0) / d.Q.mass; d.rev++;
     d.boxes = live.flatMap((c) => c.box);
@@ -415,7 +417,7 @@ export class Destroy {
   }
 
   /** A building that was changed or repaired: its broken state goes. */
-  forget(d) { d.o.wear = undefined; this.g.scene.remove(d.mesh); if (d.fix) this.rw.removeRigidBody(d.fix); this.due.delete(d); this.g.phys.damaged.delete(d.o); }
+  forget(d) { d.o.wear = undefined; this.g.scene.remove(d.mesh); release(d.mesh.geometry); d.mesh.dispose(); if (d.fix) this.rw.removeRigidBody(d.fix); this.due.delete(d); this.g.phys.damaged.delete(d.o); }
 
   repairAll() {
     for (const d of [...this.g.phys.damaged.values()]) { this.forget(d); this.g.world.insert(d.o); }

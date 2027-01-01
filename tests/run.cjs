@@ -924,6 +924,17 @@ const T = {
     ok(r.save === 3 && r.load[0] === 2 && r.old === 0 && r.bad === 0, 'its colour is saved', r); ok(r.wheels === 3 && r.w && r.speed > 6 && r.foot > .2, 'it drives', r); ok(r.city[0] && !r.city[1], 'the city keeps the old one', r.city);
     ok(/หัวกบ/.test(r.job) && r.on, 'taxi', r.job); ok(r.seats.join() === '0,1,2,3,4,0' && r.friend[0] === 'huakob' && r.friend[1], 'online', r);
   },
+  /** One building that is hit again and again must not take the walls of all the others of its kind. */
+  async walls({ ev }) {
+    const r = await ev(async () => { const g = game, W = g.world, gl = g.R.getContext(), q = g.player, c = g.cam.c, up = g.cam.update, o = {}; while (g.ui.talking) g.ui.nextTalk(); await g.A.late; await g.A.held; g.hour = 12; g.crowd.maxCars = g.crowd.maxPeds = 0;
+      const all = (m) => g.M.items.filter((x) => x.m === m && !x.gone), pic = () => { const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, d = new Uint8Array(w * h * 4); g.render(0); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; }, diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 45) n++; return n / a.length * 4; };
+      for (const m of ['shop3', 'shopwood', 'h31']) { const [t, v] = all(m), M = g.A.models[m], R = M.reach + 16; go(t.x + Math.sin(t.yaw) * R, t.z + Math.cos(t.yaw) * R, t.yaw + Math.PI);
+        g.cam.update = () => { c.position.set(t.x + Math.sin(t.yaw) * R, 5, t.z + Math.cos(t.yaw) * R); c.lookAt(t.x, 5, t.z); c.updateMatrixWorld(); }; for (let i = 0; i < 6; i++) g.render(.03); const a = pic(); W.remove(t); const none = pic(); W.insert(t); const b = pic(), hit = [], anew = () => { for (const k of Object.keys(W.batches)) if (k.replace(/(\d|h|x|in|pane)~?$/, '') === m) W.forget(k.replace('~', '')); };      // as when one comes nearer: the next level is drawn for the first time
+        // the other one stands here for a moment, so that its broken state is drawn too
+        const s = [v.x, v.z]; W.remove(v); v.x = t.x - Math.sin(t.yaw) * 60; v.z = t.z - Math.cos(t.yaw) * 60; W.insert(v); const d = g.destroy.state(v), still = pic(); for (let i = 0; i < 4; i++) { d.alive[i] = 0; g.destroy.rebuild(d); g.render(.03); } anew(); hit.push(diff(still, pic())); g.destroy.forget(d); [v.x, v.z] = s; W.insert(v); anew(); hit.push(diff(a, pic())); o[m] = [diff(a, none), diff(a, b), ...hit]; }
+      g.cam.update = up; return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(r)); ok(Object.values(r).every(([there, back, hit, mended]) => there > .015 && back < .002 && hit < there * .2 && mended < there * .2), 'the others keep their walls', r);
+  },
   /** Shadows beyond the near map, and the light of lamps and shops: there, seen, kept up to date, and free while nothing changes. */
   async light({ ev }) {
     const r = await ev(async () => { const g = game, W = g.world, F = W.far, o = {}, q = g.player, gl = g.R.getContext(), many = (n) => { for (let i = 0; i < n; i++) g.render(.03); }; while (g.ui.talking) g.ui.nextTalk(); await g.A.late; g.crowd.maxCars = g.crowd.maxPeds = 0;
@@ -954,7 +965,7 @@ const T = {
 
 async function one(n) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });      // one browser each: pages of one browser share the renderer
-  const t0 = Date.now(), ph = { phone: [844, 390], phone30: [800, 360], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], questbox: [800, 360], levels: [800, 360], mobilefull: [392, 872] }[n], locale = n === 'english' ? 'en-GB' : 'th-TH', c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true, locale } : { locale, viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
+  const t0 = Date.now(), ph = { phone: [844, 390], phone30: [800, 360], walls: [800, 360], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], questbox: [800, 360], levels: [800, 360], mobilefull: [392, 872] }[n], locale = n === 'english' ? 'en-GB' : 'th-TH', c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true, locale } : { locale, viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   const ev = (f, a) => p.evaluate(f, a);
