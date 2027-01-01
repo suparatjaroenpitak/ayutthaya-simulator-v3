@@ -35,9 +35,9 @@ export class Person {
   draw(world, cx, cz, D) {
     const q = Math.hypot(this.x - cx, this.z - cz);
     if (q > 170 * D || (q > 12 && !world.sees(this.x, this.y + 1, this.z, 1.6) && !world.shades(this.x, this.y, this.z, 1, 1.8))) return;
-    const l = q < world.hi * .5 ? 'h' : q < 26 * D ? 0 : 1, s = this.wield ? write(this) : -1;                          // a gun in the hands: this body was solved for it
+    const l = q < world.hi * .5 ? (q < world.xr * .45 ? world.fine.level(this.kind) : 'h') : q < 26 * D ? 0 : 1, s = this.wield ? write(this) : -1;                          // a gun in the hands: this body was solved for it
     this.put(world, l, s);
-    if (A.models[this.kind].hold.length && q < 60 && this.carries) this.put(world, 'x' + l, s);
+    if (A.models[this.kind].hold.length && q < 60 && this.carries) this.put(world, l === 'x' ? 'xh' : 'x' + l, s);
   }
 
   /** What the model carries is in the way of everything else the hands do. */

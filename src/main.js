@@ -176,8 +176,8 @@ class Game {
     this.world.setLean(this.coarse && q !== 'high' && q !== 'ultra');
     const lush = this.world.lush = q === 'ultra' && A.ultra;
     this.world.hi = lush ? 38 : q === 'high' && this.denseOf === 'high' ? 24 : q === 'mob' && this.denseOf ? 20 : q === 'mid' && this.denseOf ? 12 : 0;      // metres
-    this.world.xr = lush ? 13 : 0;
-    if (!lush) this.world.fine.clear();
+    this.world.xr = lush ? 14 : q === 'high' && this.world.hi && !this.coarse ? 8 : 0;
+    if (this.world.xr) this.world.fine.mode(lush); else this.world.fine.clear();
     U.uPom.value = lush ? 1 : 0; U.uAge.value = q === 'low' ? 0 : 1;
     this.world.detail = { low: .62, mid: 1, mob: 1, high: 1.45, ultra: 1.8 }[q];
     this.world.setShadow({ low: 42, mid: this.coarse ? 52 : 70, mob: 60, high: 95, ultra: 95 }[q]);

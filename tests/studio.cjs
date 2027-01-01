@@ -1,7 +1,7 @@
 // Contact sheets of single models, to compare them with the reference pictures.
 //   GAME_URL=http://localhost:5310/ node tests/studio.cjs OUT_DIR [quality] [first-last | name,name...]
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
-const [out = 'studio', q = 'high', which = '1-100'] = process.argv.slice(2), T = 300, COLS = 5;
+const [out = 'studio', q = 'high', which = '1-100'] = process.argv.slice(2), T = +(process.env.SIZE ?? 300), COLS = +(process.env.COLS ?? 5), ZOOM = process.env.ZOOM ?? 1;      // ZOOM=3: closer
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -15,15 +15,16 @@ const [out = 'studio', q = 'high', which = '1-100'] = process.argv.slice(2), T =
   }, which);
   const shots = [];
   for (const k of names) {
-    await p.evaluate(async (k) => {
-      const g = game, m = g.A.models[k], o = { m: k, x: 0, y: 300, z: 0, yaw: 0 }, P = g.player;
+    await p.evaluate(async ([k, ZOOM]) => {
+      const g = game, m = g.A.models[k], kind = m.kind; if (!['building', 'temple', 'ruin', 'tree', 'prop', 'small'].includes(kind)) m.kind = 'prop';      // cars and guns are drawn by their owners otherwise
+      const o = { m: k, x: 0, y: 300, z: 0, yaw: 0 }, P = g.player;
       g.world.insert(o); Object.assign(P, { x: 40, y: 300, z: 40, vy: 0, down: 0 });
-      const c = g.cam.c, C = [0, 1, 2].map((i) => (m.min[i] + m.max[i]) / 2), R = Math.max(.02, Math.hypot(...[0, 1, 2].map((i) => m.max[i] - m.min[i])) / 2), d = R / Math.sin(.26) * .95;
+      const c = g.cam.c, C = [0, 1, 2].map((i) => (m.min[i] + m.max[i]) / 2), R = Math.max(.02, Math.hypot(...[0, 1, 2].map((i) => m.max[i] - m.min[i])) / 2), d = R / Math.sin(.26) * .95 / ZOOM;
       c.near = d / 50; c.fov = 30; c.position.set(C[0] - d * .48, 300 + C[1] + d * .3, d * .82 + C[2]); c.lookAt(C[0], 300 + C[1], C[2]); c.updateProjectionMatrix(); c.updateMatrixWorld();
       if (g.world.xr) for (let i = 0; i < 200; i++) { g.world.begin(c); g.world.finish(); if (!g.world.fine.jobs) break; await new Promise((q) => setTimeout(q, 30)); }
       if (g.post) g.post.reset = 1; for (let i = 0; i < 4; i++) g.render(.02);
-      g.world.remove(o);
-    }, k);
+      g.world.remove(o); m.kind = kind;
+    }, [k, +ZOOM]);
     shots.push([k, (await p.screenshot({ type: 'jpeg', quality: 90 })).toString('base64')]);
   }
   const s = await b.newPage({ viewport: { width: COLS * T, height: Math.ceil(shots.length / COLS) * T } });

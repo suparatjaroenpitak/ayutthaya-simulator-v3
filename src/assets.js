@@ -238,7 +238,7 @@ async function densePack(p, step) {
       if (split) await breathe(t);
       m.geo.h = rangeGeometry(pack, [e.lod[0]]); m.set = p;
       m.hd = { pack, chunks: e.chunks, lod: e.lod[0] };             // same chunk numbers as the base model
-      if (p === 'people') { m.flat = true; if (e.hold[0]) m.geo.xh = rangeGeometry(pack, [e.hold[0]]); }
+      if (p === 'people') { if (e.hold[0]) m.geo.xh = rangeGeometry(pack, [e.hold[0]]); }
     }
   }
 }

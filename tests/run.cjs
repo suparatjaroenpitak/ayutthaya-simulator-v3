@@ -631,10 +631,10 @@ const T = {
       g.crowd.maxCars = g.crowd.maxPeds = 0; Object.assign(g.set, { q: 'high', rt: 'on', up: 'quality' }); g.apply(); g.crowd.maxCars = g.crowd.maxPeds = 0; out.high = look(); out.scale = g.post.iw / g.post.w;
       Object.assign(g.set, { q: 'ultra', rt: 'max', up: 'performance' }); g.apply(); while (g.loadingUltra) await new Promise((q) => setTimeout(q, 100)); g.crowd.maxCars = g.crowd.maxPeds = 0; out.ultra = look(); out.ready = g.world.hi;
       const R = g.R; R.info.autoReset = false; R.info.reset(); g.render(0); out.tris = R.info.render.triangles;
-      const o = g.M.items.find((q) => q.m === 'h24'); go(o.x + 9, o.z + 9); for (let i = 0; i < 60 && !g.world.fine.made.size; i++) { g.render(1 / 60); await new Promise((q) => setTimeout(q, 100)); } out.fine = [...g.world.fine.made].map(([k, v]) => [k, v.from, v.n]); g.explode(o.x, 3, o.z, 1); run(.2); out.broken = g.phys.damaged.has(o);
+      const o = g.M.items.find((q) => q.m === 'h24'); go(o.x + 9, o.z + 9); for (let i = 0; i < 60 && !g.world.fine.made.size; i++) { g.render(1 / 60); await new Promise((q) => setTimeout(q, 100)); } for (let i = 0; i < 60 && !g.world.fine.made.has(g.player.kind); i++) { g.render(1 / 60); await new Promise((q) => setTimeout(q, 100)); } out.fine = [...g.world.fine.made].map(([k, v]) => [k, v.from, v.n]); out.body = g.world.fine.made.has(g.player.kind) && !!g.A.models[g.player.kind].geo.x.attributes.aBone; g.explode(o.x, 3, o.z, 1); run(.2); out.broken = g.phys.damaged.has(o);
       Object.assign(g.set, { q: 'low', rt: 'off', up: 'off' }); g.apply(); out.low = look(); out.post = g.post; return out;
     });
-    ok(r.high[0] > 30 && r.high[1] > 12 && r.ultra[0] > 30 && r.ultra[1] > 12 && r.low[0] > 30 && Math.abs(r.scale - .67) < .02 && r.ready > 0 && r.tris > 800000 && r.broken && r.fine.length && r.fine.every((q) => q[2] > q[1]) && !r.post, 'ultra', r);
+    ok(r.high[0] > 30 && r.high[1] > 12 && r.ultra[0] > 30 && r.ultra[1] > 12 && r.low[0] > 30 && Math.abs(r.scale - .67) < .02 && r.ready > 0 && r.tris > 800000 && r.broken && r.fine.length && r.fine.every((q) => q[2] > q[1]) && r.body && !r.post, 'ultra', r);
     void p;
   },
   async portrait(x) {      // held upright: a hint covers the game until the device is turned or the player says no

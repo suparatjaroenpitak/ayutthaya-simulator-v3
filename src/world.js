@@ -366,10 +366,10 @@ export class World {
     return null;
   }
 
-  person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; if (l === 'xh' && !A.models[m].geo.xh) l = 'x0'; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.still, (this.lean && l !== 'h' && l !== 'xh' && light(A.models[m], l)) || A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1 && l !== 'x1', cap: 16 }); return this.batches[k]; }
+  person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; if (l === 'xh' && !A.models[m].geo.xh) l = 'x0'; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.still, (this.lean && l !== 'h' && l !== 'xh' && l !== 'x' && light(A.models[m], l)) || A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1 && l !== 'x1', cap: 16 }); return this.batches[k]; }
 
   /** The dense level, or the finest one when the camera is close enough. */
-  near1(m, d, k = 1) { return d < this.xr * k ? this.fine.level(m) : 'h'; }
+  near1(m, d, k = 1) { return d < this.xr * k * this.thrift ? this.fine.level(m) : 'h'; }
 
   /** Something small in a hand or on a wall, d metres away. */
   hand(m, d = 0) { const g = A.models[m].geo; return this.batch(m, this.hi && g.h && d < 7 ? this.near1(m, d) : d < (this.hi ? 12 : 2.6) ? 0 : d < 11 ? 1 : 2); }
