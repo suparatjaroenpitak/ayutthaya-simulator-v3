@@ -864,4 +864,6 @@ export default {
   "เข้าห้องนี้ไม่ได้ เจ้าของเกมต้องใส่กฎใหม่จากไฟล์ database.rules.json ก่อน ตอนนี้ยังรับได้ 4 คน": "Cannot join. The owner of the game must publish the new rules from database.rules.json first; until then a room takes 4 players.",
   "ว่างอีก {0} ที่": "{0} places free",
   "{0}/{1} คน": "{0}/{1} players",
+  "ตุ๊กตุ๊กหัวกบ": "Frog-head tuk-tuk",
+  "สีตุ๊กตุ๊กของเรา": "Colour of our tuk-tuk",
 };

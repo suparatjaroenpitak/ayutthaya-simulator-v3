@@ -227,7 +227,7 @@ const T = {
   async sellnav({ ev }) {
     const r = await ev(() => {
       const g = game, F = g.farm, N = g.nav, q = g.player, P = F.place, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.gang.q = 99; F.q = 4; F.on = true; F.prog = {}; F.order = null; for (const k in F.store) F.store[k] = 0; for (const k in F.seeds) F.seeds[k] = 0; N.off = false;
-      const T = F.tiles.filter((t) => t.p.own), all = (v) => T.forEach((t) => Object.assign(t, { till: true, c: null, g: 0, w: 1, f: 0 }, v)), c = g.vehicles.find((v) => v.own && v.kind === 'tuktuk'), D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+      const T = F.tiles.filter((t) => t.p.own), all = (v) => T.forEach((t) => Object.assign(t, { till: true, c: null, g: 0, w: 1, f: 0 }, v)), c = g.vehicles.find((v) => v.own && v.kind === 'huakob'), D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
       const see = (k) => { N.focus = 'farm'; N.t = 0; N.update(0); g.ui.tm = 0; g.ui.update(.05); const m = F.mark, at = D(m, P.market) < 1 ? 'market' : D(m, P.mill) < 1 ? 'mill' : D(m, P.barn) < 1 ? 'barn' : D(m, P.home) < 1 ? 'home' : D(m, c) < 1 ? 'car' : 'field'; o[k] = [at, N.to.t, N.options().some((x) => x.k === 'sell' && D(x, P.market) < 1), document.querySelector('#quest').innerText.includes(N.to.t)]; };
       go(P.home.x + 3, P.home.z); Object.assign(c, { x: P.barn.x + 5, z: P.barn.z + 4 }); c.cargo = {};
       all({ till: false }); see('none'); F.seeds.rice = 12; F.seed = 'rice'; see('till'); all({}); see('plant'); all({ c: 'rice', w: 0 }); see('dry'); all({ c: 'rice' }); see('wait'); all({ c: 'rice', g: 99 }); see('ripe'); F.store.paddy = 8; see('paddy'); F.store.paddy = 0; c.cargo = { paddy: 8 }; q.x = c.x + 2; q.z = c.z; see('tomill'); c.cargo = { rice: 4 }; see('loaded');
@@ -312,7 +312,7 @@ const T = {
       const near = (o) => go(o.x, o.z), panel = (re) => { const b = [...document.querySelectorAll('#panel li')].find((l) => re[0].test(l.innerText))?.querySelectorAll('button'), q = b && [...b].find((x) => re[1].test(x.textContent) && !x.disabled); q?.click(); return !!q; };
       const act = () => g.jobs.action(), close = () => { if (g.ui.isOpen) g.ui.close(); };
       const work = (kind, n, crop) => { let k = 0; if (crop) F.seed = crop; for (const t of F.tiles) { if (k >= n) break; if (!t.p.own || F.need(t) !== kind || (kind === 'reap' && crop && t.c !== crop)) continue; go(t.x, t.z - .9, 0); p.energy = 100; const a = act(); if (!a?.hold) { log.push('no action for ' + kind + ' ' + a?.label); break; } if (a.t !== t) continue; run(1.1, { act: true }); k++; } return k; };
-      const cart = () => g.vehicles.find((c) => c.own && c.kind === (F.up.pickup ? 'pickup' : 'tuktuk'));
+      const cart = () => g.vehicles.find((c) => c.own && c.kind === (F.up.pickup ? 'pickup' : 'huakob'));
       const haul = (good, n, at) => { const c = cart(), P = F.place; let left = n, trips = 0; while (left > 0 && trips++ < 12) { Object.assign(c, { x: P.barn.x + 6, z: P.barn.z + 5, v: 0 }); near(P.barn); const a = act(); a.run(); if (!panel([new RegExp(good), left >= 5 ? /ขึ้นหมด/ : /ขึ้นหมด/])) { log.push('cannot load ' + good); close(); return; } close(); Object.assign(c, { x: at.x + 5, z: at.z + 5, v: 0 }); go(at.x, at.z + (at === P.mill ? 0 : 3)); const s = act(); if (!/โรงสี|ตลาด|แม่ค้า/.test(s?.label ?? '')) { log.push('no trade at ' + JSON.stringify([s?.label])); return; } s.run(); talk(); const had = Object.values(c.cargo).reduce((x, y) => x + y, 0); if (at === P.mill && /ข้าวสาร/.test(good)) return; if (!panel([new RegExp(good), /ขายหมด/])) log.push('cannot sell ' + good); left -= had; close(); } };
       const grow = () => { for (let i = 0; i < 9; i++) { F.pass(14); work('water', 60); F.tiles.forEach((t) => { if (t.c) t.w = 1; }); } };
       const seen = [];
@@ -366,7 +366,7 @@ const T = {
     await ev(() => { game.farm.debt = 777; game.save(); });
     await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]'); await p.click('[data-a=play]');
     const b = await ev(() => { game.render(1 / 40); return [game.farm.debt, game.farm.homeO.m, !!game.farm.standO, game.vehicles.filter((c) => c.own).map((c) => c.kind).sort().join(), game.farm.tiles[20].c]; });
-    ok(b[0] === 777 && b[1] === 'thai' && b[2] && b[3] === 'harvester,motorbike,pickup,tractor,tuktuk' && b[4] === 'mango', 'farm save', b);
+    ok(b[0] === 777 && b[1] === 'thai' && b[2] && b[3] === 'harvester,huakob,motorbike,pickup,tractor' && b[4] === 'mango', 'farm save', b);
     // a save of version 1 (before the farm) keeps money and discoveries
     await ev(() => { const s = JSON.parse(localStorage['krungkao-save']); s.version = 1; delete s.farm; s.player.money = 4321; localStorage['krungkao-save'] = JSON.stringify(s); });
     await ev(() => { Object.defineProperty(document, 'hidden', { get: () => false }); });
@@ -685,6 +685,7 @@ const T = {
     await p.waitForFunction('game.sound.all', null, { timeout: 40000 });
     const r = await ev(async () => { const s = game.sound, o = { quiet: [], late: [], state: s.c.state }; for (const k in s.buf) for (const q of Array.isArray(s.buf[k]) ? s.buf[k] : [{ b: s.buf[k], at: 0 }]) { const d = q.b.getChannelData(0); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); if (m < .05) o.quiet.push(k); if (q.at > .16) o.late.push([k, q.at]); if (k[0] === '~' && q.b.duration < .06 + s.idx.loop[k.slice(1)][2]) o.late.push(k); }
       const a = s.c.createAnalyser(); a.fftSize = 8192; s.v.connect(a); const B = new Float32Array(8192), loud = async (f) => { f?.(); let m = 0; for (let i = 0; i < 8; i++) { await new Promise((q) => setTimeout(q, 60)); a.getFloatTimeDomainData(B); m = Math.max(m, Math.hypot(...B) / Math.sqrt(8192)); } return +m.toFixed(4); };
+      game.crowd.maxCars = game.crowd.maxPeds = 0; game.vehicles.length = game.crowd.peds.length = 0; s.W = {}; s.env = 1e9; run(1);      // no traffic and no birds while the loudness is measured: they come by chance
       s.ear = game.player; const q = game.player, far = { x: q.x + 70, z: q.z }; o.none = await loud(); o.pistol = await loud(() => s.shot('pistol', q)); await loud(); await loud(); o.far = await loud(() => s.shot('pistol', far)); await loud(); await loud(); o.step = await loud(() => s.step('road'));
       const v = new game.Vehicle('sedan', q.x + 3, q.z, 0); game.vehicles.push(v); q.enter(v); run(1, { z: 1 }); o.car = [!!s.beds.car, await loud()]; q.leave(); for (let i = 0; i < 30; i++) { run(.05); await new Promise((z) => setTimeout(z, 40)); } o.out = !!s.beds.car; s.mute(true); await loud(); await loud(); o.mute = await loud(); s.mute(false); return o; });
     if (process.env.SHOW) console.log(JSON.stringify(r));
@@ -771,6 +772,31 @@ const T = {
     ok(r.run[0] > 20 && r.run[0] < 80 && r.run[1] > 2 && r.run[2] > -5 && r.run[2] < 0 && r.slow[0] === 100 && r.slow[1] > 1 && r.frozen === 100, 'run over', r); ok(r.ram[0] < 96 && r.ram[2] < 20 - r.ram[3] + .6 && r.hit[0] < 97 && r.hit[1] > 2, 'car against car', r);
     ok(['Punch', 'PunchL', 'Kick'].every((c) => r.clips.includes(c)) && r.sent.join().startsWith('2-t-209,2-t-209,2-w-215') && r.kick[0] === 'Kick' && /-2-w-215$/.test(r.kick[1]) && r.behind === 0, 'punch, punch, kick', r);
     ok(r.punched[0] === 91 && !(r.punched[1] > 0) && r.fast === 91 && r.kicked[0] === 76 && r.kicked[1] === 'Fall' && r.cap === 70 && r.other === 100 && r.far === 100 && r.out, 'being hit', r); ok(r.twice[0] > .5 && r.twice[1] < .5 && r.none === 0, 'every blow is seen', r);
+  },
+  /** The player's own frog-head tuk-tuk: in both modes, five colours that are kept, a taxi, and friends see the colour. The city keeps the old tuk-tuk. */
+  async tuk({ p, ev }) {
+    const r = await ev(() => { const g = game, F = g.farm, q = g.player, M = g.M, O = g.online, o = {}, near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < .02); while (g.ui.talking) g.ui.nextTalk();
+      const own = () => g.vehicles.filter((c) => c.own).map((c) => c.kind).sort().join(), car = () => g.vehicles.find((c) => c.own && c.kind === 'huakob'), c = car(); o.own = own(); o.first = [...c.c];
+      g.ui.menu(); const s = document.querySelector('[data-s=tuk]'); o.n = s.options.length; o.sel = s.value; o.cols = [0, 1, 2, 3, 4].map((i) => { s.value = i; s.dispatchEvent(new Event('change', { bubbles: true })); return [...car().c]; }); g.ui.close();
+      F.tuk = 3; o.save = F.save().tuk; F.load({ ...F.save(), tuk: 2 }); o.load = [F.tuk, [...car().c]]; F.load({ ...F.save(), tuk: undefined }); o.old = F.tuk; F.load({ ...F.save(), tuk: 'x' }); o.bad = F.tuk;
+      // the crowd: the old one drives, the new one never does
+      const A = g.A.models; o.wheels = c.m.wheels.length; o.w = c.m.wheel !== c.m.wheel2 && !!A[c.m.wheel] && !!A[c.m.wheel2];
+      const kinds = {}; g.crowd.maxCars = 24; for (const [x, z] of [[700, -188], [200, 200], [-300, 300], [500, 500]]) { Object.assign(q, { x, z, y: 2.4 }); for (let i = 0; i < 400; i++) g.crowd.update(.05); for (const v of g.vehicles) if (!v.own) kinds[v.kind] = 1; } o.city = [!!kinds.tuktuk, !!kinds.huakob, Object.keys(kinds).length];
+      // drive it, and the work that goes with it
+      g.vehicles = g.vehicles.filter((v) => v.own); g.crowd.maxCars = g.crowd.maxPeds = 0; g.crowd.peds.length = 0; const n = g.near(700, -188), e = M.along(n.e, 30); Object.assign(c, { x: e[0], z: e[1], yaw: Math.atan2(e[2], e[3]), v: 0 }); Object.assign(q, { x: e[0] + 2, z: e[1], y: 2.4 });
+      q.enter(c); g.input.read = () => ({ x: 0, z: 1 }); for (let i = 0; i < 100; i++) g.step(.03); o.speed = c.v; delete g.input.read; c.v = 0; g.step(.03);
+      // the feet stay above the floor
+      const f = q.frame('Drive', .5), B = (b) => { const at = (f * g.A.boneW + g.A.bones.indexOf(b) * 3) * 4, d = g.A.boneData, J = [.1, .08, -.02]; return d[at + 4] * J[0] + d[at + 5] * J[1] + d[at + 6] * J[2] + d[at + 7]; }; o.foot = c.m.seat[1] + Math.min(B('foot_l'), B('foot_r'));
+      const a = g.jobs.action(); o.job = a?.label; a?.run(); o.on = !!g.jobs.job || !!g.jobs.mark; q.leave();
+      // online: every seat begins with another colour, and friends see the one that was chosen
+      F.hue = undefined; const seat = F.seat; o.seats = [0, 1, 2, 3, 4, 5].map((i) => { F.seat = i; return F.tuk; }); F.seat = seat;
+      O.voice = { open() {}, close() {}, got() {}, end() {}, muted: new Set(), live: false }; O.early = new Map(); O.on = true; O.up = false; O.seat = 1; g.net = true; O.put = () => {}; let now = 1e6; performance.now = () => now; const { x, z } = q;
+      for (let i = 0; i < 20; i++) { now += 100; O.got({ key: 'f', val: () => ({ n: 'ส้ม', l: '0-0', s: 'x', k: '2', r: true, g: true, j: 5, p: `${x + 6},${z},2,0,=huakob,0,0,${(0xe0558c).toString(36)}` }) }); O.update(.1); } const w = [...O.others.values()][0].car; o.friend = [w?.kind, near(w?.c ?? [9, 9, 9], [.77, .11, .3])];
+      o.ok = near(o.first, o.cols[0]) && near(o.load[1], o.cols[2]); g.render(.03); return o; });
+    if (process.env.SHOW) console.log(r);
+    ok(r.own === 'huakob,motorbike' && r.n === 5 && r.sel === '0' && new Set(r.cols.map(String)).size === 5 && r.ok, 'the own tuk-tuk in five colours', r);
+    ok(r.save === 3 && r.load[0] === 2 && r.old === 0 && r.bad === 0, 'its colour is saved', r); ok(r.wheels === 3 && r.w && r.speed > 6 && r.foot > .2, 'it drives', r); ok(r.city[0] && !r.city[1], 'the city keeps the old one', r.city);
+    ok(/หัวกบ/.test(r.job) && r.on, 'taxi', r.job); ok(r.seats.join() === '0,1,2,3,4,0' && r.friend[0] === 'huakob' && r.friend[1], 'online', r);
   },
   async phone30({ p, ev }) {
     const r = await ev(async () => { const g = game, o = { cap: +g.set.cap, lean: g.world.lean, q: g.set.q, n: {} }, P = g.pace; await g.A.late; let n = 0, last = 0; const gaps = []; for (let i = 0; i <= 600; i++) { const t = i * 1000 / 60 + (i % 7) * .4; if (P.due(t, last)) { gaps.push(t - last); last = t; n++; } } o.shown = n / 10; o.gap = [Math.min(...gaps.slice(2)), Math.max(...gaps.slice(2))];

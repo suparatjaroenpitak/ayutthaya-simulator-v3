@@ -274,7 +274,7 @@ class Game {
     this.after(4, () => this.ui.toast(fresh ? 'มอเตอร์ไซค์ข้างตัวเป็นของคุณ ขับตามลูกศรไปหายายแก้วที่ไร่' : 'มอเตอร์ไซค์ข้างตัวเป็นของคุณ'));
   }
 
-  homeCar() { this.farm.spawn('tuktuk'); this.farm.spawn('motorbike'); }
+  homeCar() { this.farm.spawn('huakob'); this.farm.spawn('motorbike'); }
 
   after(t, f) { this.timers.push([this.time + t, f]); }
 

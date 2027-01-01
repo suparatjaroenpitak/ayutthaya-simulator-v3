@@ -1,4 +1,4 @@
-"""The 20 vehicles of the reference sheets (01 sedan ... 20 tow truck), plus the police car and the demolition truck built on them.
+"""The 20 vehicles of the reference sheets (01 sedan ... 20 tow truck), the frog-head tuk-tuk of Ayutthaya, plus the police car and the demolition truck built on them.
 Used by make_world.py; bodywork from carkit.py, wheels and small parts from the realistic-hard-surface skill. Front = -Y, metres."""
 import math
 import numpy as np
@@ -111,10 +111,11 @@ def seat(q, x, y, z, w, m, head=True, back=.60, ribs=0):
 
 class Car:
     """Collects the parts. o = solid parts, glass = see-through panes (drawn blended near the camera, solid far away)."""
-    def __init__(s, q, L, W, ax, r, H, sill, nose, tail, side, front, rear, ra=None, flat=.8, paint=PT, arch=None, **k):
+    def __init__(s, q, L, W, ax, r, H, sill, nose, tail, side, front, rear, ra=None, flat=.8, paint=PT, arch=None, plan=None, **k):
         s.q, s.L, s.W, s.ax, s.r, s.o, s.panes, s.f, s.b = q, L, W, ax, r, [], [], -L / 2, L / 2
         w = W / 2
         out = [(0, -L / 2), (w * .62, -L / 2 + nose[0] * .38, .5), (w * nose[2], -L / 2 + nose[0], nose[1]), (w, ax[0] + .1, flat), (w, ax[1] - .1, flat), (w * tail[2], L / 2 - tail[0], tail[1]), (w * .62, L / 2 - tail[0] * .38, .5), (0, L / 2)]
+        out = plan or out
         s.B = Body(q, out, H, sill, side, front, rear, arch=[(y, r, ra or r * 1.12) for y in ax] if arch is None else arch, paint=paint, **k)
         s.o += s.B.geo
         s.belt = lambda y: s.B.at(s.B.ps(y), 9)[2]
@@ -1122,6 +1123,132 @@ def tuktuk(q):
     return [k for k in o if k], [pane] if q > 1 else []
 
 
+def huakob(q):
+    """Ayutthaya's own three-wheeler, the frog-head tuk-tuk: one wheel under a round nose, lamps on shoulders like the eyes of a frog,
+    a closed cab with doors, and behind it an open bed with two red benches under one long black roof. Made after a photograph."""
+    f, b, ay = -1.80, 1.80, 1.12
+    ss, red, vin, rd = "Steel#dfe2e5", "PaintedMetal#b3151b", "Leather#1b1c1f", "Leather#a8161e"
+    H = [(f, .60), (-1.55, .73), (-1.25, .86), (-1.0, .94), (-.8, .965), (.26, .965), (.40, .90), (b, .88)]
+    side = [(0, .055), (.07, .018), (.22, .004), (.45, .0), (.74, .004), (.9, .014), (1, .05)]
+    c = Car(q, 3.6, 1.50, (-.55, 1.25), .28, H, [(f, .36), (-1.3, .29), (.6, .25), (b, .29)], (.84, .80, .80), (.04, .09, .985), side,
+            [(0, .17), (.12, .055), (.35, 0), (.58, .025), (.78, .11), (.91, .23), (1, .40)], [(0, .05), (.15, .01), (1, .012)], crown=[(f, .11), (-1.0, .07), (.28, .05), (.42, .008), (b, .008)],
+            plan=[(0, f), (.22, f + .012, .5), (.43, f + .12, .5), (.575, f + .42, .8), (.685, f + .90, .8), (.75, f + 1.45, .9), (.75, 1.15, .8), (.74, b - .05, .09), (.46, b - .02, .5), (0, b)], arch=[(ay, .285, .335)], holes=[(.60, -.78, .22), (.66, .42, 1.72)], swell=[(ay, .40, .36, .32, .075)])
+    B = c.B
+    G = c.green((-1.06, .30), (-.60, .27), (.60, .70, .71), (.57, .62, .63), [(-.62, 1.60), (-.2, 1.64), (.28, 1.645)], [(0, 0), (.055, .07), (.86, .87), (1, 1)], "pgp", bow=(.20, .11, .02, .02),
+                front=(.93, .045, .95), rear=(.84, .15, .86), crown=.03, bulge=.02)
+    o = c.o
+    # underneath: dark pan, frame, fork of the front wheel
+    o += [bx(q, 0, .15, .24, 1.04, 2.3, .10, "Plastic#141517"), bx(q, 0, -1.30, .385, .66, .60, .02, "Plastic#141517")]
+    if q:
+        o += [bx(q, 0, ay, .25, 1.0, .09, .09, "Steel#55585c", .02)] + two([bar(q, [(.115, -1.40, .27), (.115, -1.26, .62)], .022, "Steel#8b8f93")])
+    # wheel lips and the ribbed skirt along the sill
+    o += B.arches(.045, off=.016)
+    for i, z in enumerate((.335, .385, .435) if q > 1 else (.385,)):
+        o += B.strip([(B.ps(y), z + .03 * max(0, -.5 - y) ** 1.5) for y in np.linspace(-1.16, ay - .35, 9 if q < 3 else 19)], .034 if q > 1 else .10, PT, .012 - .002 * i)
+    o += B.patch([(B.ps(ay + .375), .30), (B.ps(b - .07), .31)], [(B.ps(ay + .385), .42), (B.ps(b - .07), .45)], PT, .022)
+    # doors: outline with the soft step at the bottom, pressed line, handle, lock
+    d0, d1 = -.80, .20
+    door = [[(d0, c.belt(d0) - .012), (d0, .50)], [(d0, .505), (d0 + .03, .47), (d0 + .24, .485), (d0 + .42, .52), (d0 + .56, .50), (d0 + .80, .475), (d1 - .03, .48), (d1, .515)], [(d1, .51), (d1, c.belt(d1) - .012)], [(.36, .89), (.36, .47)]]
+    for L in door if q else ():
+        o += B.strip(poly([(B.ps(y), z) for y, z in L], (1, 12, 44, 90)[q]), .0055 if q > 1 else .012, SEAL, (.004, .004, .006, .004)[q])
+    if q > 1:
+        o += B.strip([(B.ps(y), .80) for y in np.linspace(d0 + .03, d1 - .03, 15)], .010, PT, .009)
+    c.handle(.06, .83, PT, .15)
+    if q > 1:
+        a = B.at(B.ps(.06), .745)
+        o += two([geo.cylinder(.012, .012, 10 if q == 2 else 24, 0, 1, CH).rot("Y", 90).move(a[0] + .004, .06, .745)])
+    # shoulders with the lamps: the eyes of the frog
+    sg = (8, 12, 26, 56)[q]
+    R = [(y, x, z, w, h) for y, x, z, w, h in ((-1.455, .505, .735, .165, .165), (-1.43, .507, .740, .200, .200), (-1.27, .535, .775, .215, .225), (-1.07, .575, .820, .200, .215), (-.93, .610, .852, .15, .165), (-.79, .640, .878, .06, .08))]
+    if q > 1:
+        t = np.linspace(0, 1, 9 if q == 2 else 25)
+        cv = [pch([(r[0], r[k]) for r in R]) for k in range(1, 5)]
+        R = R[:1] + [(y, *(float(k(y)) for k in cv)) for y in -1.43 + .64 * t]
+    o += two([geo.loft([geo.superellipse(x, z, w, h, 4.2, sg, y=y) for y, x, z, w, h in R], PT)])
+    o += two([bx(q, .505, -1.456, .660, .156, .024, .150, CH, .010), bx(q, .505, -1.468, .678, .120, .020, .114, LAMP, .012)])
+    if q > 1:
+        o += two([bx(q, .505 + dx, -1.480, .684, .003, .004, .102, "PaintedMetal#c9d0d4*") for dx in np.linspace(-.05, .05, 5 if q == 2 else 11)])
+    # indicators on the outer side of the shoulders
+    o += two([bx(q, .672, -1.06, .790, .022, .165, .070, CH, .008), bx(q, .680, -1.06, .799, .022, .140, .052, AMB, .008)])
+    if q:                                                        # lines pressed into the nose, the flap in front of the windscreen
+        P = lambda L: [tuple(B.H(x, y) * (i == 2) + (x, y, .002)[i] for i in range(3)) for x, y in L]  # noqa: E731
+        o += two([bar(q, P([(.16, -1.62), (.20, -1.40), (.26, -1.15)]), .010, PT, 5)]) + [bar(q, P([(-.34, -1.17), (-.30, -1.31), (0, -1.35), (.30, -1.31), (.34, -1.17)]), .005, SEAL, 4)]
+    # windscreen: red band at the top, paper on the inside, wipers
+    if q:
+        T = np.linspace(-.86, .86, 9 if q < 3 else 25)
+        g = lambda t, v: G.pt("f", abs(t), v) * (-1 if t < 0 else 1, 1, 1) + (0, -.006, .002)  # noqa: E731
+        o.append(skin([[g(a, .80), g(a2, .80), g(a2, .935), g(a, .935)] for a, a2 in zip(T, T[1:])], red, (0, -1, .5), 60))
+        o.append(skin([[g(.42, .10), g(.74, .10), g(.74, .30), g(.42, .30)]], WHITE, (0, -1, .5), 60))
+    c.wipers(L=.44, x=(.06, -.50))
+    c.mirror(-.72, .99, "Steel#8f9498", size=(.13, .09, .20), stalk=.07)
+    # cab
+    c.W = 1.38                                                   # the cab narrows towards the nose
+    c.cabin(-.76, .22, .36, belt=.94)
+    c.dash(-.74, .985, d=.26, w=1.10, x=-.29, r=.165)
+    o += seat(q, 0, -.10, .68, 1.10, "Leather#17181a", False, .52)
+    if q > 1:
+        o += [bar(q, [(-.10, -.46, .37), (-.08, -.36, .68)], .010, CH), geo.sphere(.024, 12, 8, BK).move(-.08, -.36, .69)]
+    # steel panels behind the doors, lining of the bed, trim and side rails
+    for s in (-1, 1):
+        o.append(geo.prism([(-y, z) for y, z in ((.30, .93), (.50, .93), (.37, 1.70), (.27, 1.70))], .018, .003 if q > 1 else 0, 1, ss).rot("Z", -90).move(s * .695, 0, 0))
+    bed(c, .66, .42, 1.72, .46, "PaintedMetal#c3c7ca")
+    o += two([bx(q, .705, 1.09, .878, .075, 1.38, .030, ss, .008)]) + [bx(q, 0, b - .035, .872, 1.40, .07, .030, ss, .008)]
+    rails = [bx(q, .705, 1.10, 1.045, .022, 1.24, .125, ss, .005)]
+    if q > 1:
+        rails += [bx(q, .719, .80, 1.075, .006, .52, .065, "Steel#a9acb0", .002), bx(q, .719, 1.40, 1.075, .006, .52, .065, "Steel#a9acb0", .002), bar(q, [(.705, .47, 1.05), (.705, 1.76, 1.05)], .013, ss), bar(q, [(.705, .47, 1.175), (.705, 1.76, 1.175)], .013, ss)]
+    posts = [bar(q, [(.705, y, .90), (.735, y + dy, 1.71)], .017, "PaintedMetal#cdd1d5") for y, dy in ((.80, -.02), (1.24, -.02), (1.72, .12))]
+    if q:
+        rails += [bar(q, [(.66, 1.76, .55), (.66, 1.98, .55), (.69, 1.98, 1.15), (.735, 1.80, 1.50)], .015, ss, soft=.10)]
+    o += two(rails + posts)
+    # two red benches face to face
+    o += two([bx(q, .48, 1.09, .74, .34, 1.26, .09, rd, .035), bx(q, .655, 1.09, .85, .05, 1.26, .20, rd, .02)])
+    if q > 1:
+        n = 11 if q == 2 else 18
+        o += two([bx(q, .475, 1.09 + (i - (n - 1) / 2) * 1.22 / n, .822, .30, 1.10 / n, .016, rd, .007) for i in range(n)] + [bar(q, [(.34, y, .48), (.34, y, .74)], .014, ss) for y in (.55, 1.09, 1.63)])
+    # the long roof: black sheet, crowned across, red edge, lining, forehead over the windscreen
+    nu, nv = ((4, 2), (8, 4), (18, 12), (40, 40))[q]
+    hw = pch([(-1.04, .67), (-.85, .745), (-.4, .785), (.4, .80), (1.94, .80)])
+    ze = pch([(-1.04, 1.665), (-.8, 1.685), (-.2, 1.70), (1.94, 1.70)])
+    top = lambda u, y, k=0: ((2 * u - 1) * hw(y), y, ze(y) + k + .105 * (1 - abs(2 * u - 1) ** 2.6) * min(1, .55 + (y + 1.04) * 1.2))  # noqa: E731
+    Y = np.linspace(-1.04, 1.94, nv + 1)
+    for k, m, n in ((0, vin, (0, 0, 1)), (-.03, "Fabric#8d8a84", (0, 0, -1))):
+        A = [[top(i / nu, y, k) for i in range(nu + 1)] for y in Y]
+        o.append(skin([[A[j][i], A[j][i + 1], A[j + 1][i + 1], A[j + 1][i]] for j in range(nv) for i in range(nu)], m, n, 50))
+    E = np.linspace(-1.04, 1.94, (4, 6, 14, 40)[q])
+    edge = lambda z0, z1, dx, m: two([skin([[(hw(a) + dx, a, ze(a) + z0), (hw(e) + dx, e, ze(e) + z0), (hw(e) + dx, e, ze(e) + z1), (hw(a) + dx, a, ze(a) + z1)] for a, e in zip(E, E[1:])], m, (1, 0, 0))])  # noqa: E731
+    o += edge(-.045, .004, .002, red)
+    U = np.linspace(0, 1, (5, 7, 13, 33)[q])
+    for y, n in ((-1.04, -1), (1.94, 1)):
+        o.append(skin([[(*top(a, y)[:2], ze(y) - .045), (*top(e, y)[:2], ze(y) - .045), top(e, y), top(a, y)] for a, e in zip(U, U[1:])], vin, (0, n, 0)))
+        o.append(bar(q, [(*top(a, y)[:2], ze(y) - .03) for a in U], .024, red, 6))
+    if q:
+        o += two([bar(q, [(hw(y) + .004, y, ze(y) + .002) for y in E], .012, vin, 6), bar(q, [(hw(y) - .02, y, ze(y) - .05) for y in E], .011, ss, 6)]) + [bar(q, [top(u, y, .004) for u in U], .009, vin, 5) for y in ((-.45, .30, .84, 1.38) if q > 1 else ())]
+    o.append(geo.loft([[(x, y, zz) for x, _, zz in geo.superellipse(0, z, w, h, 5, (8, 10, 22, 44)[q])] for y, z, w, h in ((-.99, 1.655, 1.24, .03), (-.80, 1.655, 1.34, .075), (-.45, 1.685, 1.36, .07), (.20, 1.70, 1.38, .04))], red))
+    # yellow sign on the forehead, plate at the back, number on the sides (any number: this one is from the picture)
+    num = {"4": [[(.74, 0), (.74, 1.5), (0, .48), (1, .48)]], "1": [[(.18, 1.16), (.55, 1.5), (.55, 0)]], "8": [[(.5 + r * math.cos(a), z + r * .98 * math.sin(a)) for a in np.linspace(0, 6.2832, 13 if q < 3 else 25)] for z, r in ((.38, .42), (1.13, .36))]}
+    o.append(bx(q, .30, -1.062, 1.655, .32, .016, .15, "PaintedMetal#f0a81c", .004))
+    if q > 1:
+        o += [bar(q, [(.215 + .065 * i + x * .042, -1.071, 1.688 + z * .055) for x, z in L], .006, SEAL, 4) for i, k in enumerate("481") for L in num[k]]
+    if q:
+        for s in (-1, 1):
+            for i, k in enumerate("481"):
+                for L in num[k]:
+                    P = [(s * B.ps((1.40 if s > 0 else 1.59) + s * (-.02 + .075 * i + x * .050)), .665 + z * .085) for x, z in L]
+                    P = poly(P, 9 if q < 2 else 30)
+                    o += B.strip(P, .040, SEAL, .004, False) + B.strip(P, .023, WHITE, .007, False)
+    # lamps at the back corners: black louvre with red bars, a lamp each side, bumper and step
+    a0, a1 = B.ps(b - .145), B.ps(b - .075)
+    o += two([bx(q, .60, b + .004, .56, .15, .03, .20, SEAL, .01), bx(q, .60, b + .012, .655, .125, .03, .09, RED, .008), bx(q, .60, b + .012, .575, .125, .03, .06, AMB, .008)])
+    if q > 1:
+        o += B.patch([(a0 - .045, .47), (a1 + .010, .46)], [(a0 - .055, .69), (a1 + .004, .68)], SEAL, .004)
+        o += [k for i in range(4) for k in B.patch([(a0 - .010 * i, .50 + .045 * i), (a1 - .004 * i, .49 + .045 * i)], [(a0 - .010 * i, .525 + .045 * i), (a1 - .004 * i, .515 + .045 * i)], RED, .010)]
+    o += [bx(q, 0, b + .05, .30, 1.34, .10, .10, PT, .03), bx(q, 0, b + .13, .36, .80, .16, .025, ss, .006)]
+    c.plate(.54, front=False)
+    if q > 1:
+        o += two([bx(q, .62, ay + .42, .12, .19, .014, .22, RB)]) + [bar(q, [(.30, .6, .22), (.34, 1.4, .22), (.34, b + .10, .24)], .022, "Steel#8b8f93")]
+    return c.out()
+
+
 def formula(q):
     """Open-wheel racing car in white, blue and turquoise."""
     wh, bl, tq, cb, o = "PaintedMetal#f2f4f6", "PaintedMetal#1450b8", "PaintedMetal#17b3ad", "PaintedMetal#121316", []
@@ -1200,6 +1327,7 @@ CARS = {
     "van": (panelvan, W(.88, -1.78, 1.62), (.36, .36), "w_steel", dict(mass=2200, power=9.5, top=32, seat=[.46, 0.72, .90])),
     "camper": (camper, W(.74, -1.22, 1.20), (.335, .335), "w_cap", dict(mass=1500, power=7.5, top=25, seat=[.42, 0.66, .96])),
     "tuktuk": (tuktuk, [(0, -1.20), (-.60, .97), (.60, .97)], (.29, .29), "w_tuk", dict(mass=650, power=9, top=20, seat=[0, 0.42, .20])),
+    "huakob": (huakob, [(0, -1.40), (-.64, 1.12), (.64, 1.12)], (.27, .285), ("w_frog", "w_frog2"), dict(mass=780, power=9.5, top=22, seat=[.29, 0.45, .08])),
     "songthaew": (old_pickup, W(.71, -1.55, 1.35), (.335, .335), "w_steel_s", dict(mass=1500, power=9, top=28, seat=[.36, 0.45, .20])),
     "bus": (bus, W(1.06, -2.75, 2.75), (.50, .50), "w_bus", dict(mass=9500, power=6, top=24, seat=[.72, 1.06, 4.43])),
     "boxtruck": (boxtruck, W(.86, -2.30, 1.45), (.42, .42), ("w_lorry", "w_lorry2"), dict(mass=4500, power=7, top=26, seat=[.46, 0.92, 2.22])),
@@ -1213,6 +1341,7 @@ WHEELS = {
     "w_cover": (.295, .185, .68, "cover", 6, "PaintedMetal#f1efe8", DK), "w_super": (.355, .29, .77, "split", 5, GUN, None, 0, "PaintedMetal#d3141b"), "w_wire": (.335, .195, .70, "multi", 16, SILVER),
     "w_five": (.345, .235, .62, "five", 5, GUN), "w_f1": (.35, .32, .62, "slick", 0, GUN), "w_f1r": (.36, .40, .60, "slick", 0, GUN), "w_mud": (.43, .285, .60, "split", 6, GUN, None, 34), "w_suv": (.395, .25, .74, "five", 5, SILVER),
     "w_mud2": (.42, .285, .56, "split", 8, "PaintedMetal#1b1d20", None, 26), "w_steel": (.36, .215, .62, "steel", 12, "Steel#c3c6c9"), "w_cap": (.335, .175, .66, "cap", 0, "PaintedMetal#efe6cf"), "w_tuk": (.29, .165, .62, "steel", 10, "Steel#d2d4d7"),
+    "w_frog": (.27, .15, .62, "steel", 10, "PaintedMetal#e0a01c"), "w_frog2": (.285, .185, .68, "split", 6, "PaintedMetal#b3151b"),
     "w_steel_s": (.335, .20, .62, "steel", 10, "Steel#d2d4d7"), "w_bus": (.50, .30, .62, "steel", 10, "Steel#c9ccd0"), "w_lorry": (.42, .23, .62, "steel", 8, "Steel#d5d8da"),
 }
 

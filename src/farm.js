@@ -1,7 +1,7 @@
 // The farm: plots, crops, barn, trade, debt, house, and the story that ties them together.
 import { nearestRoad, Person, Vehicle } from './actors.js';
 import { BUYS, CROPS, DEBT, DRY, FOLK, GOODS, HOUSES, landCost, MILL_FEE, QUESTS, RANKS, TILE, UPS } from './farmdata.js';
-import { FLEET } from './fleet.js';
+import { FLEET, TUK } from './fleet.js';
 import * as M from './map.js';
 import { clamp, hash2, lin, mat } from './util.js';
 
@@ -196,7 +196,11 @@ export class Farm {
 
   stand() { if (this.standO) return; const o = this.standO = { m: 'farmstand', x: this.place.stand.x, y: M.LAND, z: this.place.stand.z + 3, yaw: 0, i: M.items.length, lm: 'farm' }; M.items.push(o); this.g.world.add(o); }
 
-  spawn(k) { const i = ['tuktuk', 'motorbike', 'pickup', 'tractor', 'harvester'].indexOf(k), c = new Vehicle(k, this.F.x - 11 + i * 5.2, this.F.z + (i > 2 ? 24 : 30), 0, FLEET[k].c?.[0] ?? [1, 1, 1]); c.keep = c.own = true; this.g.vehicles.push(c); return c; }
+  spawn(k) { const i = ['huakob', 'motorbike', 'pickup', 'tractor', 'harvester'].indexOf(k), c = new Vehicle(k, this.F.x - 11 + i * 5.2, this.F.z + (i > 2 ? 24 : 30), 0, FLEET[k].c?.[k === 'huakob' ? this.tuk : 0] ?? [1, 1, 1]); c.keep = c.own = true; this.g.vehicles.push(c); return c; }
+
+  /** Colour of the tuk-tuk, 0-4. Until one is chosen it is yellow, and online every seat starts with another one. */
+  get tuk() { return this.hue ?? this.seat % TUK.length; }
+  set tuk(i) { this.hue = TUK[i] ? i : undefined; for (const c of this.g.vehicles) if (c.own && c.kind === 'huakob' && !c.dead) c.c = FLEET.huakob.c[this.tuk]; }
 
   setHouse(n) {
     this.house = n; this.build(this.homeO, n);
@@ -413,12 +417,13 @@ export class Farm {
   save() {
     const st = { ...this.store };
     for (const c of this.g.vehicles) if (c.cargo && !c.dead) for (const k in c.cargo) st[k] += c.cargo[k];
-    return { own: M.plots.map((p) => +p.own), tiles: this.tiles.map((t) => (t.till ? [t.c ? Object.keys(CROPS).indexOf(t.c) + 1 : 0, +t.g.toFixed(2), +t.w.toFixed(2), t.f] : 0)), store: st, seeds: this.seeds, fert: this.fert, seed: this.seed, debt: this.debt, up: this.up, house: this.house, q: this.q, on: this.on, prog: this.prog, sold: this.sold, orders: this.orders, order: this.order?.id, stats: this.stats, fed: this.fed };
+    return { own: M.plots.map((p) => +p.own), tiles: this.tiles.map((t) => (t.till ? [t.c ? Object.keys(CROPS).indexOf(t.c) + 1 : 0, +t.g.toFixed(2), +t.w.toFixed(2), t.f] : 0)), store: st, seeds: this.seeds, fert: this.fert, seed: this.seed, debt: this.debt, up: this.up, house: this.house, q: this.q, on: this.on, prog: this.prog, sold: this.sold, orders: this.orders, order: this.order?.id, stats: this.stats, fed: this.fed, tuk: this.hue };
   }
 
   load(S) {
     if (!S) return;
     for (const k of ['fert', 'seed', 'debt', 'up', 'q', 'on', 'prog', 'orders', 'stats', 'fed']) this[k] = S[k];
+    this.tuk = S.tuk;
     for (const k of ['store', 'seeds', 'sold']) Object.assign(this[k], S[k]);
     M.plots.forEach((p, i) => { p.own = !!S.own[i]; });
     S.tiles.forEach((v, i) => { const t = this.tiles[i]; if (v) Object.assign(t, { till: true, c: v[0] ? Object.keys(CROPS)[v[0] - 1] : null, g: v[1], w: v[2], f: v[3] }); });

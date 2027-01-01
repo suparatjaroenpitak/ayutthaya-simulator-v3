@@ -22,6 +22,8 @@ export const FLEET = {
   van: { name: 'รถตู้ทึบ', c: [[.8, .8, .8]], any: .2, go: 5, park: 4, cap: 40, cam: 8.6, eye: 2.1, hum: 38 },
   camper: { name: 'รถบ้าน', c: [[.16, .38, .22], [.45, .16, .08], [.10, .24, .42]], go: 2, park: 2, cap: 18, cam: 8.2, eye: 1.9 },
   tuktuk: { name: 'ตุ๊กตุ๊ก', c: L(0x1257a5, 0x1257a5, 0x1257a5, 0xc4161c, 0x0b7a4b, 0xe8a21a), go: 8, park: 10, cap: 10, hold: [0, .90, -.74, 2, 1, 3], hum: 62, taxi: 1, pax: [0, .55, -.72, 0] },
+  // the player's own tuk-tuk, in the five colours of TUK; the city drives the ones above
+  huakob: { name: 'ตุ๊กตุ๊กหัวกบ', c: L(0xf0a500, 0xc8141c, 0x1560b0, 0x0e8a4c, 0xe0558c), cap: 10, hold: [0, .49, -.80, 1, 2, 3], cam: 7, hum: 58, taxi: 1, pax: [.44, .62, -1.0, -Math.PI / 2] },
   songthaew: { name: 'รถสองแถว', c: [[.45, .012, .015]], go: 6, park: 3, cap: 24, hold: [0, .66, -.75, 1, 4, 3], cam: 8, eye: 1.8, taxi: 1, pax: [.50, .78, -1.2, -Math.PI / 2] },
   bus: { name: 'รถเมล์', c: [[.42, .015, .015]], go: 3, cap: 50, cam: 14, eye: 3, hum: 28, slow: .72, big: 1 },
   boxtruck: { name: 'รถตู้ขนของ', c: [[.01, .37, .43]], any: .3, go: 4, cap: 70, cam: 11.5, eye: 2.8, hum: 31, slow: .8, big: 1 },
@@ -32,6 +34,8 @@ export const FLEET = {
   boat: { name: 'เรือ', cap: 40, hold: [0, .3, 1.5, 1, 6, 2], cam: 10, hum: 48 },
   tractor: { name: 'แทรกเตอร์', cap: 6, cam: 7.5 }, harvester: { name: 'รถเกี่ยว', cam: 10.5, eye: 2.8 },
 };
+/** Names of the colours of the player's tuk-tuk, in the order of its paints. */
+export const TUK = ['เหลือง', 'แดง', 'น้ำเงิน', 'เขียว', 'ชมพู'];
 /** The twenty road vehicles, in the order of the show yard. */
 export const SHOW = ['micro', 'hatch', 'sedan', 'wagon', 'mpv', 'coupe', 'roadster', 'muscle', 'supercar', 'formula', 'tuktuk', 'offroad', 'suv', 'pickup', 'camper', 'van', 'songthaew', 'towtruck', 'boxtruck', 'bus'];
 

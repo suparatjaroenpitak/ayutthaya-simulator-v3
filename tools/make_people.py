@@ -32,8 +32,8 @@ UP = {b: p for b, p, _ in hands.EXTRA}
 def custom():
     st = lambda **k: k  # noqa: E731,F841
     both = lambda f: {k: v for s, g in (("l", 1), ("r", -1)) for k, v in f(s, g).items()}  # noqa: E731
-    sit = both(lambda s, g: {f"thigh_{s}": [-82, 0, g * 8], f"calf_{s}": [78, 0, 0]})
-    drive = {**sit, **both(lambda s, g: {f"upperarm_{s}": [-52, 0, 0], f"lowerarm_{s}": [0, 0, -g * 28]}), "spine_02": [-6, 0, 0]}
+    legs = both(lambda s, g: {f"thigh_{s}": [-96, 0, g * 7], f"calf_{s}": [43, 0, 0], f"foot_{s}": [6, 0, 0]})      # stretched towards the pedals: the floor of a car is higher than that of a chair
+    drive = {**legs, **both(lambda s, g: {f"upperarm_{s}": [-52, 0, 0], f"lowerarm_{s}": [0, 0, -g * 28]}), "spine_02": [-6, 0, 0]}
     ride = {**both(lambda s, g: {f"thigh_{s}": [-62, 0, g * 16], f"calf_{s}": [82, 0, 0], f"upperarm_{s}": [-50, 0, g * 8], f"lowerarm_{s}": [0, 0, -g * 26]}), "spine_02": [8, 0, 0]}
     M = [0, 0, -.006]
     K = lambda t, pose, move=M: {"time": t, "pose": pose, "move": move}  # noqa: E731

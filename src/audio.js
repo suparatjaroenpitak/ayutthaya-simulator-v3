@@ -8,7 +8,7 @@ const PAD = .06;                                                                
 const LONG = new Set(['city', 'day', 'night', 'crowd', 'fry', 'river', 'wind', 'rain']);
 /** Which recording a gun has, how fast it is played (a shorter or longer barrel), how loud. */
 const GUN = { pistol: ['pistol', 1, .8], smg: ['small', .92, .85], semi: ['rifle', 1, 1], auto: ['rifle', 1.06, .95], mg: ['rifle', .9, 1], bolt: ['bolt', 1, 1.1], heavy: ['bolt', .74, 1.3], shotgun: ['shotgun', 1, 1.15], rifle: ['rifle', 1, 1] };
-const ENGINE = (k, boat) => (boat ? 'boat' : k === 'motorbike' || k === 'tuktuk' || k === 'tractor' || k === 'harvester' ? 'moto' : 'car');
+const ENGINE = (k, boat) => (boat ? 'boat' : k === 'motorbike' || k === 'tuktuk' || k === 'huakob' || k === 'tractor' || k === 'harvester' ? 'moto' : 'car');
 
 export class Sound {
   constructor() { this.on = true; this.last = 0; this.buf = {}; this.beds = {}; this.played = {}; this.gap = {}; this.near = []; this.env = 0; }
