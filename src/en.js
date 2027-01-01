@@ -837,6 +837,7 @@ export default {
   "สั่งอาหาร · {0}": "Order food · {0}",
   "ลุกขึ้น": "Get up",
   "นั่ง": "Sit",
+  "มีเวอร์ชันใหม่ · แตะเพื่ออัปเดต": "New version · tap to update",
   "รออาหาร": "Waiting for the food",
   "อาหารกำลังมา": "The food is coming",
   "กำลังกิน": "Eating",

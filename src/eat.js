@@ -16,7 +16,7 @@ const DISH = {
 };
 const KIND = { noodle: { n: 'ร้านก๋วยเตี๋ยวเรือ', L: ['boat', 'big', 'boatTea', 'rice', 'riceTea'] }, roti: { n: 'ร้านโรตีสายไหม', L: ['roti', 'rotiTea'] }, cafe: { n: 'ร้านกาแฟโบราณ', L: ['rotiTea', 'roti', 'rice', 'riceTea'] }, wok: { n: 'ร้านอาหารตามสั่ง', L: ['rice', 'riceTea', 'boat', 'big', 'boatTea'] } };
 // ground floors with a kitchen: [middle of the unit, kind], see shophouse() and shop_room() in tools/
-const UNITS = { shop3: [[-6, 'noodle'], [2, 'roti']], shopwood: [[-6, 'noodle'], [2, 'roti']], shop4: [[2, 'cafe']] };
+const UNITS = { shop3: [[-6, 'noodle'], [2, 'roti']], shopwood: [[-6, 'noodle'], [2, 'roti'], [6, 'cafe']], shop4: [[2, 'cafe']] };
 // houses with an eatery on the ground floor; where its tables and its stove are is in A.seats, see tools/seats.py
 const HOUSES = { h31: 'noodle', h35: 'wok', h37: 'cafe', h39: 'wok' }, CELL = .15;
 // h = height of the seat; at = places on it [right, forward]; back = it has a front
@@ -90,7 +90,7 @@ export class Eat {
   /** The cook of a place, if one is at work. */
   man(P) { const v = P.stall ? this.g.crowd.vendors.get(P.i) : P.man; return v && !v.dead && (v.state === 'work' || v.state === 'serve') ? v : null; }
 
-  whole(P) { return !P.o.gone && (P.stall || (this.g.phys.damaged.get(P.o)?.frac ?? 1) > .9); }
+  whole(P) { return !P.o.gone && (P.stall || (this.g.phys.damaged.get(P.o)?.frac ?? 1) > .75); }
 
   /** The food place the player stands in. */
   here(p) {
@@ -249,7 +249,7 @@ export class Eat {
         if (on && !P.man) { const q = P.man = vary(new Person('vendor', P.cook.x, P.cook.z, P.cook.yaw)); Object.assign(q, { y: P.y, state: 'work', keep: true, shopkeeper: true }); g.crowd.peds.push(q); }
         else if (P.man && !on && P.man.keep) { P.man.keep = false; g.crowd.scare(P.man, p.x, p.z); }
       }
-      for (const P of this.places) if (P.man && dist(P.cook, p) > 70) { const m = P.man; g.crowd.peds = g.crowd.peds.filter((q) => q !== m); P.man = null; }
+      for (const P of this.places) if (P.man && dist(P.cook, p) > (P.man.state === 'work' || P.man.state === 'serve' ? 70 : 25)) { const m = P.man; g.crowd.peds = g.crowd.peds.filter((q) => q !== m); P.man = null; }
     }
     this.friends();
     for (const P of this.near ?? []) { const q = P.stall ? g.crowd.vendors.get(P.i) : P.man; if (q?.state === 'serve') this.serve(P, q, dt); }

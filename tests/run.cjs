@@ -86,7 +86,16 @@ const T = {
   },
   /** The same in every restaurant of the town: shop-houses and houses with an eatery. */
   async eateries({ ev }) {
+    const no = await ev(() => Object.entries(game.A.models).flatMap(([m, e]) => /^shop/.test(m) ? e.slots.filter((s) => s[0] === 'redstool' && Math.abs(s[3] - 4.4) < .01 && !game.eat.places.some((P) => P.o.m === m && Math.abs(P.u - 1.05 - s[1]) < .01)).map((s) => [m, s[1]]) : [])); ok(!no.length, 'a restaurant without a cook', no);
     const r = await ev(eatAt, 'room'); ok(r.n === r.all && !r.bad.length && ['h31', 'h35', 'h37', 'h39', 'shop3', 'shop4', 'shopwood'].every((m) => r.kinds[m]), 'every restaurant serves at its table', [r.n, r.all, r.kinds, r.bad.slice(0, 12)]);
+  },
+  /** An old tab: on the title screen it takes the new version by itself, during the game it offers it and saves first. */
+  async fresh({ ev, p }) {
+    ok(await ev(() => !!game.fresh.mine), 'the page knows its version'); await ev(() => game.fresh.look()); ok(!(await p.$('#fresh')), 'nothing is offered while it is up to date');
+    await p.route((u) => /\/$/.test(u.pathname), async (r) => { if (r.request().resourceType() !== 'fetch') return r.continue(); const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/index-[\w-]+\.js/, 'index-NEWONE.js') }); });
+    await ev(() => { game.player.money = 4321; return game.fresh.look(); }); const b = await (await p.waitForSelector('#fresh')).boundingBox(); ok(b.height >= 44, 'a button to update', b);
+    await Promise.all([p.waitForNavigation(), ev(() => document.querySelector('#fresh').click())]); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); ok(await ev(() => !!document.querySelector('[data-a=go]')), 'the game was saved');
+    await Promise.all([p.waitForNavigation({ timeout: 20000 }), ev(() => { game.fresh.look(); })]); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => game.fresh.look()); await p.waitForSelector('#fresh'); ok(true, 'loaded once by itself, not again and again');
   },
   async beds({ ev }) {
     const c = await ev(() => { const g = game, E = g.eat, q = g.player, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; g.crowd.vendors.clear();

@@ -1,3 +1,4 @@
+import { Fresh } from './fresh.js';
 import { Pace } from './pace.js';
 import { Coins } from './coins.js';
 import { FLEET } from './fleet.js';
@@ -578,7 +579,7 @@ async function main() {
   g.apply();
   g.render(.001); g.warm();                                       // the first picture sets sky and lights, which the shaders depend on
   g.ui.title(!!(store.get(KEY) ?? store.get(KEY + '.bak')));
-  g.loop();
+  g.loop(); g.fresh = new Fresh(g);
   g.ready = true;
 }
 main();
