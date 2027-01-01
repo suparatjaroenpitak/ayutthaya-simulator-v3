@@ -1,0 +1,1305 @@
+{
+"ak47": {
+"PaintedMetal#0c0d0e": "PaintedMetal#121212",
+"PaintedMetal#2b2c2f": "PaintedMetal#404139",
+"PaintedMetal#47484b": "PaintedMetal#4e443d",
+"Steel#74777b": "Steel#796e66",
+"Wood#7d411d": "Wood#824214"
+},
+"ak74": {
+"PaintedMetal#0c0d0e": "PaintedMetal#121212",
+"PaintedMetal#2b2c2f": "PaintedMetal#40382d",
+"PaintedMetal#47484b": "PaintedMetal#4e453e",
+"Plastic#9c4f12": "Plastic#9e5112",
+"Plastic#b4601a": "Plastic#9d4b12",
+"Steel#74777b": "Steel#6d625e",
+"Wood#5d5b2b": "Wood#605322"
+},
+"backpack": {
+"Fabric#7a7a58": "Fabric#7a543c",
+"Fabric#c2521f": "Fabric#884117",
+"Fabric#d9622a": "Fabric#9b441a",
+"Plastic#24262a": "Plastic#303338",
+"Plastic#2a2826": "Plastic#383526"
+},
+"bamboolamp": {
+"PaintedMetal#5a4636": "PaintedMetal#806548",
+"Rubber#37383a": "Rubber#332b2c",
+"Straw#b5803e": "Straw#c3762b"
+},
+"bananas": {
+"Bark#3a2a1e": "Bark#3b2812",
+"Blade#a4b45a": "Blade#888b3d",
+"Plastic#9aa038": "Plastic#b0a52a",
+"Plastic#a9a234": "Plastic#c4b230",
+"Plastic#b9a62c": "Plastic#bfaf2f",
+"Plastic#c2ab30": "Plastic#d9c636",
+"Wood#c9b58a": "Wood#ae8c6a"
+},
+"bar": {
+"PaintedMetal#0c0d0e": "PaintedMetal#121314",
+"PaintedMetal#2b2c2f": "PaintedMetal#403e3a",
+"PaintedMetal#47484b": "PaintedMetal#57514d",
+"Steel#74777b": "Steel#726b66",
+"Wood#43210f": "Wood#562b12",
+"Wood#5e301b": "Wood#6b381c"
+},
+"barrier": {
+"PaintedMetal#c4231f": "PaintedMetal#da352f",
+"PaintedMetal#f0eee8": "PaintedMetal#e5a8a4",
+"Rubber#37383a": "Rubber#4f5053"
+},
+"bedroll": {
+"Fabric#5f7f4c": "Fabric#526239",
+"Fabric#6f8f5a": "Fabric#5c633d",
+"Leather#5a3320": "Leather#7a4b31"
+},
+"bench": {
+"Wood#8a5230": "Wood#b67547"
+},
+"bicycle": {
+"Plastic#24211f": "Plastic#2b2825",
+"Rubber#37383a": "Rubber#505154",
+"Steel#cfd3d4": "Steel#d6b59c",
+"Steel#d5d8d8": "Steel#e5d1ae",
+"Steel#dfe2e2": "Steel#e5e5e5"
+},
+"bigtyre": {
+"Rubber#2b2c2d": "Rubber#404142"
+},
+"bin": {
+"Plastic#2f7d4a": "Plastic#45774e",
+"Rubber#37383a": "Rubber#494a4c"
+},
+"binoculars": {
+"Leather#1f2022": "Leather#2f312f",
+"PaintedMetal#202224": "PaintedMetal#313336",
+"Plastic#2a2a2a": "Plastic#2f2a27",
+"Steel#c9a25a": "Steel#a08c7f"
+},
+"bollard": {
+"Concrete#b9b2a4": "Concrete#c1a683",
+"PaintedMetal#e0a81c": "PaintedMetal#b08728"
+},
+"boxtruck": {
+"Fabric#33363a": "Fabric#33474c",
+"PaintedMetal#0b0c0e^": "PaintedMetal#121214^",
+"PaintedMetal#1b1d20^": "PaintedMetal#232528^",
+"PaintedMetal#d3d7da^": "PaintedMetal#b0b6b4^",
+"Plastic#1c1e21": "Plastic#1f272b"
+},
+"bus": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#7c1a18^": "PaintedMetal#9a1a18^",
+"PaintedMetal#ece2c6^": "PaintedMetal#e5e5ce^",
+"PaintedMetal#efe4c4^": "PaintedMetal#e5be9b^",
+"Plastic#0c0d0f": "Plastic#121416",
+"Plastic#1c1e21": "Plastic#282b2f"
+},
+"busshelter": {
+"Concrete#a9bccb": "Concrete#ccc7c0",
+"Corrugated#63c4bb": "Corrugated#5aa697",
+"Fabric#efe6cc": "Fabric#c4c6a3",
+"PaintedMetal#3f9d94": "PaintedMetal#5bcca6",
+"PaintedWood#4aa79d": "PaintedWood#6aad8b"
+},
+"bussign": {
+"PaintedMetal#1257a5": "PaintedMetal#125598",
+"PaintedMetal#eef0ee": "PaintedMetal#c4cbcf"
+},
+"cabinet": {
+"PaintedMetal#a9b2b6": "PaintedMetal#bab1a4",
+"PaintedMetal#b7bfc2": "PaintedMetal#99958e"
+},
+"cabledrum": {
+"Rubber#1f2022": "Rubber#2f3133",
+"Steel#6a625a": "Steel#897f75",
+"Wood#4a3018": "Wood#6a4726",
+"Wood#99703f": "Wood#d69e5b",
+"Wood#a87c48": "Wood#e5ae67",
+"Wood#b58a54": "Wood#e5bc76"
+},
+"campchair": {
+"Fabric#232c42": "Fabric#35415f",
+"Fabric#2b3650": "Fabric#2a344b",
+"Fabric#4a5870": "Fabric#48546a",
+"Fabric#a08a5e": "Fabric#7a6959",
+"PaintedMetal#24272a": "PaintedMetal#2e3235",
+"Rubber#1d1e20": "Rubber#232426",
+"Wood#9a6c40": "Wood#7c5f43"
+},
+"camper": {
+"Fabric#5a5348": "Fabric#6f675a",
+"Fabric#c9a873": "Fabric#e5e49d",
+"Fabric#e5cfa4": "Fabric#e5e5e4",
+"PaintedMetal#efe6cf^": "PaintedMetal#a9a292^",
+"Plastic#0c0d0f": "Plastic#131417",
+"Plastic#141517": "Plastic#191a1a"
+},
+"campfire": {
+"Bark#2f2722": "Bark#453a33",
+"Clay#2e2a27": "Clay#443e3a",
+"Clay#4a4541": "Clay#655e59",
+"Clay#a8a29a": "Clay#928076",
+"Concrete#7d7a73": "Concrete#685a4f",
+"Concrete#837a6c": "Concrete#6b5c4d",
+"Concrete#8f8b82": "Concrete#67615a",
+"Concrete#9c9486": "Concrete#8e7f6f",
+"Wood#4a382a": "Wood#5e482c"
+},
+"canteen": {
+"Fabric#3c4028": "Fabric#464325",
+"Fabric#4f5236": "Fabric#584f2e",
+"Fabric#8f7a52": "Fabric#7d643e",
+"Fabric#a8946a": "Fabric#887553",
+"Plastic#1d1f24": "Plastic#262926",
+"Plastic#2c3022": "Plastic#413d27",
+"Plastic#4c5236": "Plastic#686242"
+},
+"cart0": {
+"Clay#f2ede0": "Clay#e5e5e5",
+"Fabric#2f6fb5": "Fabric#2c5d8e",
+"Fabric#a83a3a": "Fabric#882d2d",
+"PaintedMetal#6b5a4c": "PaintedMetal#8a7563",
+"Rubber#37383a": "Rubber#505154",
+"Steel#cdd0d0": "Steel#e5e5cd",
+"Steel#cfd3d4": "Steel#c9c3b9"
+},
+"cashregister": {
+"PaintedMetal#bcae8a": "PaintedMetal#b69770",
+"PaintedMetal#cdbf9c": "PaintedMetal#dfbe90",
+"Plastic#0c0b0a": "Plastic#121212",
+"Plastic#24211f": "Plastic#36322f",
+"Plastic#e2d6b2": "Plastic#b2977d",
+"Steel#8a8272": "Steel#a09785"
+},
+"compass": {
+"Steel#c9a25a": "Steel#98713e"
+},
+"compressor": {
+"PaintedMetal#202325": "PaintedMetal#313538",
+"PaintedMetal#c99526": "PaintedMetal#d28f1d",
+"Steel#6a6d6f": "Steel#8b8f73",
+"Steel#9fa19e": "Steel#d2c2ab",
+"Steel#a9aaa6": "Steel#d9dad5",
+"Steel#b08a4a": "Steel#b09360"
+},
+"cone": {
+"Plastic#e8541b": "Plastic#c13a13",
+"Plastic#f2efe6": "Plastic#d9b7a6"
+},
+"cooler": {
+"Plastic#c4231f": "Plastic#c7251c"
+},
+"coupe": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#3a4048^": "PaintedMetal#3a3e43^",
+"Plastic#0c0d0f": "Plastic#15171a",
+"Plastic#1c1e21": "Plastic#221f22"
+},
+"crate": {
+"Steel#4a4c4e": "Steel#6a6d6f",
+"Wood#8a5f38": "Wood#9b663e",
+"Wood#a87a4a": "Wood#9c6f49",
+"Wood#c09a68": "Wood#a97751"
+},
+"cushion": {
+"Fabric#6a2434": "Fabric#963646",
+"Fabric#8a3040": "Fabric#68252e",
+"Fabric#a84038": "Fabric#ad403c",
+"Fabric#d6c29a": "Fabric#97886b"
+},
+"displaycase": {
+"Wood#6a3020": "Wood#964731"
+},
+"dp27": {
+"PaintedMetal#2b2c2f": "PaintedMetal#404139",
+"PaintedMetal#47484b": "PaintedMetal#5e5147",
+"Wood#7d411d": "Wood#793d13"
+},
+"drill": {
+"Plastic#121314": "Plastic#191a1b",
+"Plastic#25272a": "Plastic#383a3e",
+"Plastic#303236": "Plastic#3c3837",
+"Plastic#3a5672": "Plastic#546974",
+"Plastic#8a2a1f": "Plastic#6f3628",
+"Plastic#c8402c": "Plastic#b6573c",
+"Rubber#2c2e31": "Rubber#414448"
+},
+"drillpress": {
+"PaintedMetal#202325": "PaintedMetal#303437",
+"PaintedMetal#3a6258": "PaintedMetal#548b7d",
+"Plastic#141312": "Plastic#1d1b1a",
+"Steel#7d7068": "Steel#b09e93",
+"Steel#a9adad": "Steel#e5debf"
+},
+"drum": {
+"PaintedMetal#2456a0": "PaintedMetal#365c86"
+},
+"extinguisher": {
+"PaintedMetal#c4201c": "PaintedMetal#cb3121",
+"PaintedMetal#f0ece0": "PaintedMetal#e5c8b0",
+"Plastic#202224": "Plastic#313336",
+"Steel#cfd3d4": "Steel#e5b8a1"
+},
+"fence": {
+"PaintedMetal#1f6b45": "PaintedMetal#2f9763",
+"Plaster#e3d8c2": "Plaster#e5d1aa"
+},
+"fern": {
+"Bark#5f4430": "Bark#523133",
+"Bark#6b4c34": "Bark#663735",
+"Blade#8ab24a": "Blade#628332",
+"Blade#98c054": "Blade#6a8739",
+"Blade#a8cc62": "Blade#9ab85b",
+"Blade#b6d470": "Blade#80994d"
+},
+"firewood": {
+"Bark#6a5644": "Bark#967a62",
+"Straw#b39b72": "Straw#816c4f",
+"Wood#c49a66": "Wood#8a6b46",
+"Wood#c9a06a": "Wood#ad7949",
+"Wood#cfa876": "Wood#ceb397",
+"Wood#d4b080": "Wood#ae8059"
+},
+"firstaid": {
+"Fabric#a3262a": "Fabric#c53936",
+"Fabric#c9b68a": "Fabric#968766",
+"Fabric#ece6d8": "Fabric#e5c8b1",
+"Plastic#2a2222": "Plastic#3e3333"
+},
+"fishtrap": {
+"Straw#7f9a5a": "Straw#97a376",
+"Straw#8a5a2a": "Straw#8e5630",
+"Straw#b5803e": "Straw#b88a50"
+},
+"flashlight": {
+"Fabric#4f5a35": "Fabric#71804d",
+"Steel#c9a25a": "Steel#d0ac80"
+},
+"forklift": {
+"Leather#1f1f20": "Leather#2f2f31",
+"PaintedMetal#26282a": "PaintedMetal#393c3e",
+"PaintedMetal#e2aa1c": "PaintedMetal#d8a720",
+"Steel#4a4c4e": "Steel#6a6d6f",
+"Steel#6a625a": "Steel#968b73",
+"Steel#77706a": "Steel#887b72"
+},
+"formula": {
+"PaintedMetal#121316^": "PaintedMetal#15191c^",
+"PaintedMetal#1450b8^": "PaintedMetal#154295^",
+"PaintedMetal#17b3ad^": "PaintedMetal#147e79^",
+"PaintedMetal#f2f4f6^": "PaintedMetal#abacae^",
+"Plastic#0c0d0f": "Plastic#121315"
+},
+"garand": {
+"PaintedMetal#2b2c2f": "PaintedMetal#40413e",
+"PaintedMetal#47484b": "PaintedMetal#53453b",
+"Steel#74777b": "Steel#77706a",
+"Wood#5e301b": "Wood#6b371a"
+},
+"generator": {
+"PaintedMetal#24272a": "PaintedMetal#363a3e",
+"PaintedMetal#b8231f": "PaintedMetal#cb352f",
+"Plastic#2a2826": "Plastic#36342c",
+"Steel#8d9194": "Steel#c1c6ca",
+"Steel#d5d8d8": "Steel#acafaf"
+},
+"glasscabinet": {
+"Wood#5f2a1c": "Wood#743e2a"
+},
+"grill": {
+"Clay#3a3431": "Clay#4c4440",
+"Steel#5a5651": "Steel#807a74",
+"Steel#6a5a4e": "Steel#96806f"
+},
+"h01": {
+"Clay#9a5a34": "Clay#95633a",
+"Concrete#b9b2a4": "Concrete#cec7a8",
+"PaintedWood#7a4a24": "PaintedWood#8b552a",
+"PaintedWood#b8742e": "PaintedWood#c77e32",
+"RoofTile#c65a24": "RoofTile#cd672a"
+},
+"h02": {
+"Concrete#b9b2a4": "Concrete#a8a194",
+"PaintedWood#4f3026": "PaintedWood#5b382d",
+"PaintedWood#5a382a": "PaintedWood#623d2e",
+"RoofTile#4a4c52": "RoofTile#474144"
+},
+"h03": {
+"Concrete#b9b2a4": "Concrete#b59f92",
+"PaintedWood#7a4a2a": "PaintedWood#875531",
+"PaintedWood#8a2f24": "PaintedWood#9d372a",
+"PaintedWood#d29a34": "PaintedWood#e0a639",
+"RoofTile#b8502a": "RoofTile#b1572e"
+},
+"h04": {
+"Leaf#8fbf5a": "Leaf#88a24b",
+"PaintedWood#a5834e": "PaintedWood#907243",
+"PaintedWood#b58b4c": "PaintedWood#a57e45",
+"Straw#7d6238": "Straw#80653e",
+"Straw#9a7a48": "Straw#7a6038",
+"Straw#a88c5c": "Straw#be9e69",
+"Straw#b89c68": "Straw#b39065"
+},
+"h05": {
+"Concrete#b9b2a4": "Concrete#b1a396",
+"PaintedWood#5f2a20": "PaintedWood#6d3126",
+"PaintedWood#7a2a26": "PaintedWood#8b312d",
+"RoofTile#8f5a3c": "RoofTile#895f43"
+},
+"h06": {
+"Clay#9a5a34": "Clay#a76239",
+"Concrete#b9b2a4": "Concrete#c3ab97",
+"Leaf#8fbf5a": "Leaf#a0c358",
+"PaintedWood#6a2c22": "PaintedWood#793328",
+"PaintedWood#7f3a30": "PaintedWood#914338",
+"PaintedWood#a5503f": "PaintedWood#b55846",
+"PaintedWood#a5603a": "PaintedWood#a56a41",
+"RoofTile#7f8286": "RoofTile#837979"
+},
+"h07": {
+"Blade#a9d06a": "Blade#8fb059",
+"Concrete#b9b2a4": "Concrete#c0a995",
+"PaintedWood#7a5a3a": "PaintedWood#84623f",
+"PaintedWood#b0803a": "PaintedWood#be8b3f",
+"RoofTile#8a7c6c": "RoofTile#786c5d",
+"RoofTile#8f8578": "RoofTile#76695e"
+},
+"h08": {
+"Concrete#b5a893": "Concrete#b19385",
+"Concrete#b9b2a4": "Concrete#b2a094",
+"Leaf#8fbf5a": "Leaf#a3d367",
+"PaintedWood#682c22": "PaintedWood#773328",
+"PaintedWood#7a2c28": "PaintedWood#8b332f",
+"RoofTile#c0582c": "RoofTile#b55d30"
+},
+"h09": {
+"Concrete#b9b2a4": "Concrete#bea493",
+"Leaf#8fbf5a": "Leaf#81a254",
+"PaintedWood#7a6a58": "PaintedWood#8b7965",
+"PaintedWood#8f8272": "PaintedWood#a39178",
+"RoofTile#8a6a52": "RoofTile#6d5340",
+"RoofTile#8f5a3e": "RoofTile#714936"
+},
+"h10": {
+"Concrete#b9b2a4": "Concrete#ab9f93",
+"PaintedWood#7f4a2c": "PaintedWood#8f5533",
+"PaintedWood#c08a42": "PaintedWood#da9d4c",
+"RoofTile#3f4248": "RoofTile#49484c",
+"RoofTile#8a5a40": "RoofTile#7f5b44"
+},
+"h11": {
+"Leaf#7fae5a": "Leaf#6f9756",
+"PaintedWood#5a2a1c": "PaintedWood#622e1f",
+"PaintedWood#7a4a30": "PaintedWood#855135",
+"PaintedWood#a5834e": "PaintedWood#836742",
+"PaintedWood#a88a55": "PaintedWood#856d42",
+"Straw#7d6238": "Straw#7a5632",
+"Straw#9a7a48": "Straw#7a6038",
+"Straw#bfa272": "Straw#d9b882"
+},
+"h12": {
+"Corrugated#a8603f": "Corrugated#854b35",
+"Corrugated#a8755a": "Corrugated#895c46",
+"Fabric#b7a688": "Fabric#a8977c",
+"PaintedWood#5fa0a0": "PaintedWood#5e908c",
+"PaintedWood#6f6256": "PaintedWood#756858"
+},
+"h13": {
+"Concrete#a8a498": "Concrete#8f8c81",
+"OldStucco#9a9484": "OldStucco#938c73",
+"PaintedWood#5a3022": "PaintedWood#673828",
+"PaintedWood#6a3a2a": "PaintedWood#733f2e",
+"RoofTile#c0522a": "RoofTile#a14928"
+},
+"h14": {
+"Concrete#c4beb0": "Concrete#9c978c",
+"Concrete#c9c5bc": "Concrete#a09d95",
+"OldStucco#a8a090": "OldStucco#999179",
+"PaintedWood#5a3a26": "PaintedWood#64412b",
+"PaintedWood#f0eee4": "PaintedWood#c0beb6",
+"Plaster#e6cc7c": "Plaster#e5cb7b",
+"RoofTile#4f7f5a": "RoofTile#53745e"
+},
+"h15": {
+"Corrugated#8a5a48": "Corrugated#754c3c",
+"Corrugated#9a6048": "Corrugated#8d614c",
+"Corrugated#b0603c": "Corrugated#8c5136",
+"Leaf#a9d06a": "Leaf#b7cf73",
+"PaintedWood#75695a": "PaintedWood#867866",
+"PaintedWood#8a7f72": "PaintedWood#9d9182"
+},
+"h16": {
+"OldStucco#a8a090": "OldStucco#b5ad90",
+"PaintedWood#6a3226": "PaintedWood#793a2d",
+"PaintedWood#6a4232": "PaintedWood#794c3a",
+"PaintedWood#6f5c48": "PaintedWood#7f6953",
+"PaintedWood#7f6a52": "PaintedWood#6e5340",
+"Plaster#e2d8c0": "Plaster#c7ac99",
+"RoofTile#c05a34": "RoofTile#99462b"
+},
+"h17": {
+"Concrete#b5b0a2": "Concrete#bbb198",
+"Corrugated#3f7f56": "Corrugated#3e6d49",
+"PaintedWood#6f5c48": "PaintedWood#7f6953",
+"PaintedWood#7f6a52": "PaintedWood#897359",
+"PaintedWood#a8cfb0": "PaintedWood#b3c6a4",
+"PaintedWood#bcdcc0": "PaintedWood#c3e5c8",
+"PaintedWood#e8ece0": "PaintedWood#b9bcb3"
+},
+"h18": {
+"Blade#a9d06a": "Blade#93b55b",
+"Concrete#c4beb0": "Concrete#a09b8f",
+"Concrete#c9c5bc": "Concrete#a69d95",
+"Concrete#cfc8b8": "Concrete#b6b0a2",
+"OldStucco#a8a090": "OldStucco#bfb69c",
+"PaintedWood#6a4a38": "PaintedWood#76523f",
+"PaintedWood#7a5644": "PaintedWood#7d634e",
+"Plaster#ded4bc": "Plaster#e5c3a9",
+"RoofTile#4f6f9a": "RoofTile#47577a"
+},
+"h19": {
+"Corrugated#a8b0b4": "Corrugated#8e8f92",
+"Fabric#b7a688": "Fabric#c7b186",
+"PaintedWood#2f5a94": "PaintedWood#3767a9",
+"PaintedWood#3a6aa8": "PaintedWood#3e659b",
+"PaintedWood#5a2a1c": "PaintedWood#52281b",
+"PaintedWood#8a7a66": "PaintedWood#767164",
+"PaintedWood#b8a888": "PaintedWood#9f9c86"
+},
+"h20": {
+"Concrete#c4beb0": "Concrete#b0ab9e",
+"Concrete#c9c5bc": "Concrete#a09d95",
+"OldStucco#a8a090": "OldStucco#9a8d76",
+"PaintedWood#5a3a26": "PaintedWood#63402a",
+"Plaster#dba894": "Plaster#e5a68a",
+"Plaster#eed8c8": "Plaster#d0bdae",
+"RoofTile#c26238": "RoofTile#9d5433"
+},
+"h21": {
+"Blade#a9d06a": "Blade#93b55c",
+"PaintedWood#8a7048": "PaintedWood#7f6c47",
+"PaintedWood#b58b4c": "PaintedWood#b17e40",
+"PaintedWood#c79a50": "PaintedWood#ae8645",
+"Straw#8a7046": "Straw#6d5836",
+"Straw#a8906a": "Straw#b59c73",
+"Straw#c9a050": "Straw#a67f3e"
+},
+"h22": {
+"Concrete#c4beb2": "Concrete#b29d8d",
+"Corrugated#b03a34": "Corrugated#ad423c",
+"PaintedWood#5a3a26": "PaintedWood#472d1d",
+"PaintedWood#5a3e2e": "PaintedWood#674836",
+"Plaster#d8d4c8": "Plaster#bebaaf",
+"Plaster#e6e0d2": "Plaster#e5dfc6"
+},
+"h23": {
+"Clay#a8623a": "Clay#b66a3f",
+"Concrete#b8b4aa": "Concrete#cbcbb1",
+"Concrete#c4beb2": "Concrete#d3b9a8",
+"Corrugated#a8b0b4": "Corrugated#92999d",
+"Leaf#8fbf5a": "Leaf#9fd465",
+"Leaf#b8504a": "Leaf#c85851",
+"PaintedWood#6a3a26": "PaintedWood#77422c",
+"Plaster#eef2e4": "Plaster#d7e5c5",
+"RoofTile#2450b8": "RoofTile#2a57b9",
+"Steel#8d9296": "Steel#999fa3"
+},
+"h24": {
+"Blade#a9d06a": "Blade#b5cc70",
+"Blade#b9c98a": "Blade#9fad76",
+"Clay#9a5a34": "Clay#8f5c37",
+"Concrete#b9b2a4": "Concrete#a59f92",
+"Corrugated#a86a4c": "Corrugated#8a5d47",
+"Corrugated#b06a4a": "Corrugated#9e684c",
+"Leaf#8fbf5a": "Leaf#9bcf62",
+"PaintedWood#5f544a": "PaintedWood#675b51",
+"PaintedWood#8a3a34": "PaintedWood#9d433c",
+"PaintedWood#8a857a": "PaintedWood#989387",
+"PaintedWood#9a958c": "PaintedWood#afaa9f",
+"Straw#d2ad58": "Straw#e5b161"
+},
+"h25": {
+"Clay#9a5a34": "Clay#9a6239",
+"Corrugated#a8aeb0": "Corrugated#929899",
+"Leaf#8fbf5a": "Leaf#9fd462",
+"PaintedWood#6fa0b8": "PaintedWood#7fb6d1",
+"PaintedWood#8a7c6a": "PaintedWood#8b806e",
+"PaintedWood#a89c88": "PaintedWood#b7aa94"
+},
+"h26": {
+"Concrete#c4c0b4": "Concrete#c9bca6",
+"Concrete#c9c5bc": "Concrete#d9c7b4",
+"Leaf#8fbf5a": "Leaf#9bce62",
+"PaintedWood#5a3a26": "PaintedWood#623f2a",
+"PaintedWood#a88a66": "PaintedWood#a28e6f",
+"PaintedWood#e8cc7a": "PaintedWood#e5c978",
+"PaintedWood#f2f0e6": "PaintedWood#e5d2be",
+"RoofTile#4f6652": "RoofTile#5b6d59"
+},
+"h27": {
+"BrickNew#b86a48": "BrickNew#d17953",
+"Clay#9a5a34": "Clay#a76239",
+"Concrete#b0aa9c": "Concrete#a3978b",
+"Corrugated#9aa4a8": "Corrugated#8c8386",
+"Corrugated#a8644a": "Corrugated#895944",
+"PaintedWood#75695a": "PaintedWood#7f7262",
+"PaintedWood#857a6c": "PaintedWood#988b7b"
+},
+"h28": {
+"Clay#a8623a": "Clay#b66a3f",
+"Concrete#a8a49a": "Concrete#a9a097",
+"Concrete#b8b4aa": "Concrete#cab6a3",
+"Corrugated#4a5058": "Corrugated#423f45",
+"Leaf#8fbf5a": "Leaf#a3d967",
+"PaintedWood#5a3424": "PaintedWood#603827",
+"PaintedWood#7a4a34": "PaintedWood#8b553c",
+"PaintedWood#8a5a3a": "PaintedWood#986340",
+"PaintedWood#c09a68": "PaintedWood#ca9764",
+"Plaster#e4cc9c": "Plaster#c9a27c",
+"Steel#3a3f44": "Steel#40464b"
+},
+"h29": {
+"Concrete#b9b2a4": "Concrete#c8b99f",
+"Corrugated#8a5a42": "Corrugated#6e4733",
+"PaintedWood#7a6a5c": "PaintedWood#8b7969",
+"PaintedWood#8a745c": "PaintedWood#78644f",
+"RoofTile#8a5a3c": "RoofTile#6d462e",
+"Straw#c79a56": "Straw#b59057"
+},
+"h30": {
+"Concrete#c4beb2": "Concrete#a7978d",
+"Leaf#5f8f4a": "Leaf#6b9f4c",
+"PaintedWood#5a3a26": "PaintedWood#66432c",
+"PaintedWood#7a4a2a": "PaintedWood#83502e",
+"Plaster#d8876a": "Plaster#e58f71",
+"Plaster#ece0c0": "Plaster#e5d8ac",
+"Plaster#f2ead6": "Plaster#e5d6b7",
+"Plaster#f4ecda": "Plaster#e1beaf",
+"RoofTile#d0602a": "RoofTile#ae5528"
+},
+"h31": {
+"Corrugated#8a5040": "Corrugated#6e3f32",
+"Corrugated#9a5644": "Corrugated#8e5942",
+"Fabric#7fa08c": "Fabric#749280",
+"Fabric#c86a54": "Fabric#b6604c",
+"Fabric#e8dcc0": "Fabric#beb49c",
+"PaintedWood#5a3624": "PaintedWood#673f2a",
+"PaintedWood#7f4f30": "PaintedWood#915b38"
+},
+"h32": {
+"Concrete#d8ccb0": "Concrete#bfae96",
+"Leaf#8fbf5a": "Leaf#9cd063",
+"PaintedWood#3f7a50": "PaintedWood#47885a",
+"Plaster#e8dcc0": "Plaster#e5c9a7",
+"Plaster#f0e8d4": "Plaster#d2cbb9",
+"Plastic#c9cccc": "Plastic#dadaca"
+},
+"h33": {
+"Clay#9a5a34": "Clay#905e38",
+"Concrete#9a958a": "Concrete#7d766d",
+"Concrete#b0aa9c": "Concrete#9d897c",
+"Leaf#8fbf5a": "Leaf#9ccf62",
+"PaintedWood#5f2028": "PaintedWood#6d262f",
+"PaintedWood#6a2430": "PaintedWood#792a38",
+"Plaster#e6dcc6": "Plaster#e5d8b5",
+"RoofTile#c2703a": "RoofTile#9a5830"
+},
+"h34": {
+"Clay#c9846a": "Clay#af7e6a",
+"PaintedWood#5a3a26": "PaintedWood#5f3723",
+"PaintedWood#f4b2ae": "PaintedWood#e5a6a0",
+"PaintedWood#f4f0e8": "PaintedWood#e5c5be",
+"Plaster#d8d0c0": "Plaster#aca699"
+},
+"h35": {
+"Leaf#8fbf5a": "Leaf#9fc064",
+"PaintedWood#3f3a38": "PaintedWood#493d38",
+"PaintedWood#5a3a26": "PaintedWood#65422c",
+"Plaster#e2b65a": "Plaster#e5b85b",
+"Plaster#eed9a4": "Plaster#d0bd93",
+"RoofTile#b8623c": "RoofTile#924d32"
+},
+"h36": {
+"Concrete#c9c4b8": "Concrete#ae9e92",
+"Leaf#8fbf5a": "Leaf#9cd063",
+"PaintedMetal#4a5a68": "PaintedMetal#526373",
+"Plaster#d8d2c4": "Plaster#aca79c"
+},
+"h37": {
+"Clay#9a5a34": "Clay#a76239",
+"Concrete#b8b2a4": "Concrete#948d82",
+"Corrugated#9a948a": "Corrugated#9f8f87",
+"Corrugated#a87a62": "Corrugated#926a55",
+"Leaf#8fbf5a": "Leaf#a2d866",
+"PaintedWood#6a5a48": "PaintedWood#796753"
+},
+"h38": {
+"Corrugated#8f9aa0": "Corrugated#717a7f",
+"Fabric#2f66b0": "Fabric#2f599b",
+"Leaf#8fbf5a": "Leaf#9dd263",
+"Plaster#c9694a": "Plaster#ad6249",
+"Plaster#eadfc4": "Plaster#cec3ab",
+"Plaster#f2ead6": "Plaster#e5ceb4"
+},
+"h39": {
+"BrickNew#c07a4c": "BrickNew#cf8453",
+"Leaf#5f8f4a": "Leaf#699d52",
+"Leaf#8fbf5a": "Leaf#9bba62",
+"PaintedWood#5a3624": "PaintedWood#673f2a",
+"PaintedWood#6f4630": "PaintedWood#784c35",
+"RoofTile#8a867c": "RoofTile#6d6a62"
+},
+"h40": {
+"Concrete#c9c5bc": "Concrete#c1b3a4",
+"Leaf#7fae5a": "Leaf#8cb357",
+"Leaf#8fbf5a": "Leaf#8ea64d",
+"PaintedWood#5a3a26": "PaintedWood#65422b",
+"PaintedWood#ece0c8": "PaintedWood#e5d9b3",
+"PaintedWood#f4ecdc": "PaintedWood#e4cdb5",
+"Plaster#b8ccb0": "Plaster#afab92",
+"RoofTile#7a2f3c": "RoofTile#873745"
+},
+"h41": {
+"BrickNew#d8a868": "BrickNew#e5b26e",
+"Concrete#b8b4aa": "Concrete#d0ccb3",
+"Concrete#c4beb2": "Concrete#b19b8d",
+"Leaf#8fbf5a": "Leaf#9fd465",
+"PaintedWood#5a3a26": "PaintedWood#67432d",
+"Plaster#ebe4d4": "Plaster#e5dece",
+"RoofTile#474a52": "RoofTile#52555e"
+},
+"h42": {
+"Concrete#c4beb2": "Concrete#b4a69b",
+"Fabric#e8dcc4": "Fabric#e5c4a9",
+"PaintedWood#8a4a28": "PaintedWood#95512c",
+"PaintedWood#9a5a34": "PaintedWood#af673c",
+"PaintedWood#a5744a": "PaintedWood#aa774a",
+"Plaster#dcd8cc": "Plaster#e5c9b9",
+"Plaster#e4ddcc": "Plaster#c7c1b2",
+"Plaster#ece6d8": "Plaster#cdb7ac",
+"RoofTile#cc6034": "RoofTile#b2532c",
+"Shutter#8f5030": "Shutter#9b5735",
+"Shutter#a5643a": "Shutter#b56e40",
+"Steel#3a3634": "Steel#403b39"
+},
+"h43": {
+"Bark#b9ab98": "Bark#b8aa96",
+"BrickNew#bc6a44": "BrickNew#c7794e",
+"Concrete#a8a49c": "Concrete#90827c",
+"Concrete#c4beb4": "Concrete#9e978f",
+"Leaf#5f8f4a": "Leaf#618041"
+},
+"h44": {
+"Concrete#b0aca4": "Concrete#aea193",
+"Leaf#8fbf5a": "Leaf#a3d967",
+"Leaf#a9d06a": "Leaf#bae575",
+"PaintedMetal#2f3236": "PaintedMetal#34373b",
+"Plaster#4a4c50": "Plaster#55575c",
+"Plaster#f0eeea": "Plaster#dec9bd"
+},
+"h45": {
+"Concrete#b8b2a6": "Concrete#c7b19d",
+"Corrugated#a8aeb0": "Corrugated#8e8a8c",
+"PaintedWood#8a5a38": "PaintedWood#8d623d"
+},
+"h46": {
+"Concrete#c4beb2": "Concrete#9c978d",
+"Leaf#8fbf5a": "Leaf#9bce62",
+"PaintedWood#5a3a26": "PaintedWood#5c3f28",
+"PaintedWood#6a4028": "PaintedWood#75472d",
+"PaintedWood#9a5c34": "PaintedWood#af693c",
+"Plaster#ece2cc": "Plaster#e5dbb5",
+"RoofTile#6a4a3c": "RoofTile#685145"
+},
+"h47": {
+"Blade#a9d06a": "Blade#b5c964",
+"Blade#b9c98a": "Blade#c1c696",
+"Clay#c9744a": "Clay#bc7650",
+"Concrete#a8a49c": "Concrete#b5a595",
+"Concrete#b0ada6": "Concrete#c8c5ad",
+"Concrete#d0cdc6": "Concrete#e5dac5",
+"Corrugated#8a9298": "Corrugated#6d7378",
+"Leaf#8fbf5a": "Leaf#9ab461",
+"Leaf#b8504a": "Leaf#b15852",
+"PaintedMetal#2f3236": "PaintedMetal#34373c",
+"PaintedWood#8a5a38": "PaintedWood#925f3c",
+"PaintedWood#d8cdb8": "PaintedWood#e2ccb1"
+},
+"h48": {
+"BrickNew#b8694a": "BrickNew#bc7855",
+"Concrete#b8b4aa": "Concrete#b5a898",
+"Concrete#c4c0b8": "Concrete#cebaaa",
+"Leaf#5f8f4a": "Leaf#6da355",
+"Leaf#8fbf5a": "Leaf#a2c466",
+"PaintedMetal#2c3036": "PaintedMetal#33383d",
+"PaintedWood#a5683c": "PaintedWood#bc7745"
+},
+"h49": {
+"BrickNew#cc7a50": "BrickNew#d18b5c",
+"Concrete#b0aca4": "Concrete#9c8982",
+"Corrugated#4a5058": "Corrugated#515860",
+"Leaf#8fbf5a": "Leaf#a2d867",
+"PaintedMetal#3a3f44": "PaintedMetal#434948",
+"Plaster#d8d2c4": "Plaster#aca79c"
+},
+"h50": {
+"Blade#9fc46a": "Blade#8aaa5b",
+"BrickNew#b8664a": "BrickNew#d17555",
+"Concrete#c4beb2": "Concrete#aa978d",
+"Concrete#c9c5bc": "Concrete#cdbfb0",
+"Leaf#8fbf5a": "Leaf#a3d967",
+"PaintedMetal#35302e": "PaintedMetal#3a352e",
+"PaintedWood#5a3222": "PaintedWood#633826",
+"PaintedWood#5a3a26": "PaintedWood#4a3522",
+"PaintedWood#5f3828": "PaintedWood#6d412f",
+"Plaster#ece4d4": "Plaster#dbc7b9",
+"RoofTile#cc6438": "RoofTile#b25d37"
+},
+"hardhat": {
+"Plastic#dba01c": "Plastic#d58d12"
+},
+"hatch": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#23272c^": "PaintedMetal#282a28^",
+"PaintedMetal#f4f4f4^": "PaintedMetal#d5d5d5^",
+"Plastic#0c0d0f": "Plastic#121314",
+"Plastic#1c1e21": "Plastic#252728"
+},
+"hydrant": {
+"PaintedMetal#a8281f": "PaintedMetal#ae3425",
+"Steel#5a4236": "Steel#795948",
+"Steel#8a4a3a": "Steel#ad5e4b"
+},
+"ibc": {
+"Plastic#2a2c2e": "Plastic#35383a",
+"Plastic#eceae0": "Plastic#ccc7be",
+"Steel#a9b0b3": "Steel#e5e5e5",
+"Steel#d5d8d8": "Steel#e5e5e5"
+},
+"iceshaver": {
+"Clay#eef4f6": "Clay#e5e5e5",
+"PaintedMetal#a8403a": "PaintedMetal#e55c54",
+"PaintedMetal#d98aa0": "PaintedMetal#e5acba",
+"PaintedMetal#efe2cc": "PaintedMetal#d0b7b4",
+"Steel#3a3836": "Steel#44423f",
+"Steel#6e6a68": "Steel#9b796d",
+"Steel#b0b3b2": "Steel#e5e5e5",
+"Steel#b9bcba": "Steel#dee1df"
+},
+"kettle": {
+"PaintedMetal#2a2420": "PaintedMetal#302e29",
+"PaintedMetal#2f5590": "PaintedMetal#364e6b",
+"Plastic#202020": "Plastic#272422",
+"Steel#5a5651": "Steel#807a74",
+"Wood#9a5f34": "Wood#cc8144"
+},
+"lamp": {
+"Steel#a9b0b3": "Steel#e5e5e5"
+},
+"lantern": {
+"Steel#c9a25a": "Steel#968051"
+},
+"lifebuoy": {
+"Plastic#e8541b": "Plastic#e06c25",
+"Plastic#f0ece0": "Plastic#e5a79e",
+"Straw#d9c49a": "Straw#d09b7a"
+},
+"longtail": {
+"Fabric#c4231f": "Fabric#cb2922",
+"PaintedMetal#c4352a": "PaintedMetal#e54d3e",
+"Wood#8a4a2a": "Wood#c16a3e",
+"Wood#a5683e": "Wood#825837"
+},
+"m107": {
+"PaintedMetal#0c0d0e": "PaintedMetal#121313",
+"PaintedMetal#2b2c2f": "PaintedMetal#404144",
+"PaintedMetal#47484b": "PaintedMetal#45413e",
+"Plastic#232528": "Plastic#343333",
+"Rubber#1d1e20": "Rubber#2b2d2f",
+"Steel#74777b": "Steel#5c575a"
+},
+"m110": {
+"PaintedMetal#0c0d0e": "PaintedMetal#131415",
+"PaintedMetal#927148": "PaintedMetal#906f4c",
+"Plastic#755d41": "Plastic#7b6147",
+"Steel#74777b": "Steel#9b876d"
+},
+"m14": {
+"PaintedMetal#2b2c2f": "PaintedMetal#404135",
+"PaintedMetal#47484b": "PaintedMetal#605143",
+"Wood#5e301b": "Wood#81472a"
+},
+"m16": {
+"PaintedMetal#2b2c2f": "PaintedMetal#3d3a39",
+"PaintedMetal#47484b": "PaintedMetal#55504c",
+"Plastic#232528": "Plastic#343232",
+"Steel#74777b": "Steel#7d746c"
+},
+"m17": {
+"PaintedMetal#2b2c2f": "PaintedMetal#404145",
+"PaintedMetal#927148": "PaintedMetal#95704a",
+"Plastic#232528": "Plastic#2d302f",
+"Plastic#755d41": "Plastic#907253"
+},
+"m1911": {
+"PaintedMetal#0c0d0e": "PaintedMetal#131313",
+"PaintedMetal#2b2c2f": "PaintedMetal#3e3936",
+"PaintedMetal#47484b": "PaintedMetal#615d5a",
+"Steel#74777b": "Steel#86776e",
+"Wood#5e301b": "Wood#62341b"
+},
+"m1carbine": {
+"PaintedMetal#0c0d0e": "PaintedMetal#121414",
+"PaintedMetal#2b2c2f": "PaintedMetal#404144",
+"PaintedMetal#47484b": "PaintedMetal#56504b",
+"Wood#5e301b": "Wood#6c391c"
+},
+"m24": {
+"PaintedMetal#2b2c2f": "PaintedMetal#404145",
+"Plastic#565a36": "Plastic#514d2f",
+"Rubber#1d1e20": "Rubber#2c2e30",
+"Steel#74777b": "Steel#73716e"
+},
+"m3": {
+"PaintedMetal#0c0d0e": "PaintedMetal#131415",
+"PaintedMetal#2b2c2f": "PaintedMetal#403f3b",
+"PaintedMetal#47484b": "PaintedMetal#66676b",
+"Plastic#232528": "Plastic#35383c",
+"Steel#74777b": "Steel#807973"
+},
+"m4": {
+"PaintedMetal#2b2c2f": "PaintedMetal#3f3c3a",
+"PaintedMetal#47484b": "PaintedMetal#645d57",
+"Plastic#232528": "Plastic#353636",
+"Rubber#1d1e20": "Rubber#2d2e31",
+"Steel#74777b": "Steel#7a7169"
+},
+"m60": {
+"PaintedMetal#0c0d0e": "PaintedMetal#131514",
+"PaintedMetal#2b2c2f": "PaintedMetal#3b3633",
+"PaintedMetal#47484b": "PaintedMetal#524e4a",
+"PaintedMetal#565a36": "PaintedMetal#5c563a",
+"Plastic#232528": "Plastic#2c2b2a",
+"Steel#d2a24c": "Steel#a68a55"
+},
+"m7": {
+"PaintedMetal#0c0d0e": "PaintedMetal#121212",
+"PaintedMetal#2b2c2f": "PaintedMetal#343231",
+"PaintedMetal#927148": "PaintedMetal#886746",
+"Plastic#665239": "Plastic#614f3b",
+"Plastic#755d41": "Plastic#624e3a",
+"Steel#74777b": "Steel#847261"
+},
+"makarov": {
+"PaintedMetal#0c0d0e": "PaintedMetal#151718",
+"PaintedMetal#2b2c2f": "PaintedMetal#40352b",
+"PaintedMetal#47484b": "PaintedMetal#58504a",
+"Steel#74777b": "Steel#88786f",
+"Wood#7d411d": "Wood#6e3917"
+},
+"mangoes": {
+"Blade#567f3c": "Blade#63742d",
+"Plastic#dfa21c": "Plastic#d48912",
+"Straw#a06c38": "Straw#9c713c",
+"Straw#b98a52": "Straw#e1c164",
+"Straw#dcc294": "Straw#ab8968"
+},
+"manhole": {
+"PaintedMetal#5c5048": "PaintedMetal#69594d",
+"PaintedMetal#a98468": "PaintedMetal#7c6655",
+"Plastic#0c0b0a": "Plastic#131212"
+},
+"micro": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#141518^",
+"PaintedMetal#efe7d2^": "PaintedMetal#c2bcaa^",
+"PaintedMetal#f4f4f4^": "PaintedMetal#c6c6c6^",
+"Plastic#0c0d0f": "Plastic#121315",
+"Plastic#141517": "Plastic#1c1e21",
+"Plastic#1c1e21": "Plastic#292c30"
+},
+"mooring": {
+"Bark#8a7460": "Bark#7e6347",
+"GGrass#7f9a3f": "GGrass#6c7b31"
+},
+"mortar": {
+"Clay#a34a30": "Clay#a55a36",
+"Wood#b9824a": "Wood#c78c58"
+},
+"mosin": {
+"PaintedMetal#2b2c2f": "PaintedMetal#403c31",
+"PaintedMetal#47484b": "PaintedMetal#594d45",
+"Steel#74777b": "Steel#7b7369",
+"Wood#7d411d": "Wood#7f4216"
+},
+"mpv": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"Plastic#0c0d0f": "Plastic#121315",
+"Plastic#1c1e21": "Plastic#232325"
+},
+"muscle": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#23262a^": "PaintedMetal#303339^",
+"PaintedMetal#f4f4f4^": "PaintedMetal#c2c2c2^",
+"Plastic#0c0d0f": "Plastic#15171a"
+},
+"nagant": {
+"PaintedMetal#0c0d0e": "PaintedMetal#121213",
+"PaintedMetal#2b2c2f": "PaintedMetal#3c3125",
+"PaintedMetal#47484b": "PaintedMetal#574d44",
+"Steel#74777b": "Steel#73645e",
+"Wood#5e301b": "Wood#7b3c16"
+},
+"offroad": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#16181a^": "PaintedMetal#1d2022^",
+"PaintedMetal#3a3d41^": "PaintedMetal#393838^",
+"Plastic#0c0d0f": "Plastic#121213",
+"Plastic#1c1e21": "Plastic#1c1d20"
+},
+"pallet": {
+"Wood#b88a5a": "Wood#916744"
+},
+"palletjack": {
+"PaintedMetal#24272a": "PaintedMetal#363a3e",
+"PaintedMetal#d2521f": "PaintedMetal#b74c1d",
+"Plastic#141414": "Plastic#1d1812"
+},
+"pickup": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#23272c^": "PaintedMetal#252325^",
+"PaintedMetal#f4f4f4^": "PaintedMetal#dadada^",
+"Plastic#0c0d0f": "Plastic#121315",
+"Plastic#1c1e21": "Plastic#2a2420",
+"Plastic#25272b": "Plastic#2b2626"
+},
+"pinecrate": {
+"Blade#8aa88a": "Blade#c1c19a",
+"Clay#8a5a24": "Clay#805f2f",
+"Leaf#5f8a45": "Leaf#83bc5c",
+"Plastic#2a7f62": "Plastic#3e6848",
+"Plastic#b87a24": "Plastic#ba822d",
+"Plastic#c9a03a": "Plastic#b8bf51",
+"Plastic#cf8a28": "Plastic#c19231",
+"Plastic#d9992e": "Plastic#c5af41"
+},
+"pkm": {
+"PaintedMetal#2b2c2f": "PaintedMetal#404039",
+"PaintedMetal#47484b": "PaintedMetal#4d433b",
+"PaintedMetal#565a36": "PaintedMetal#625226",
+"Wood#7d411d": "Wood#7c3f16"
+},
+"postbox": {
+"PaintedMetal#2a2827": "PaintedMetal#3e3c3a",
+"PaintedMetal#b5211f": "PaintedMetal#c22c27",
+"PaintedMetal#ece4d0": "PaintedMetal#daa192"
+},
+"powerpole": {
+"Rubber#37383a": "Rubber#505154"
+},
+"ppd40": {
+"PaintedMetal#0c0d0e": "PaintedMetal#151617",
+"PaintedMetal#2b2c2f": "PaintedMetal#3f3730",
+"PaintedMetal#47484b": "PaintedMetal#54463a",
+"Wood#7d411d": "Wood#7d4014"
+},
+"pps43": {
+"PaintedMetal#0c0d0e": "PaintedMetal#151714",
+"PaintedMetal#2b2c2f": "PaintedMetal#403f34",
+"PaintedMetal#47484b": "PaintedMetal#544940",
+"Steel#74777b": "Steel#786e66",
+"Wood#7d411d": "Wood#763c13"
+},
+"ppsh41": {
+"PaintedMetal#0c0d0e": "PaintedMetal#151718",
+"PaintedMetal#2b2c2f": "PaintedMetal#403c35",
+"PaintedMetal#47484b": "PaintedMetal#54463a",
+"Steel#74777b": "Steel#776b63",
+"Wood#7d411d": "Wood#834315"
+},
+"rabbit": {
+"PaintedMetal#b03a2c": "PaintedMetal#e55441",
+"PaintedWood#b98a72": "PaintedWood#93604f",
+"PaintedWood#d2bd95": "PaintedWood#deac7b",
+"Steel#8a8d8b": "Steel#b0b4b2",
+"Steel#a2a5a3": "Steel#ad9781",
+"Wood#6f4c30": "Wood#9c6d47",
+"Wood#8a6844": "Wood#ad8357"
+},
+"radio": {
+"Plastic#0e0d0c": "Plastic#181715",
+"Plastic#1c1a18": "Plastic#252220",
+"Plastic#3a2c1a": "Plastic#44341f",
+"Plastic#c9a96e": "Plastic#e4a368",
+"Plastic#d4b980": "Plastic#e5d98c",
+"Steel#8a7a60": "Steel#ab9878",
+"Steel#c9a25a": "Steel#e5c870",
+"Wood#6a3a22": "Wood#804727"
+},
+"rattanchair": {
+"Fabric#1c2a46": "Fabric#253658",
+"Fabric#26395c": "Fabric#2f4364",
+"Straw#c89c5c": "Straw#c69455",
+"Wood#a8753a": "Wood#c38644"
+},
+"redstool": {
+"Plastic#c4231f": "Plastic#e02c22"
+},
+"reedmat": {
+"Fabric#8f2a3a": "Fabric#a53e48",
+"Straw#a98552": "Straw#a36f3f",
+"Straw#c2a06c": "Straw#b67f4a"
+},
+"retrofridge": {
+"PaintedMetal#9fcaa4": "PaintedMetal#9ebd8a"
+},
+"retrotv": {
+"Plastic#2a2826": "Plastic#3e3c39",
+"Plastic#c9b083": "Plastic#b48e65",
+"Plastic#d9c49a": "Plastic#998a6b"
+},
+"ricecooker": {
+"PaintedMetal#dcd3bd": "PaintedMetal#ddc2a3",
+"Plastic#24211f": "Plastic#2e2b28",
+"Plastic#c24a50": "Plastic#c86a72",
+"Steel#c4c6c5": "Steel#bfac9d"
+},
+"ricesack": {
+"Clay#f6f0dc": "Clay#e1bfa6",
+"Fabric#c69a62": "Fabric#af7d4d"
+},
+"roadster": {
+"Plastic#0c0d0f": "Plastic#121212",
+"Plastic#141517": "Plastic#191a1d"
+},
+"ropebundle": {
+"Straw#b98e3c": "Straw#956527",
+"Straw#c9a050": "Straw#a3813f"
+},
+"rpd": {
+"PaintedMetal#2b2c2f": "PaintedMetal#40413b",
+"PaintedMetal#47484b": "PaintedMetal#50453b",
+"Steel#74777b": "Steel#766c64",
+"Wood#7d411d": "Wood#814214"
+},
+"scale": {
+"PaintedMetal#7fb087": "PaintedMetal#8d9e75",
+"PaintedMetal#f2ecd8": "PaintedMetal#e0d1b9",
+"Steel#c9ccca": "Steel#b8a18e"
+},
+"scooter": {
+"Leather#24211f": "Leather#35312b",
+"PaintedMetal#24272a": "PaintedMetal#303438",
+"PaintedMetal#b3201f": "PaintedMetal#e5312f",
+"Rubber#37383a": "Rubber#404143",
+"Steel#77797a": "Steel#9b9e9f",
+"Steel#8a8580": "Steel#b5aea3",
+"Steel#c9ccca": "Steel#e5e5e5",
+"Steel#d5d8d8": "Steel#e3a698"
+},
+"sedan": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#23272c^": "PaintedMetal#292b2e^",
+"PaintedMetal#f4f4f4^": "PaintedMetal#d6d6d6^",
+"Plastic#0c0d0f": "Plastic#121213",
+"Plastic#1c1e21": "Plastic#1d1e21"
+},
+"sewing": {
+"PaintedMetal#141416": "PaintedMetal#202023",
+"Steel#34302e": "Steel#413d3a",
+"Wood#6a3420": "Wood#7b4c31",
+"Wood#7a4028": "Wood#905738"
+},
+"shoulderpole": {
+"Straw#94683a": "Straw#a97338",
+"Straw#a87c48": "Straw#bd8748",
+"Straw#b98e58": "Straw#cc8e47",
+"Straw#c4a070": "Straw#96704d"
+},
+"shutters": {
+"PaintedWood#5fa79a": "PaintedWood#688672",
+"Wood#7a4a34": "Wood#965d3e"
+},
+"sks": {
+"PaintedMetal#0c0d0e": "PaintedMetal#121212",
+"PaintedMetal#2b2c2f": "PaintedMetal#40413b",
+"PaintedMetal#47484b": "PaintedMetal#53473d",
+"Steel#74777b": "Steel#988a81",
+"Wood#7d411d": "Wood#804215"
+},
+"songthaew": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"Plastic#0c0d0f": "Plastic#121214",
+"Plastic#141517": "Plastic#181a1c",
+"Plastic#1c1e21": "Plastic#231e20",
+"Plastic#5a5e63": "Plastic#666265"
+},
+"spirithouse": {
+"Clay#ff9a1f": "Clay#df8c24",
+"PaintedWood#a83c22": "PaintedWood#d64f2e",
+"PaintedWood#c9a24a": "PaintedWood#e5dd67",
+"Plaster#e4dac4": "Plaster#e5deb7",
+"RoofTile#8a3a24": "RoofTile#743e17"
+},
+"steamer": {
+"Straw#b5803e": "Straw#9e6b33",
+"Straw#cf9c58": "Straw#a96d3c",
+"Wood#d9a868": "Wood#bb8747"
+},
+"stepladder": {
+"Steel#d5d8d8": "Steel#e5e5e5"
+},
+"stockpot": {
+"Steel#cdd0d0": "Steel#c7b09d"
+},
+"stump": {
+"Bark#75604a": "Bark#7c5d41",
+"Wood#8a643c": "Wood#855630",
+"Wood#b8905e": "Wood#a97243"
+},
+"supercar": {
+"PaintedMetal#23272c^": "PaintedMetal#303030^",
+"Plastic#0c0d0f": "Plastic#15171a",
+"Plastic#1c1e21": "Plastic#1d1619"
+},
+"suv": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#23272c^": "PaintedMetal#212122^",
+"Plastic#0c0d0f": "Plastic#121315",
+"Plastic#1c1e21": "Plastic#2b2e32"
+},
+"svd": {
+"PaintedMetal#0c0d0e": "PaintedMetal#131412",
+"PaintedMetal#2b2c2f": "PaintedMetal#404038",
+"PaintedMetal#47484b": "PaintedMetal#4b4037",
+"Steel#74777b": "Steel#776d65",
+"Wood#7d411d": "Wood#814213"
+},
+"svt40": {
+"PaintedMetal#0c0d0e": "PaintedMetal#131412",
+"PaintedMetal#2b2c2f": "PaintedMetal#403931",
+"PaintedMetal#47484b": "PaintedMetal#5d4e43",
+"Wood#7d411d": "Wood#773c12"
+},
+"tablefan": {
+"PaintedMetal#8fc2a0": "PaintedMetal#80a87d",
+"Steel#c9a25a": "Steel#bda874",
+"Steel#cfd3cf": "Steel#e5d7b9"
+},
+"teajar": {
+"Steel#c9a25a": "Steel#cb7a43"
+},
+"telephone": {
+"PaintedMetal#b8ae8c": "PaintedMetal#817a61",
+"PaintedMetal#d8cfae": "PaintedMetal#aea68b",
+"PaintedMetal#efe8d0": "PaintedMetal#bbb6a3",
+"Plastic#2a2826": "Plastic#371f1c",
+"Plastic#3a2f2c": "Plastic#462b28",
+"Plastic#a81c22": "Plastic#982728"
+},
+"tent": {
+"Fabric#2a2c30": "Fabric#3d3e47",
+"Fabric#5b6b3f": "Fabric#4b492a",
+"Fabric#d9942e": "Fabric#b07723"
+},
+"thompson": {
+"PaintedMetal#0c0d0e": "PaintedMetal#121312",
+"PaintedMetal#2b2c2f": "PaintedMetal#40403c",
+"PaintedMetal#47484b": "PaintedMetal#514d49",
+"Wood#43210f": "Wood#552b12",
+"Wood#5e301b": "Wood#733e1f"
+},
+"tiffin": {
+"PaintedMetal#9db98a": "PaintedMetal#9fb37c",
+"Steel#8a8d8b": "Steel#c1c5c3"
+},
+"toolcabinet": {
+"PaintedMetal#b3282a": "PaintedMetal#b13c35",
+"Rubber#4a3d3a": "Rubber#6a564c",
+"Steel#c9cccb": "Steel#c7908f"
+},
+"towtruck": {
+"PaintedMetal#2a2c2f^": "PaintedMetal#313428^",
+"PaintedMetal#aab3b9^": "PaintedMetal#959da3^",
+"Plastic#1c1e21": "Plastic#252721",
+"Plastic#3b3e42": "Plastic#444739"
+},
+"trafficlight": {
+"PaintedMetal#1c1f22": "PaintedMetal#2b2f33",
+"PaintedMetal#2b3033": "PaintedMetal#40474b"
+},
+"trolleyjack": {
+"PaintedMetal#24272a": "PaintedMetal#363a3e",
+"PaintedMetal#b8231f": "PaintedMetal#e5352f",
+"PaintedMetal#e8d49a": "PaintedMetal#c0a477",
+"Rubber#37383a": "Rubber#432c2d",
+"Steel#5a5651": "Steel#6f6a64"
+},
+"tt33": {
+"PaintedMetal#0c0d0e": "PaintedMetal#151617",
+"PaintedMetal#2b2c2f": "PaintedMetal#403e38",
+"PaintedMetal#47484b": "PaintedMetal#554d48",
+"Steel#74777b": "Steel#6e5e55"
+},
+"tuk_old": {
+"Leather#1b1c1f": "Leather#2a2b2f",
+"Leather#26262a": "Leather#39393e",
+"PaintedMetal#2456a8": "PaintedMetal#367297",
+"PaintedMetal#f0b81c": "PaintedMetal#aa8126",
+"Plastic#1c1e21": "Plastic#25282b",
+"Steel#c3c6c9": "Steel#dfe2e5",
+"Steel#d2d4d7": "Steel#e5e5e5",
+"Steel#dfe2e5": "Steel#e5e5e5",
+"Steel#f2f4f7": "Steel#c7c4af"
+},
+"tuktuk": {
+"Plastic#1c1e21": "Plastic#24262a"
+},
+"umbrella": {
+"Fabric#c4292a": "Fabric#ab3d3d",
+"Fabric#f0e4c8": "Fabric#c2a18d",
+"Steel#8a7a70": "Steel#c1a780"
+},
+"van": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#f1f1ee^": "PaintedMetal#e5e5e1^",
+"Plastic#0c0d0f": "Plastic#151619",
+"Plastic#1c1e21": "Plastic#2b2e2f",
+"Plastic#4a4e53": "Plastic#3e3f41",
+"Plastic#6d7074": "Plastic#4b4d50"
+},
+"vise": {
+"PaintedMetal#35604a": "PaintedMetal#4d7e60",
+"Steel#5f5650": "Steel#877a72",
+"Steel#a39a90": "Steel#bca998"
+},
+"wagon": {
+"PaintedMetal#0b0c0e^": "PaintedMetal#121212^",
+"PaintedMetal#23272c^": "PaintedMetal#292e33^",
+"PaintedMetal#f4f4f4^": "PaintedMetal#c4c4c4^",
+"Plastic#0c0d0f": "Plastic#121212",
+"Plastic#1c1e21": "Plastic#1e1f20"
+},
+"wallclock": {
+"PaintedMetal#8fc2a0": "PaintedMetal#94ae87",
+"PaintedMetal#f2ecda": "PaintedMetal#e5e5e5",
+"Plastic#1a1a1a": "Plastic#242424"
+},
+"wheelbarrow": {
+"PaintedMetal#b8231f": "PaintedMetal#e5302b",
+"PaintedMetal#d2621f": "PaintedMetal#e0702a",
+"Steel#5a4a42": "Steel#806a5f"
+},
+"wok": {
+"Steel#3d332c": "Steel#584b41",
+"Steel#4a3a30": "Steel#5a433a"
+},
+"woodtable": {
+"Wood#7a3a20": "Wood#6f371b"
+},
+"workbench": {
+"Wood#8f6236": "Wood#95653a",
+"Wood#a87a44": "Wood#835935"
+}
+}

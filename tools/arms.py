@@ -10,7 +10,7 @@ from im3d import geo as g0
 import things
 
 BLK, GUN, STL, DRK = "PaintedMetal#2b2c2f", "PaintedMetal#47484b", "Steel#74777b", "PaintedMetal#0c0d0e"
-POLY, RUB, BRS, CUP = "Plastic#232528", "Rubber#1d1e20", "Gold#d2a24c", "Gold#b8713c"
+POLY, RUB, BRS, CUP = "Plastic#232528", "Rubber#1d1e20", "Steel#d2a24c", "Steel#b8713c"
 WAL, ORA, OLW, TAN, TAND, OLI = "Wood#5e301b", "Wood#7d411d", "Wood#5d5b2b", "PaintedMetal#927148", "Plastic#755d41", "PaintedMetal#565a36"
 hd = lambda: things.NS["HD"]                                                # noqa: E731
 n = lambda a, b: b if things.NS["HD"] else a                                # noqa: E731

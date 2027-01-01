@@ -2,7 +2,9 @@
 Every function builds one prop at the origin (metres, Z up, front = -Y, standing on z = 0 unless noted). The same function gives the
 light version and the ultra version: n(a, b) picks the segment count, HD adds what can only be seen from close by.
 CATALOG at the end lists the number on the sheet, the name of the model, its Thai title and its game data."""
+import json
 import math
+from pathlib import Path
 import numpy as np
 from im3d import geo as g0
 import architecture_kit as ak
@@ -11,6 +13,9 @@ import ultra
 
 NS = {}                                          # namespace of make_world.py: geo, HD and the dice change with the detail level
 PI, sin, cos = math.pi, math.sin, math.cos
+
+
+ART = json.loads((Path(__file__).parent / "data/art.json").read_text())       # ornament scanned from the reference pictures
 
 
 class _Geo:
@@ -22,8 +27,8 @@ G = _Geo()
 hd = lambda: NS["HD"]                                                        # noqa: E731
 n = lambda a, b: b if NS["HD"] else a                                         # noqa: E731
 rnd = lambda *a: NS["R"].uniform(*a)                                          # noqa: E731
-PM, PL, WD, PW, ST, RB, FB = ("PaintedMetal#", "Plastic#", "Wood#", "PaintedWood#", "Steel", "Rubber", "Fabric#")
-IRON, BRASS, DARK = "Steel#5a5651", "Gold#c9a25a", "PaintedMetal#24272a"
+PM, PL, WD, PW, ST, RB, FB = ("PaintedMetal#", "Plastic#", "Wood#", "PaintedWood#", "Steel", "Rubber#37383a", "Fabric#")
+IRON, BRASS, DARK = "Steel#5a5651", "Steel#c9a25a", "PaintedMetal#24272a"
 
 
 # ---------------------------------------------------------------- small vocabulary
@@ -239,7 +244,7 @@ class Leaves:
         for i in range(seg):
             for k in (0, 1):
                 j = b + i * 3 + k
-                s.F.append((j, j + 1, j + 4, j + 3))
+                s.F.append((j, j + 3, j + 4, j + 1))
         return s
 
     def done(s, m):
@@ -267,6 +272,55 @@ def caster(r, x, y, z, a=0, m=ST):
         f, w, _ = hk.caster(r, r * .5, r * 1.5, m, RB)
         return mv([f, w], x, y, z, a)
     return mv([bx(0, 0, -.012, r * 1.4, r * 1.4, .012, m), *[bx(q * r * .36, r * .3, -r * 1.5, .004, r * .7, r * 1.45, m) for q in (-1, 1)], *mv(wheel(r, r * .5, s=10), 0, r * .5, -r * 1.25)], x, y, z, a)
+
+
+def art(name, m, t=.002, cell=0, flip=False, pick=None, s=1):
+    """Ornament that was scanned from the reference picture (tools/trace_art.py), flat in XZ, front = -Y. cell = cut into squares, so it can be wrapped."""
+    from mathutils import Vector
+    from mathutils.geometry import tessellate_polygon
+    V, F = [], []
+    for L in ART[name]["hi" if hd() else "lo"]:
+        if pick and not pick(*np.mean(L[0], 0)):
+            continue
+        L = [[((-x if flip else x) * s, y * s) for x, y in q] for q in L]
+        P, b = [p for q in L for p in q], len(V)
+        V += [(x, -t, z) for x, z in P] + [(x, 0, z) for x, z in P]
+        for f in tessellate_polygon([[Vector((x, z, 0)) for x, z in q] for q in L]):
+            a, c, e = (P[i] for i in f)
+            w = (c[0] - a[0]) * (e[1] - a[1]) - (c[1] - a[1]) * (e[0] - a[0])
+            if abs(w) > 1e-10:
+                F.append([b + i for i in (f if w > 0 else f[::-1])])
+        i0 = 0
+        for q in L:
+            k, ar = len(q), sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(q, q[1:] + q[:1]))
+            cw = (ar < 0) != (i0 > 0)
+            if hd() or k > 7:
+                for i in range(k):
+                    u, v = b + i0 + i, b + i0 + (i + 1) % k
+                    f = [u, u + len(P), v + len(P), v]
+                    F.append(f[::-1] if cw else f)
+            i0 += k
+    g = ultra.mesh(V, F, [[(V[i][0], V[i][2]) for i in f] for f in F], m)
+    if cell:
+        import bmesh
+        for ax in (0, 2):
+            q = [v.co[ax] for v in g.bm.verts]
+            for c in np.arange(math.ceil(min(q) / cell) * cell, max(q), cell):
+                co, no = [0, 0, 0], [0, 0, 0]
+                co[ax], no[ax] = float(c), 1
+                bmesh.ops.bisect_plane(g.bm, geom=g.bm.verts[:] + g.bm.edges[:] + g.bm.faces[:], plane_co=co, plane_no=no)
+    g.smooth = 25
+    return g
+
+
+def frame(pts, z0, z1, a0, a1, m, t, back=0.):
+    """Side wall of a stool or a frame: shape of (x, z) points, leaning from half width a0 at z0 to a1 at z1; x is given as a share of that width."""
+    w = lambda z: a0 + (a1 - a0) * (z - z0) / (z1 - z0)  # noqa: E731
+    g = poly([(x, z) for x, z in pts], t, m)
+    for v in g.bm.verts:
+        v.co = (v.co.x * w(v.co.z), v.co.y - w(v.co.z) * (1 - back) + t / 2, v.co.z)
+    g.bm.normal_update()
+    return g
 
 
 # ---------------------------------------------------------------- 001-020 streets
@@ -434,10 +488,9 @@ def crowdbarrier():
 
 
 def bollard():
-    c, y, R = "Concrete#cfc9bd", PM + "e9b51f", .16
-    p = [(0, 0), (R, 0), (R, .62), *[(R * cos(a), .62 + R * sin(a)) for a in np.linspace(.2, PI / 2 - .05, n(5, 12))], (0, .62 + R)]
-    g = lat(p, c, 20)
-    return [ultra.erode(g, .035, .003, .3) if hd() else g] + [lat([(R + .001, a), (R + .004, a), (R + .004, a + .09), (R + .001, a + .09)], y, 20, True) for a in (.36, .54)]
+    c, y, R = "Concrete#b9b2a4", PM + "e0a81c", .16
+    p = [(0, 0), (R, 0), *[(R, z) for z in np.linspace(.02, .63, n(5, 14))], *[(R * cos(a), .63 + .15 * sin(a)) for a in np.linspace(.2, PI / 2 - .05, n(5, 12))], (0, .78)]
+    return [lat(p, c, 24)] + [lat([(R - .004, a), (R + .0025, a + .001), (R + .0025, a + .094), (R - .004, a + .095)], y, 22, True) for a in (.34, .51)]
 
 
 def trafficlight():
@@ -476,59 +529,59 @@ def cabinet():
 
 
 def hydrant():
-    m, o = PM + "b8231f", []
-    o += [lat([(0, 0), (.17, 0), (.17, .035), (.115, .04), (.1, .07), (.1, .44), (.13, .45), (.13, .48), (.105, .49), (.11, .56), (.14, .57), (.14, .6), (.12, .61), (.112, .67), (.08, .73), (.03, .765), (.03, .78), (0, .78)], m, 18)]
-    o += [cyl(.028, .035, z=.78, m=m, s=5), *bolts([(.145 * cos(a), .145 * sin(a), .035) for a in np.arange(8) * PI / 4], .012, m=m), *bolts([(.127 * cos(a), .127 * sin(a), .6) for a in np.arange(8) * PI / 4], .008, m=m)]
+    m, o = PM + "a8281f", []
+    o += [lat([(0, 0), (.18, 0), (.18, .04), (.172, .046), (.13, .046), (.126, .07), (.112, .085), (.108, .1), (.108, .33), (.122, .34), (.126, .352), (.122, .364), (.108, .372), (.108, .54), (.118, .555), (.145, .558), (.15, .566), (.15, .586), (.145, .592), (.15, .598), (.15, .618), (.142, .626), (.126, .63), (.12, .66), (.1, .7), (.07, .73), (.034, .745), (.034, .758), (0, .76)], m, 26)]
+    o += [cyl(.022, .04, z=.757, m=m, s=5), *bolts([(.153 * cos(a), .153 * sin(a), .046) for a in np.arange(8) * PI / 4 + .2], .015, .7, "Steel#8a4a3a"), *bolts([(.133 * cos(a), .133 * sin(a), .626) for a in np.arange(8) * PI / 4 + .2], .012, .8, m)]
+    def nozzle(R_, L):
+        q = [cyl(R_, L, m=m, s=18), lat([(0, L), (R_ * 1.28, L), (R_ * 1.3, L + .006), (R_ * 1.3, L + .03), (R_ * 1.15, L + .034), (R_ * 1.15, L + .06), (R_ * .8, L + .068), (R_ * .4, L + .07), (0, L + .07)], m, 20), cyl(R_ * .33, .03, z=L + .068, m=m, s=5), ring(R_ * 1.02, .006, "Steel#3a2f2c", L - .006, 20)]
+        return q + [bx(R_ * 1.3 * cos(a), R_ * 1.3 * sin(a), L + .006, .012, .012, .024, m) for a in np.arange(4) * PI / 2 + .78]
     for s in (-1, 1):
-        o += mv([cyl(.06, .1, m=m, s=14), cyl(.075, .05, z=.09, m=m, s=8), cyl(.055, .03, z=.14, m=m, s=12), cyl(.022, .03, z=.17, m=m, s=5)], s * .08, 0, .38, ry=90 * s)
-        P = [(s * (.22 - .02 * i), -.05 - .03 * sin(PI * i / 6), .33 - .14 * sin(PI * i / 6) ** .7 + .02 * i / 6) for i in range(7)]
-        if hd():
-            for i in range(16):
-                t = i / 15 * 5.99
-                a, b, f = P[int(t)], P[min(6, int(t) + 1)], t % 1
-                o += [g.move(*[a[k] + (b[k] - a[k]) * f for k in range(3)]) for g in flat(ring(.011, .003, ST, 0, 6, 4, "XY"[i % 2]))]
-        else:
-            o.append(rod(P, .006, ST, 4))
-    return o + mv([cyl(.07, .08, m=m, s=14), cyl(.085, .05, z=.07, m=m, s=8), cyl(.025, .03, z=.12, m=m, s=5)], 0, -.08, .34, rx=90)
-
-
-def manhole():
-    m, p = "Steel#5d4f47", "Steel#8a7263"
-    o = [cyl(.36, .03, m=m, s=32), *mv(ring(.345, .012, m, 0, 32), z=.03), *mv(ring(.29, .006, p, 0, 32), z=.03)]
-    q = lotus(.12, p, m, 3, .004) + mv(lotus(.09, p, m, 2, .004), 0, 0, -.2) + [bx(0, 0, -.12, .012, .008, .12, p)]
-    for s in (-1, 1):
-        for a, r, x, z in ((25, .09, .1, -.02), (70, .1, .08, -.12), (110, .08, .1, -.1)):
-            q += [petal(r, .04, p, .006).rot("Y", s * a).move(s * x, 0, z)]
-        q += [rod([(s * (.13 + .055 * (1 - i / 12) * cos(i * .75)), 0, .06 + .055 * (1 - i / 12) * sin(i * .75)) for i in range(n(8, 12))], .007, p, 4), rod([(s * (.17 + .045 * (1 - i / 12) * cos(i * .75 + 2)), 0, -.05 + .045 * (1 - i / 12) * sin(i * .75 + 2)) for i in range(n(8, 12))], .006, p, 4), rod([(s * .02, 0, -.2), (s * .12, 0, -.17), (s * .2, 0, -.1), (s * .21, 0, .02)], .006, p, 4)]
-    o += mv(q, 0, 0, .031, rx=-90) + [bx(a, b, .029, w, d, .003, PL + "141414") for a, b, w, d in ((0, .31, .07, .02), (0, -.31, .07, .02), (.31, 0, .02, .07), (-.31, 0, .02, .07))]
+        o += mv(nozzle(.052, .09), s * .09, 0, .45, ry=90 * s)
+        P = [(s * (.235 - .075 * (i / 8) ** 1.2), -.045 - .05 * sin(PI * i / 8), .4 - .17 * sin(PI * min(1, i / 8 * 1.02)) ** .7 + .0 * i) for i in range(9)]
+        K_ = n(9, 18)
+        for i in range(K_):
+            t = i / (K_ - 1) * 7.99
+            a, b, f = P[int(t)], P[min(8, int(t) + 1)], t % 1
+            g = ring(.0105, .0032, "Steel#5a4236", 0, n(6, 10), n(3, 5), "XY"[i % 2])
+            o.append(g.scale(1, 1, 1.35).move(*[a[k] + (b[k] - a[k]) * f for k in range(3)]))
     return o
 
 
+def manhole():
+    m, p = "PaintedMetal#5c5048", "PaintedMetal#a98468"
+    o = [lat([(0, 0), (.36, 0), (.36, .03), (.352, .036), (.325, .036), (.322, .03), (.315, .03), (.312, .035), (.298, .035), (.294, .029), (0, .029)], m, 36)]
+    o += [lat([(a, .03), (a + .003, .0385), (b - .003, .0385), (b, .03)], p, 36, True) for a, b in ((.3, .311), (.328, .35))]
+    o += mv(art("lotuslid", p, .0065), 0, 0, .029, rx=-90)
+    for a in (0, 90, 180, 270):
+        o += mv([bx(0, .262, .029, .13, .05, .007, p, .003), bx(0, .262, .0365, .088, .022, .002, PL + "0c0b0a")], r=a)
+    return o + [bx(.3605, 0, .004, .004, .003, .028, p).rot("Z", 360 / n(18, 40) * i) for i in range(n(18, 40))]
+
+
 def bougainvillea():
-    pot = [(0, 0), (.17, 0), (.24, .14), (.27, .3), (.25, .36), (.29, .37), (.29, .42), (.25, .42), (.23, .36), (0, .35)]
-    o = [lat(pot, "Clay#b5623a", 16), cyl(.23, .02, z=.35, m="Soil", s=14)]
-    L, F, C, W, k = Leaves(), Leaves(), Leaves(), [], n(12, 22)
+    pot = [(0, 0), (.165, 0), (.17, .01), (.225, .14), (.258, .29), (.255, .35), (.285, .36), (.292, .375), (.29, .41), (.28, .42), (.25, .42), (.238, .37), (0, .365)]
+    o = [lat(pot, "Clay#a86440", 22), lat([(.256, .332), (.264, .336), (.262, .345), (.254, .35)], "Clay#a86440", 22, True), cyl(.24, .02, z=.355, m="Soil", s=14)]
+    L = [Leaves(), Leaves()]
+    F, C, W = [Leaves(), Leaves(), Leaves()], Leaves(), []
+    k = n(16, 30)
     for i in range(k):
-        a, e = i * 2.4, rnd(.35, 1.1)
-        p = [np.array((0, 0, .36)), None, None]
+        a, e = i * 2.4, 1.35 - 1.15 * ((i + .5) / k) ** .9
         d = np.array((cos(a) * cos(e), sin(a) * cos(e), sin(e)))
-        l = rnd(.45, .68)  # noqa: E741
-        P = [np.array((.03 * cos(a), .03 * sin(a), .36)) + d * l * t - np.array((0, 0, .12 * t * t * cos(e))) for t in (0, .35, .7, 1)]
+        l = rnd(.4, .56)  # noqa: E741
+        P = [np.array((.03 * cos(a), .03 * sin(a), .36)) + d * l * t + np.array((0, 0, .05 * t - .13 * t * t * cos(e))) for t in (0, .35, .7, 1)]
         W.append(rod([tuple(q) for q in P], .008, "Bark", 4, taper=lambda t: 1 - .7 * t))
-        for t in np.linspace(.35, 1, n(4, 10)):
+        for t in np.linspace(.3, 1, n(4, 9)):
             q = P[0] + (P[3] - P[0]) * t
-            for _ in range(n(2, 4)):
-                L.add(q + rnd(-.03, .03, 3), rnd(0, 360), rnd(-20, 50), rnd(.05, .08), .045, .5, n(2, 4))
-            if t > .5:
-                for _ in range(n(1, 3)):
-                    c = q + rnd(-.06, .06, 3)
-                    y = rnd(0, 360)
+            for _ in range(n(3, 5)):
+                L[i % 2].add(q + rnd(-.05, .05, 3), rnd(0, 360), rnd(-25, 45), rnd(.05, .085), rnd(.035, .05), .5, n(2, 4))
+            if t > .45:
+                for _ in range(n(2, 5) if t > .75 else n(1, 2)):   # three papery bracts round a small white flower
+                    c, y = q + rnd(-.075, .075, 3) + d * .03, rnd(0, 360)
                     for j in range(3):
-                        F.add(c, y + 120 * j, rnd(25, 55), n(.055, .045), n(.05, .04), -.5, n(2, 4), .3)
+                        F[int(rnd(0, 3))].add(c, y + 120 * j, rnd(20, 60), n(.058, .046), n(.055, .044), -.5, n(2, 4), .3, tip=.8)
                     if hd():
                         for j in range(2):
-                            C.add(c, y + 60 + 180 * j, 70, .02, .006, 0, 2)
-    return o + W + [L.done("Blade#5f9a3f"), F.done("Blade#ff3f9a")] + ([C.done("Blade#fff6d0")] if hd() else [])
+                            C.add(c, y + 60 + 180 * j, 70, .022, .006, 0, 2)
+    return o + W + [L[0].done("Blade#86a84e"), L[1].done("Blade#6c9440")] + [f.done("Blade#" + c) for f, c in zip(F, ("e0489a", "d03888", "ee66ae"))] + ([C.done("Blade#f4ecd0")] if hd() else [])
 
 
 def fence():
@@ -549,9 +602,9 @@ def fence():
 
 
 def spirithouse():
-    w, au, red = "Plaster#f3ecdc", "Gold", "RoofTile#a83c22"
+    w, au, red = "Plaster#e4dac4", "Gold#e0b050", "RoofTile#8a3a24"
     o = [bx(0, 0, 0, .74, .74, .1, w, .01), bx(0, 0, .1, .6, .6, .1, w, .01), bx(0, 0, .2, .5, .5, .05, w, .01)]
-    o += [g0.loft([[(-a, -a, z), (a, -a, z), (a, a, z), (-a, a, z)] for z, a in ((.25, .2), (.9, .145), (.94, .16))], w), bx(0, 0, .94, .4, .4, .05, w, .01), bx(0, 0, .99, .56, .56, .05, w, .012), bx(0, 0, 1.04, .8, .8, .06, w, .012), bx(0, 0, 1.095, .7, .7, .02, au)]
+    o += [g0.loft([[(-a, -a, z), (a, -a, z), (a, a, z), (-a, a, z)] for z, a in ((.25, .2), (.9, .145), (.94, .16))], w), *[g for r in (0, 90, 180, 270) for g in mv([mv(art("gold_leaf", au, .006, s=1.25), 0, -.198, .29, rx=-4.8), mv(art("gold_leaf", au, .006, s=1.1), 0, -.166, .64, rx=-4.8)], r=r)], *[bx(0, 0, z, a, a, h, w, .006) for z, a, h in ((.25, .44, .03), (.28, .42, .02), (.86, .33, .02), (.9, .36, .03))], bx(0, 0, .94, .4, .4, .05, w, .01), bx(0, 0, .99, .56, .56, .05, w, .012), bx(0, 0, 1.04, .8, .8, .06, w, .012), bx(0, 0, 1.095, .7, .7, .02, au)]
     for r in (0, 90, 180, 270):
         o += mv([petal(.16, .1, au, .008).move(0, 0, 0), *[petal(.1, .05, au, .008).rot("Y", s * 60) for s in (-1, 1)], *[petal(.09, .05, au, .008).rot("Y", s * 130) for s in (-1, 1)]], *((lambda a: (.178 * sin(a), -.178 * cos(a)))(math.radians(r))), .55, r)
     z = 1.115
@@ -603,42 +656,57 @@ def bottle(c, h=.2, r=.03, cap="PaintedMetal#c4161c"):
 
 
 def noodlecart(cloth="Fabric#2f6fb5", body="PaintedMetal#2f69a8", snack=False):
-    s, o = "Steel#b9bdbd", []
-    o += [bx(0, 0, .52, 1.7, .8, .04, s), bx(0, 0, .98, 1.8, .9, .035, s, .006), bx(0, -.4, .56, 1.68, .02, .42, body), bx(0, .4, .56, 1.68, .02, .42, body), *[bx(q * .84, 0, .56, .02, .8, .42, body) for q in (-1, 1)]]
-    o += [bx(x, -.415, .56, .035, .02, .42, s) for x in (-.83, -.28, .28, .83)] + [bx(0, -.415, z, 1.7, .02, .03, s) for z in (.56, .95)]
-    o += [rod([(x, y, .56), (x, y, 2.05)], .018, s, 6) for x in (-.82, .82) for y in (-.4, .4)] + [rod([(-.85, y, .9), (-1.08, y, .92)], .015, s, 6) for y in (-.36, .36)] + [rod([(-1.08, -.38, .92), (-1.08, .38, .92)], .018, s, 6)]
-    # scalloped canopy
-    k = n(16, 72)
-    f = g0.sheet(lambda u, v: (2.1 * (u - .5), 1.24 * (v - .5), 2.05 + .24 * (1 - (2 * v - 1) ** 2) ** .8 + (.012 * cos(u * 12 * PI) if hd() else 0)), n(6, 40), n(6, 14), .012, cloth)
+    s, o, dk = "Steel#a3a6a4", [], "PaintedMetal#6b5a4c"
+    # body: sheet metal box in a steel frame, belly to the knee
+    o += [bx(0, 0, .46, 1.72, .78, .03, s), bx(0, 0, .98, 1.84, .9, .035, s, .006), bx(0, 0, .96, 1.8, .86, .02, dk)]
+    o += [bx(0, e * .39, .49, 1.7, .02, .48, body) for e in (-1, 1)] + [bx(q * .85, 0, .49, .02, .78, .48, body) for q in (-1, 1)]
+    o += [bx(x, e * .405, .47, .035, .018, .5, s, .002) for x in (-.84, -.28, .28, .84) for e in (-1, 1)] + [bx(0, e * .405, z, 1.72, .018, .035, s, .002) for z in (.465, .935) for e in (-1, 1)] + [bx(x + .28, -.402, .5, .5, .006, .43, body, .003) for x in (-.84, -.28, .28)]
+    o += [rod([(x, y, .5), (x, y, 2.05)], .018, s, 7) for x in (-.84, .84) for y in (-.4, .4)] + [bx(0, e * .4, 2.03, 1.72, .025, .025, s) for e in (-1, 1)] + [bx(e * .84, 0, 2.03, .025, .82, .025, s) for e in (-1, 1)]
+    o += [rod([(.88 * e, -.43, 1.0), (1.03 * e, -.43, 1.015), (1.06 * e, -.38, 1.02), (1.06 * e, .38, 1.02), (1.03 * e, .43, 1.015), (.88 * e, .43, 1.0)], .016, s, 7) for e in (-1, 1)]
+    # canopy of cloth over hoops with a scalloped valance
+    k = n(16, 84)
+    sag = lambda u: .018 * (abs(sin(u * 4 * PI)) ** .6) if hd() else 0  # noqa: E731
+    f = g0.sheet(lambda u, v: (2.1 * (u - .5), 1.24 * (v - .5), 2.06 + .22 * (1 - (2 * v - 1) ** 2) ** .8 - .018 + sag(u)), n(8, 48), n(6, 14), .01, cloth)
     f.smooth = 80
     o.append(f)
     for y, x0, x1, ax in ((-.62, -1.05, 1.05, 0), (.62, -1.05, 1.05, 0), (-1.05, -.62, .62, 1), (1.05, -.62, .62, 1)):
-        q = g0.sheet(lambda u, v, y=y, x0=x0, x1=x1: (x0 + (x1 - x0) * u, y, 2.055 - (1 - v) * (.07 + .05 * abs(sin(u * PI * round((x1 - x0) / .21))))), k if not ax else k // 2, 1, .008, cloth)
+        nn = round((x1 - x0) / .15)
+        q = g0.sheet(lambda u, v, y=y, x0=x0, x1=x1, nn=nn: (x0 + (x1 - x0) * u, y * (1 + .012 * (1 - v)) + (.006 * sin(u * nn * 2 * PI) * (1 - v) if hd() else 0), 2.065 - (1 - v) * (.085 + .045 * abs(sin(u * PI * nn)) ** .7)), k if not ax else k * 5 // 8, n(1, 3), .006, cloth)
         q.smooth = 80
         o.append(q.rot("Z", -90) if ax else q)
-    # wheels: two spoked ones and a castor
-    for x in (-.93, .93):
-        o += mv(spokewheel(.34, k=16, w=.045), 0, 0, 0)[0:0] + mv(spokewheel(.34, k=16, w=.045), x, .12, .34)
-    o += [rod([(-.93, .12, .34), (.93, .12, .34)], .02, IRON, 6), *mv(wheel(.12, .05, hub=ST), 0, -.3, .12), rod([(.035, -.3, .12), (.035, -.32, .5)], .012, IRON), rod([(-.035, -.3, .12), (-.035, -.32, .5)], .012, IRON)]
+    # two big spoked wheels outside the long sides, a castor at each corner of the far end
+    R = .385
+    for e in (-1, 1):
+        o += mv(spokewheel(R, k=18, w=.05), -.34, e * .47, R, 90) + [lat([(0, -.05), (.03, -.05), (.036, -.02), (.036, .02), (.03, .05), (0, .05)], s, 14).rot("X", 90).move(-.34, e * .47, R), *[bx(-.34 + d * .09, e * .415, .3, .03, .012, .18, dk) for d in (-1, 1)]]
+        o += mv([*mv(wheel(.085, .035, hub=ST, s=n(12, 20)), 0, 0, .085), *[bx(d * .03, 0, .085, .006, .05, .16, dk) for d in (-1, 1)], bx(0, 0, .24, .075, .07, .012, dk), cyl(.016, .22, 0, 0, .245, dk, 8)], .72, e * .33)
+        o += [rod([(-.72, e * .34, .47), (-.74, e * .34, .02)], .016, dk, 6), cyl(.024, .025, -.74, e * .34, 0, RB, 9)]
+    o += [rod([(-.34, -.47, R), (-.34, .47, R)], .016, IRON, 7)]
     z = 1.015
-    # glass case with noodles and vegetables
-    o += [bx(-.12, 0, z, .8, .5, .02, s), *[bx(-.12 + a * .4, b * .25, z, .02, .02, .62, s) for a in (-1, 1) for b in (-1, 1)], bx(-.12, 0, z + .62, .84, .54, .02, s), bx(-.12, 0, z + .32, .78, .46, .008, "Glass#dff0f2")]
-    o += [bx(-.12, -.25, z + .02, .78, .006, .28, "Glass#e8f4f4"), bx(-.12, -.25, z + .34, .78, .006, .28, "Glass#e8f4f4"), *[bx(-.12 + a * .4, 0, z + .02, .006, .48, .6, "Glass#e8f4f4") for a in (-1, 1)]]
+    # glass case with two shelves
+    gl = "Glass#eef6f4"
+    o += [bx(-.12, 0, z, .8, .5, .03, s), *[bx(-.12 + a * .4, b * .25, z, .025, .025, .64, s) for a in (-1, 1) for b in (-1, 1)], bx(-.12, 0, z + .63, .85, .55, .03, s, .004), bx(-.12, 0, z + .34, .78, .46, .006, gl), *[bx(-.12, b * .25, z + .335, .8, .02, .02, s) for b in (-1, 1)]]
+    o += [bx(-.12, -.25, z + .03, .78, .004, .6, gl), *[bx(-.12 + a * .4, 0, z + .03, .004, .48, .6, gl) for a in (-1, 1)]]
     if snack:                                                     # sweets and roti instead of noodles
-        o += [cyl(.09, .012, -.36 + .2 * i, .02 + .1 * (j % 2), z + .02 + .014 * j, "Clay#e9c07a", 12) for i in range(3) for j in range(n(4, 9))] + [G.sphere(.045, 8, 5, c, .8).move(-.4 + .115 * i, -.1 + .13 * j, z + .37) for i in range(6) for j, c in enumerate(("Clay#ffb52e", "Plastic#e77fb0", "Plastic#7aa83a"))]
-        o += [cyl(.24, .04, .56, 0, z, IRON, 18), cyl(.17, .012, .56, 0, z + .04, "Clay#f0cf8a", 14)] + mv(bottle("Plastic#f2e2b0", .2, .035), -.66, -.2, z) + mv(bottle("Plastic#6a3a22", .2, .035), -.66, -.05, z) + mv([bowl(.1, .1)], -.68, .18, z)
+        o += [cyl(.09, .012, -.36 + .2 * i, .02 + .1 * (j % 2), z + .03 + .014 * j, "Plastic#c89a52", n(12, 18)) for i in range(3) for j in range(n(4, 9))] + [G.sphere(.045, 9, 6, c, .8).move(-.4 + .115 * i, -.1 + .13 * j, z + .385) for i in range(6) for j, c in enumerate(("Plastic#d9962e", "Plastic#c86a98", "Plastic#7a9a3a"))]
+        o += [cyl(.24, .04, .56, 0, z, IRON, 20), cyl(.17, .012, .56, 0, z + .04, "Plastic#d9b56a", 16)] + mv(bottle("Plastic#e2d2a2", .2, .035), -.66, -.2, z) + mv(bottle("Plastic#6a3a22", .2, .035), -.66, -.05, z) + mv([bowl(.1, .1)], -.68, .18, z)
     else:
-        for i in range(n(9, 26)):
-            x = -.42 + .3 * i / n(9, 26)
-            o.append(rod([(x, .05, z + .58), (x + rnd(-.01, .01), .04, z + .45), (x + rnd(-.02, .02), .05, z + .36)], .006, "Clay#f3e3a8", n(3, 5)))
-        o += [G.sphere(rnd(.05, .075), 8, 5, c, .6).move(-.4 + .1 * i, rnd(-.12, .12), z + .07) for i, c in enumerate(("Leaf#7fae5a", "Clay#f3e3a8", "Leaf#7fae5a", "Clay#f3e3a8", "Clay#e8a25a", "Leaf#8fbf5a"))]
-        o += [rod([(-.42 + rnd(0, .6), rnd(-.18, .18), z + .05), (-.42 + rnd(0, .6), rnd(-.18, .18), z + .12), (-.42 + rnd(0, .6), rnd(-.18, .18), z + .06)], .004, "Clay#f6eabc", 4) for _ in range(n(0, 70))]
-        o += mv(stockpot(), -.66, .05, z, s=.62)
-        o += [bowl(.075, .055).move(.42, -.12, z + .012 * i) for i in range(n(5, 9))] + [bowl(.075, .055).move(.6, -.14, z + .055 * i) for i in range(3)] + mv(flower(.02, "Plastic#c9302c", t=.001), .6, -.217, z + .14)
-        o += mv(bottle("Glass#a8331c", .2), .74, .12, z) + mv(bottle("Glass#c98a2a", .22), .66, .14, z) + mv(bottle("Glass#5a2f1a", .19), .74, .24, z) + [cyl(.045, .11, .5, .2, z, "Clay#d9b98a", 10)]
-        o += [rod([(.5 + rnd(-.02, .02), .2 + rnd(-.02, .02), z + .02), (.5 + rnd(-.05, .05), .2 + rnd(-.05, .05), z + .25)], .003, "Wood#d9a46a", 4) for _ in range(n(4, 14))]
-    f = g0.sheet(lambda u, v: (.62 + .2 * u, -.47 - .012 * sin(u * 9), .66 + .3 * v), n(3, 12), 2, .006, "Fabric#c94a4a")
-    return o + [f] + ([bx(.62 + .04 * i, -.478, .67, .012, .004, .28, "Fabric#f4eeee") for i in range(1, 5)] if hd() else [])
+        o += [rod([(-.48, .05, z + .6), (.24, .05, z + .6)], .006, s, 5)]
+        for i in range(n(16, 44)):                               # noodles hung over a rail, the rest in heaps
+            x = -.44 + .3 * i / n(16, 44)
+            o.append(rod([(x, .045, z + .603), (x + rnd(-.01, .01), .035, z + .5), (x + rnd(-.02, .02), .04, z + .37 + rnd(0, .03))], .005, "Plastic#e4cf8e", n(3, 5)))
+        for cx, w, m, kk in ((-.38, .1, "Plastic#6f9a3e", 46), (-.17, .11, "Plastic#e2cd90", 60), (.06, .1, "Plastic#8aae4e", 46)):
+            o.append(G.sphere(w, 10, 6, m, .6).move(cx, -.05, z + .06))
+            o += [mv(rod([(-.035, 0, 0), (0, rnd(-.01, .01), .014), (.035, 0, 0)], .0045, m, n(3, 4)), cx + w * .8 * q * cos(a), -.05 + w * .8 * q * sin(a), z + .06 + .055 * math.sqrt(1 - q * q * .8), rnd(0, 180), rnd(-30, 30)) for q, a in ((rnd(0, 1) ** .5, rnd(0, 6.28)) for _ in range(n(8, kk)))]
+        o += [G.sphere(rnd(.035, .05), 9, 6, c, .7).move(-.4 + .1 * i, rnd(-.12, .12), z + .375) for i, c in enumerate(("Plastic#7fae5a", "Plastic#c8703a", "Plastic#7fae5a", "Plastic#d9a24a", "Plastic#c8703a", "Plastic#8fbf5a"))]
+        o += mv(stockpot(), -.69, -.08, z, s=.72) + mv(stockpot(), .36, .22, z, s=.5)
+        for bx0, by, kk in ((.42, -.2, 7), (.6, -.24, 3)):
+            o += [bowl(.085 if kk == 3 else .078, .06).move(bx0, by, z + (.045 if kk == 3 else .016) * i) for i in range(n(min(kk, 4), kk))]
+        o += mv(flower(.022, "Plastic#b8302a", t=.0012), .6, -.318, z + .125)
+        for q, (c, h) in enumerate((("Plastic#8a2a1c", .2), ("Plastic#b8802a", .22), ("Plastic#3f2414", .19), ("Plastic#a8401c", .18))):
+            o += mv(bottle(c, h), .7 + .07 * (q % 2), -.1 + .09 * (q // 2), z)
+        o += [cyl(.045, .11, .76, .16, z, "Clay#b8946a", 12)] + [rod([(.76 + rnd(-.02, .02), .16 + rnd(-.02, .02), z + .02), (.76 + rnd(-.05, .05), .16 + rnd(-.05, .05), z + .25)], .0035, "Wood#b98650", 4) for _ in range(n(7, 20))]
+    f = g0.sheet(lambda u, v: (.66 + .17 * u, -.44 - .008 * sin(u * 9) - .012 * (1 - v), .62 + .36 * v), n(3, 12), 2, .006, "Fabric#e4d8d4")
+    return o + [f] + [bx(.675 + .028 * i, -.458, .625, .012, .003, .35, "Fabric#a83a3a") for i in range(6)] + [bx(.745, -.459, .65 + .05 * i, .17, .003, .014, "Fabric#a83a3a") for i in range(7)]
 
 
 def stripes(fn, k, ms, nu, nv, t):
@@ -682,47 +750,71 @@ def cooler():
 
 
 def mango_fruit(L=.15):
-    return lat([(0, -L * .5), (L * .16, -L * .47), (L * .29, -L * .3), (L * .33, -L * .02), (L * .27, L * .25), (L * .13, L * .44), (0, L * .5)], "Clay#ffc02e", n(9, 16))
+    g = lat([(0, -L * .5), (L * .15, -L * .48), (L * .28, -L * .36), (L * .345, -L * .12), (L * .33, L * .12), (L * .24, L * .34), (L * .12, L * .47), (0, L * .5)], "Plastic#dfa21c", n(11, 20))
+    for v in g.bm.verts:                                         # a kidney rather than a ball
+        v.co.x += .11 * L * cos(v.co.z / L * 2.6) - .05 * L
+    g.scale(1, .86, 1)
+    g.smooth = 80
+    return g
 
 
 def mangoes():
-    b = "Straw#c9924e"
-    o = [lat([(0, 0), (.26, 0), (.3, .02), (.32, .075), (.31, .078), (.29, .03), (.25, .012), (0, .012)], b, 20), ring(.317, .01, "Straw#d9a868", .075, 22), ring(.318, .008, b, .05, 22)]
-    o += [rod(arc((0, 0, .062), .022, 0, 360, 4, "xz")[:-1], .003, "Straw#efd9a8", 4, True).rot("Z", 90).move(.317, 0, 0).rot("Z", 360 / n(12, 24) * i) for i in range(n(12, 24))]
+    b, c, o = "Straw#b98a52", "Straw#a06c38", []
+    o += [lat([(0, 0), (.25, 0), (.3, .03), (.318, .075), (.308, .078), (.29, .038), (.245, .012), (0, .012)], b, 26)]
+    o += [lat([(.308, .05), (.322, .05), (.33, .09), (.322, .095), (.306, .09)], c, 30, True), ring(.321, .006, b, .094, 30), ring(.318, .006, b, .05, 30)]
+    for i in range(n(18, 36)):
+        o += mv(rod([(.312, 0, .048), (.33, 0, .06), (.335, 0, .088), (.32, 0, .1), (.303, 0, .09)], .0045, "Straw#dcc294", 4, sec=[(-.006, -.001), (.006, -.001), (.006, .002), (-.006, .002)]), r=360 / n(18, 36) * i)
     for i in range(7):
-        o.append(mv(mango_fruit(), .19 * cos(i * .9), .19 * sin(i * .9), .066, rnd(0, 360), 80 + rnd(-8, 8)))
-    o += [mv(mango_fruit(), .08 * cos(i * 2.1 + .4), .085 * sin(i * 2.1 + .4), .125 + .01 * (i % 2), rnd(0, 360), 78) for i in range(4)]
+        a = i * 2 * PI / 7
+        o += mv(mango_fruit(.19), .185 * cos(a), .185 * sin(a), .078, math.degrees(a) + 60 + rnd(-35, 35), 84 + rnd(-10, 10))
+    o += [g for i in range(3) for g in mv(mango_fruit(.19), .085 * cos(i * 2.1 + .4), .085 * sin(i * 2.1 + .4), .15, rnd(0, 360), 80)]
+    o += mv(mango_fruit(.18), 0, .01, .205, 30, 82)
     L = Leaves()
-    for a, p in ((150, 25), (40, 15), (-60, -5)):
-        L.add((.03 * cos(a), .03, .17), a, p, .17, .045, .5, n(4, 9), .3)
-    return o + [L.done("Blade#3f7f35")]
+    for a, z, p in ((150, .2, 30), (110, .21, 22), (20, .16, 18), (-50, .1, 5), (200, .09, 2)):
+        L.add((.07 * cos(a), .07 * sin(a), z), a, p, .15, .048, .5, n(5, 9), .3)
+    return o + [L.done("Blade#567f3c")]
 
 
 def shoulderpole():
-    w, r = "Wood#b07a42", "Straw#c99a5a"
-    o = [rod([(-.75, 0, .93), (-.4, 0, .98), (0, 0, 1.0), (.4, 0, .98), (.75, 0, .93)], .018, w, 7)] + ([ring(.02, .003, w, 0, 10, 4, "X").move(x, 0, .985 - .05 * abs(x) ** 2) for x in (-.5, -.2, .1, .35)] if hd() else [])
+    w, r, c = "Wood#a8794a", "Straw#c4a070", "Straw#a87c48"
+    o = [rod([(-.8, 0, .985), (-.66, 0, 1.0), (-.4, 0, 1.03), (0, 0, 1.045), (.4, 0, 1.03), (.66, 0, 1.0), (.8, 0, .985)], .017, w, n(7, 10))] + [ring(.0185, .003, w, 0, 10, 4, "X").move(x, 0, 1.044 - .09 * abs(x) ** 2) for x in (-.5, -.2, .1, .35)]
     for s in (-1, 1):
-        p = [(0, 0), (.13, 0), (.155, .06), (.18, .2), (.19, .22)]
-        o += mv(basket(p, "Straw#c18a48", 14, 6, .0045), s * .62, 0, .02) + mv([ring(.19, .01, "Straw#b07838", .22, 18), cyl(.125, .01, z=.0, m="Straw#a87038", s=14)], s * .62, 0, .02)
-        o += [x for a in (.8, 2.4, 3.9, 5.5) for x in rope([(s * .62 + .19 * cos(a), .19 * sin(a), .24), (s * .62 + .02 * cos(a), .02 * sin(a), .9)], .006, r)]
-        o += [ring(.028, .007, r, 0, 10, 4, "X").move(s * .62 + d, 0, .94) for d in (-.014, 0, .014)]
+        p = [(.11, 0), (.128, .02), (.155, .1), (.178, .2), (.186, .27)]
+        f, q = rad(p), [lat([(0, 0), (.112, 0), (.112, .008), (0, .008)], c, 14)]
+        k, rows = n(14, 24), n(6, 10)
+        for i in range(k):                                       # open weave: flat uprights and flat bands that pass over and under
+            a = 360 / k * i
+            q += mv(rod([(f(z), 0, z) for z in (.0, .06, .13, .2, .27)], .006, c, 4, sec=[(-.0085, -.0015), (.0085, -.0015), (.0085, .0015), (-.0085, .0015)]), r=a)
+        for j in range(rows):
+            z = .022 + .235 * j / (rows - 1)
+            N = k * n(1, 2)
+            q.append(rod([((f(z) + .0035 * (-1) ** (i + j if N == k else i // 2 + j)) * cos(2 * PI * (i + .5) / N), (f(z) + .0035 * (-1) ** (i + j if N == k else i // 2 + j)) * sin(2 * PI * (i + .5) / N), z) for i in range(N)], .007, c if j % 3 else "Straw#b98e58", 4, True, sec=[(-.0015, -.0075), (.0015, -.0075), (.0015, .0075), (-.0015, .0075)]))
+        q += [ring(.188, .009, "Straw#94683a", .272, 22), ring(.18, .006, "Straw#94683a", .255, 22), ring(.113, .009, "Straw#94683a", .008, 18)]
+        for a in (.8, 2.37, 3.94, 5.5):
+            q += [rod([(.108 * cos(a), .108 * sin(a), .0), (.16 * cos(a), .16 * sin(a), .1), (.194 * cos(a), .194 * sin(a), .27)], .009, "Straw#94683a", 5)] + rope([(.19 * cos(a), .19 * sin(a), .27), (.1 * cos(a), .1 * sin(a), .62), (.012 * cos(a), .012 * sin(a), .985)], .0055, r)
+        o += mv(q, s * .62, 0, .0) + [ring(.024, .007, r, 0, 12, 4, "X").move(s * .62 + d, 0, 1.0) for d in (-.02, -.007, .006, .019)] + [ring(.017, .006, r, .955 - .012 * j, 12).move(s * .62, 0, 0) for j in range(3)]
     return o
 
 
 def pine_fruit(h=.2, r=.055):
     """Pineapple with scales and a crown of leaves; stands on z = 0."""
-    f = lambda t: r * (1 - abs(2 * t - 1) ** 2.6 * .45)  # noqa: E731
-    o = [lat([(0, 0), *[(f(t), h * t) for t in np.linspace(.02, .98, n(5, 10))], (0, h)], "Clay#d98f2b", n(9, 18))]
-    if hd():
-        for j in range(8):
-            for i in range(9):
-                t, a = (j + .5) / 8, 2 * PI * (i + .5 * (j % 2)) / 9
-                o.append(g0.cylinder(.019, .009, 4, 0, 1, "Clay#e8a63c", .004).rot("Y", 90).move(f(t) - .002, 0, h * t).rot("Z", math.degrees(a)))
+    f = lambda t: r * (1 - abs(2 * t - .96) ** 2.6 * .42)  # noqa: E731
+    o = [lat([(0, 0), *[(f(t) * .97, h * t) for t in np.linspace(.02, .98, n(6, 10))], (0, h)], "Clay#8a5a24", n(10, 18))]
+    nj, ni = n(5, 9), n(7, 11)
+    for j in range(nj):                                          # every eye is a raised lozenge with a darker point
+        for i in range(ni):
+            t, a = (j + .5) / nj, 360 * (i + .5 * (j % 2)) / ni
+            w, e = PI * f(t) / ni * 1.0, h / nj * .62
+            g = ultra.mesh([(0, -w, 0), (0, 0, -e), (0, w, 0), (0, 0, e), (r * .13, 0, e * .1)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], [[(0, 0), (w, 0), (w, e)]] * 4, "Plastic#" + ("d9992e", "cf8a28", "c9a03a", "b87a24")[(i * 3 + j) % 4])
+            o.append(g.move(f(t) * .955, 0, h * t).rot("Z", a))
+            if hd():
+                o.append(g0.cylinder(.0022, .006, 4, 0, 1, "Clay#6a4420", .0005).rot("Y", 70).move(f(t) * .955 + r * .12, 0, h * t + e * .1).rot("Z", a))
     L = Leaves()
-    for i in range(n(9, 26)):
-        q = i / n(9, 26)
-        L.add((0, 0, h * .97), i * 137.5, 25 + 60 * q, .1 + .06 * q, .02, .7 - 1.0 * q, n(3, 5), .5, tip=.45)
-    return o + [L.done("Blade#5f9a55")]
+    k = n(16, 40)
+    for i in range(k):
+        q = i / k
+        L.add((.008 * cos(i), .008 * sin(i), h * (.97 + .05 * q)), i * 137.5, 18 + 66 * q, r * (1.5 + 1.0 * sin(PI * min(1, q + .25))), r * .34, .55 - 1.0 * q, n(3, 6), .55, tip=.4)
+    return o + [L.done("Blade#8aa88a")]
 
 
 def crate_wall(w, h, m, k):
@@ -732,25 +824,33 @@ def crate_wall(w, h, m, k):
 
 
 def pinecrate():
-    m = PL + "1f8a5f"
-    o = [bx(0, 0, 0, .56, .38, .015, m), *mv(crate_wall(.58, .28, m, n(9, 20)), 0, -.2), *mv(crate_wall(.58, .28, m, n(9, 20)), 0, .2, r=180), *mv(crate_wall(.39, .28, m, n(6, 13)), .29, 0, r=90), *mv(crate_wall(.39, .28, m, n(6, 13)), -.29, 0, r=-90)]
-    o += [bx(0, s * .205, .265, .62, .03, .018, m) for s in (-1, 1)] + [bx(s * .3, 0, .265, .03, .43, .018, m) for s in (-1, 1)]
-    for i in range(6):
-        o += mv(pine_fruit(.2, .068), -.185 + .185 * (i % 3), -.095 + .19 * (i // 3), .16 + .02 * (i % 2), rnd(0, 360), rnd(-8, 8), rnd(-8, 8))
-    return o + [bx(0, 0, .12, .54, .36, .02, "Leaf#5f8a45")]
+    m = PL + "2a7f62"
+    o = [bx(0, 0, 0, .56, .38, .015, m), *mv(crate_wall(.58, .26, m, n(12, 24)), 0, -.2), *mv(crate_wall(.58, .26, m, n(12, 24)), 0, .2, r=180), *mv(crate_wall(.39, .26, m, n(8, 15)), .29, 0, r=90), *mv(crate_wall(.39, .26, m, n(8, 15)), -.29, 0, r=-90)]
+    o += [bx(0, s * .205, .235, .62, .03, .025, m, .003) for s in (-1, 1)] + [bx(s * .3, 0, .235, .03, .43, .025, m, .003) for s in (-1, 1)] + [bx(x, s * .208, 0, .022, .018, .24, m) for s in (-1, 1) for x in (-.285, -.145, 0, .145, .285)] + [bx(s * .303, y, 0, .018, .022, .24, m) for s in (-1, 1) for y in (-.19, 0, .19)] + [bx(0, s * .207, z, .59, .016, .018, m) for s in (-1, 1) for z in (.0, .115)]
+    for x, y, z in ((-.19, -.09, .11), (0, -.1, .12), (.19, -.09, .11), (-.1, .09, .13), (.1, .09, .13)):
+        o += mv(pine_fruit(.21, .078), x, y, z, rnd(0, 360), rnd(-9, 9), rnd(-9, 9))
+    return o + [bx(0, 0, .09, .54, .36, .02, "Leaf#5f8a45")]
 
 
 def bananas():
-    o = [rod([(0, 0, .12), (.01, 0, .3), (0, .01, .5)], .032, "Blade#8fae4a", 9, taper=lambda t: .8 + .35 * t), cyl(.036, .012, 0, .01, .495, "Wood#c9b58a", 10)]
-    k = n(6, 11)
+    o = [rod([(0, 0, .1), (.008, 0, .3), (0, .008, .5)], .03, "Blade#a4b45a", n(9, 14), taper=lambda t: .7 + .45 * t), cyl(.034, .008, 0, .008, .497, "Wood#c9b58a", 14), ring(.03, .004, "Bark#6a5230", .4, 14)]
+    Y = ("Plastic#b9a62c", "Plastic#a9a234", "Plastic#9aa038", "Plastic#c2ab30")
     for j in range(5):
+        k = (9, 10, 10, 8, 6)[j]
         for i in range(k):
-            a, z, L = 2 * PI * (i + .5 * (j % 2)) / k + .1 * j, .4 - .068 * j, .155 - .008 * abs(j - 1)
-            P = [(.025 + L * .95 * sin(t * 1.5) * .8, 0, z - .02 - .05 * t * t + .075 * t * (1 - j * .28)) for t in np.linspace(0, 1.35, n(4, 7))]
-            g = rod(P, .021, "Plastic#c3b53a" if (i + j) % 3 else "Plastic#a9b03c", n(5, 7), taper=lambda t: .45 + .62 * sin(PI * min(1, t * 1.02)) ** .6)
+            a, z = 2 * PI * (i + .5 * (j % 2)) / k + .1 * j, .4 - .062 * j
+            L, e = (.16, .165, .16, .145, .12)[j], (.45, .1, -.25, -.65, -1.05)[j]       # tip direction: top hands rise, lower ones hang
+            P, q, t = [], np.array((.03, z)), e - .55
+            N = n(5, 9)
+            for s_ in range(N):
+                P.append((float(q[0]), 0, float(q[1])))
+                q = q + L / (N - 1) * np.array((cos(t), sin(t)))
+                t += 1.0 / (N - 1)
+            g = rod(P, .0185, Y[(i * 3 + j) % 4], n(5, 7), taper=lambda t: (.42 + .62 * min(1, t * 3.4)) * (1 - .62 * max(0, (t - .82) / .18) ** 1.6))
+            g.smooth = 50
             o.append(g.rot("Z", math.degrees(a)))
-            if hd():
-                o.append(g0.cylinder(.006, .012, 6, 0, 1, "Bark#5a4030").rot("Y", 90).move(P[-1][0] - .002, 0, P[-1][2]).rot("Z", math.degrees(a)))
+            d = np.subtract(P[-1], P[-2])
+            o.append(g0.cylinder(.006, .009, 6, 0, 1, "Bark#3a2a1e").rot("Y", 90 - math.degrees(math.atan2(d[2], d[0]))).move(*P[-1]).rot("Z", math.degrees(a)))
     return mv(o, 0, 0, -.02)
 
 
@@ -773,12 +873,13 @@ def grill():
 
 
 def wok():
-    m = "Steel#4a4643"
-    p = [(.24 * sin(a), .24 - .24 * cos(a)) for a in np.linspace(.0, 1.05, n(6, 12))]
-    s = .235 / p[-1][0]
-    p = [(r * s, z * .95) for r, z in p]
-    o = [lat([*p, (p[-1][0] + .006, p[-1][1] + .002), *[(r + .004, z - .005) for r, z in p[::-1][:-1]], (0, -.005)], m, 22), ring(.238, .004, "Steel#6a645e", p[-1][1], 24)]
-    return mv(o + [rod([(e * .215, -.05, .1), (e * .26, -.045, .125), (e * .275, 0, .135), (e * .26, .045, .125), (e * .215, .05, .1)], .007, m, 6) for e in (-1, 1)] + ([G.sphere(.007, 7, 4, ST, .6).move(e * .219, y, .105) for e in (-1, 1) for y in (-.05, .05)] if hd() else []), 0, 0, .005)
+    m = "Steel#3d332c"
+    a1 = 1.18
+    p = [(.245 * sin(a) / sin(a1), .15 * (1 - cos(a)) / (1 - cos(a1))) for a in np.linspace(0, a1, n(7, 14))]
+    o = [lat([*p, (.25, .152), (.25, .147), *[(r + .003, z - .004) for r, z in p[::-1][1:-1]], (0, -.004)], m, 28)]
+    o += [rod(p_, .007, "Steel#4a3a30", n(5, 8)) for e in (-1, 1) for p_ in ([(e * .236, -.05, .135), (e * .25, -.046, .15), (e * .272, -.03, .172), (e * .28, 0, .18), (e * .272, .03, .172), (e * .25, .046, .15), (e * .236, .05, .135)],)]
+    o += [G.sphere(.0065, 7, 5, ST, .6).move(e * .232, y, .136) for e in (-1, 1) for y in (-.05, .05)] + [cyl(.16, .0008, z=.058, m="Steel#6a5440", s=24)] * 0
+    return mv(o, 0, 0, .005)
 
 
 def steamer():
@@ -813,33 +914,48 @@ def mortar():
 
 
 def coconutrabbit():
-    w, r, l, o = PW + "e6d6b4", PM + "c4342c", PM + "4f7f45", []  # noqa: E741
-    side = [(-.16, .02), (-.05, .02), (-.03, .14), (.02, .17), (.2, .17), (.25, .14), (.27, .02), (.36, .02), (.37, .2), (.36, .26), (.06, .27), (-.08, .3), (-.17, .24), (-.18, .12)]
-    o.append(mv(G.prism([(-a, b) for a, b in side], .13, .02, 2, w), r=90))   # x of the outline runs towards the back
-    o = [g.rot("Z", 180) for g in flat(o)]
-    H = G.loft([[(x, y, z) for x, _, z in g0.superellipse(0, zc, a, b, 2.4, n(10, 24))] for y, a, b, zc in ((-.36, .05, .05, .335), (-.345, .075, .08, .34), (-.28, .115, .13, .355), (-.2, .13, .16, .36), (-.13, .12, .14, .345), (-.08, .08, .08, .31))], w)
-    o.append(H)
-    for s in (-1, 1):
-        ear = G.loft([[(x, y, z) for x, _, y in g0.superellipse(s * (.04 + .02 * q), yc, a, .03 * (1 - q * .5), 2.4, n(8, 16))] for q, z, a, yc in ((0, .41, .04, -.18), (.3, .47, .065, -.16), (.7, .54, .055, -.12), (1, .6, .015, -.08))], w)
-        o += [ear, G.sphere(1, 10, 6, PL + "15100d").scale(.008, .018, .02).move(s * .062, -.265, .385), G.sphere(1, 8, 5, PL + "f4f0e4").scale(.004, .005, .006).move(s * .068, -.272, .392)]
-        q = mv(flower(.042, r, t=.004), 0, 0, 0) + mv(flower(.03, r, t=.004), -.1, 0, -.02) + [petal(.045, .02, l, .004).rot("Y", a).move(x, 0, z) for x, z, a in ((.045, -.01, 110), (.04, .02, 60), (-.05, .02, -20), (-.05, -.03, 200), (-.13, -.04, 250))]
-        o += mv(q, s * .068, .06, .215, 90 * s)
-    o += [bx(0, -.0, .27, .15, .2, .02, "Wood#8a5a34", .006), bx(0, .27, .262, .12, .16, .012, w)]
-    o += [g0.sheet(lambda u, v: (.05 * cos(PI * u), .2 + .13 * v, .275 + .055 * sin(PI * u)), n(8, 20), 1, .003, "Steel#a9adad")]
-    o += [g0.cylinder(.005, .008, n(4, 6), 0, 1, "Steel#c9ccca", .001).rot("Y", 90 - math.degrees(a)).move(.051 * cos(a), .215 + .1 * j / n(4, 8), .275 + .056 * sin(a)) for j in range(n(5, 9)) for a in np.linspace(.3, PI - .3, n(5, 9))]
-    return o + ([rod([(s * .045, -.35, .345), (s * .02, -.365, .325), (0, -.366, .33)], .002, PL + "3a2a20", 4) for s in (-1, 1)] if hd() else [])
+    w, r, l, o = PW + "d2bd95", PM + "b03a2c", PM + "4a6638", []  # noqa: E741
+    k = n(5, 12)
+    side = [(-.31, 0), (-.2, 0), (-.185, .09), *[(-.15 + .33 * t, .15 + .05 * sin(PI * t) ** .6) for t in np.linspace(0, 1, k)], (.21, .12), (.225, 0), (.32, 0), (.325, .2), (.36, .225), (.36, .262), (.05, .275), (-.1, .295), (-.19, .32), (-.3, .3), (-.325, .2)]
+    o += mv(G.prism([(-a, b) for a, b in side], .13, .012, n(1, 3), w), r=-90)        # the outline runs from the nose (-y) to the back (+y)
+    for e in (-1, 1):                                            # flowers from the picture on both flanks
+        q = [art("rabbit_flower", r, .0025, pick=lambda x, z: .02 < x < .31 and z > .15), art("rabbit_leaf", l, .0025)]
+        o += mv(q, r=90 if e > 0 else 0) if e > 0 else mv([art("rabbit_flower", r, .0025, flip=True, pick=lambda x, z: .02 < x < .31 and z > .15), art("rabbit_leaf", l, .0025, flip=True)], r=-90)
+        for g in o[-2:]:
+            g.move(e * .065, -.19, .0)
+        o += [cyl(.0095, .003, e * .065 - (.003 if e < 0 else 0), -.19 + .127, .229, PM + "d9a03a", 10, ax="X"), cyl(.007, .003, e * .065 - (.003 if e < 0 else 0), -.19 + .037, .227, PM + "d9a03a", 10, ax="X")]
+    sec = lambda y, a, b, zc, q=2.3: [(x, y, z) for x, _, z in g0.superellipse(0, zc, a, b, q, n(12, 28))]  # noqa: E731
+    o.append(g0.loft([sec(-.452, .03, .03, .305), sec(-.445, .05, .055, .307), sec(-.42, .078, .085, .315), sec(-.37, .1, .12, .335), sec(-.31, .116, .15, .352), sec(-.25, .12, .155, .355), sec(-.2, .108, .14, .345), sec(-.16, .08, .1, .33)], w))
+    for s in (-1, 1):                                            # long ears that lean back, pink inside
+        ear = lambda m, d, t: g0.loft([[(s * (.034 + .03 * q) + a * cos(u), -.24 + .17 * q + d + t * sin(u), z) for u in np.arange(n(8, 18)) * 2 * PI / n(8, 18)] for q, z, a in ((0, .41, .018), (.25, .46, .036), (.55, .52, .042), (.82, .56, .03), (1, .582, .006))], m)  # noqa: E731,B023
+        o += [ear(w, 0, .012), mv(ear(PW + "b98a72", -.008, .008), 0, 0, .008)]
+        o += [G.sphere(1, 12, 8, PL + "17110c").scale(.005, .02, .02).move(s * .0575, -.315, .375), G.sphere(1, 12, 8, PW + "6a4c30").scale(.004, .026, .024).move(s * .056, -.314, .374), G.sphere(1, 8, 5, PL + "f4f0e4").scale(.003, .005, .005).move(s * .0625, -.321, .382)]
+        o += [rod([(s * .03, -.449, .298), (s * .045, -.42, .283), (s * .052, -.39, .285)], .0022, PL + "4a3020", 4)] + [rod([(s * .047, -.42, .305 - .01 * j), (s * .056, -.385, .31 - .016 * j)], .0009, PL + "4a3020", 3) for j in range(n(0, 3))]
+    o += [G.sphere(1, 8, 6, PL + "5a3a2c").scale(.016, .006, .011).move(0, -.451, .316), bx(0, -.005, .283, .15, .21, .018, "Wood#6f4c30", .004), bx(0, .235, .262, .145, .25, .018, "Wood#8a6844", .004)]
+    drum_ = lambda u, v: (.06 * cos(PI * u), .135 + .17 * v, .282 + .078 * sin(PI * u))  # noqa: E731
+    o += [g0.sheet(drum_, n(8, 22), 1, .003, "Steel#a2a5a3")] + [poly([(.06 * cos(a), .282 + .078 * sin(a)) for a in np.linspace(0, PI, n(8, 20))], .003, "Steel#8a8d8b", 0, y) for y in (.137, .303)] + [rod([(.06 * cos(a), y, .282 + .078 * sin(a)) for a in np.linspace(0, PI, n(8, 20))], .003, "Steel#b9bcba", 4) for y in (.136, .304)]
+    k, j0 = n(6, 15), n(7, 13)
+    for j in range(k):
+        for i in range(j0):
+            a = PI * (i + .6 + .4 * (j % 2)) / (j0 + .4)
+            if a < PI - .1:
+                o.append(g0.cylinder(.0045, .008, n(4, 6), 0, 1, "Steel#6a6c6b" if (i + j) % 2 else "Steel#c4c7c5", .001).rot("Y", 90 - math.degrees(a)).move(.0605 * cos(a), .147 + .146 * j / (k - 1), .2825 + .0785 * sin(a)))
+    return mv(o, 0, .04, 0)
 
 
 def teajar():
-    g, t, br = "Glass#e8f2f0", "Plastic#f07a22", BRASS
-    k = 14
-    f = lambda z: .118 * (1 - .22 * (abs(z - .13) / .13) ** 5)  # noqa: E731
-    prof = [(0, .02), *[(f(z) - .006, z) for z in np.linspace(.02, .2, n(5, 10))], (0, .2)]
-    o = [lat(prof, t, 20), lat([(0, 0), (.1, 0), (.112, .014), (0, .018)], g, 20)]
-    o += [rod([(f(z) * cos(a), f(z) * sin(a), z) for z in np.linspace(.015, .24, n(4, 9))], .009, t if 1 else g, n(3, 6)) for a in np.arange(k) * 2 * PI / k]
-    o += [lat([(f(.2), .2), (f(.24) + .004, .24), (.088, .262), (.086, .285), (.081, .285), (.083, .26), (f(.24), .236), (f(.2) - .004, .2)], g, 20, True), lat([(0, .285), (.09, .285), (.092, .295), (.06, .315), (.018, .322), (.014, .335), (.026, .35), (.026, .366), (.014, .378), (0, .38)], g, 18)]
-    o += [mv(G.box(.03, .03, .03, .005, 1, "Glass#ffd9b0"), rnd(-.065, .065), rnd(-.065, .065), .205, rnd(0, 90), rnd(-30, 30)) for _ in range(n(7, 16))]
-    return o + tap(br, -.112, .055)
+    g, t, br, k = "Glass#eef6f4", "Plastic#e8741c", BRASS, 22
+    p = [(.118, .012), (.126, .03), (.131, .1), (.133, .18), (.13, .225), (.122, .248), (.098, .27), (.086, .28)]
+    f = rad(p)
+    flute = lambda u: 1 - .045 * abs(cos(u * k * PI)) ** 1.5  # noqa: E731
+    tea = g0.sheet(lambda u, v: ((f(.02 + .18 * v) - .007) * flute(u) * cos(2 * PI * u), (f(.02 + .18 * v) - .007) * flute(u) * sin(2 * PI * u), .02 + .18 * v), n(k * 2, k * 6), n(3, 8), .002, t)
+    jar = g0.sheet(lambda u, v: (f(.012 + .262 * v) * (flute(u) if v < .9 else 1) * cos(2 * PI * u), f(.012 + .262 * v) * (flute(u) if v < .9 else 1) * sin(2 * PI * u), .012 + .262 * v), n(k * 2, k * 6), n(6, 14), .003, g)
+    o = [tea, jar, cyl(.12, .002, z=.199, m=t, s=n(k, 40)), lat([(0, 0), (.115, 0), (.122, .006), (.118, .014), (0, .016)], g, 24), lat([(.084, .276), (.09, .278), (.09, .292), (.096, .294), (.096, .3), (.08, .3), (.08, .28)], g, 24, True)]
+    o += [lat([(0, .3), (.094, .3), (.098, .305), (.09, .316), (.06, .33), (.026, .336), (.018, .342), (.016, .35), (.028, .358), (.032, .368), (.028, .377), (.012, .382), (0, .382)], g, 20)]
+    for _ in range(n(9, 20)):
+        a, q = rnd(0, 6.28), .1 * rnd(0, 1) ** .5
+        o.append(mv(G.box(.034, .03, .03, .006, 1, "Glass#ffe2bd"), q * cos(a), q * sin(a), .204, rnd(0, 90), rnd(-35, 35), rnd(-25, 25)))
+    return o + tap(br, -.126, .055, 1.15)
 
 
 def tap(m, y, z, s=1.):
@@ -847,53 +963,91 @@ def tap(m, y, z, s=1.):
 
 
 def leafpacket():
-    m, t = "Blade#2f7a35", "Straw#efd9a0"
-    a, h = .075, .115
-    B4 = [(-a, -a * .8, 0), (a, -a * .8, 0), (a * .95, a * .8, 0), (-a * .95, a * .8, 0)]
-    top = np.array((.0, 0, h))
-    o = []
-    for i in range(4):
-        p, q = np.array(B4[i]), np.array(B4[(i + 1) % 4])
+    t, o, a, h = "Straw#e6cf96", [], .078, .116
+    G4 = ("Plastic#4a7a2c", "Plastic#3c6a24", "Plastic#578838", "Plastic#437228", "Plastic#355f20")
+    top = np.array((0., 0., h))
+    for i in range(4):                                           # every side is made of leaf strips that overlap, folded round the foot
+        A = [(-a, -a * .85, 0), (a, -a * .85, 0), (a, a * .85, 0), (-a, a * .85, 0)]
+        p, q = np.array(A[i]), np.array(A[(i + 1) % 4])
         no = np.cross(q - p, top - p)
         no /= np.linalg.norm(no)
-        g = g0.sheet(lambda u, v, p=p, q=q, no=no: tuple((p + (q - p) * u) * (1 - v) + top * v + no * (.006 * sin(PI * u) * (1 - v) + .0008 * sin(u * 60) * (1 if hd() else 0) * (1 - v))), n(4, 26), n(3, 8), .002, m)
-        g.smooth = 60
-        o.append(g)
-    o += [G.box(a * 2, a * 1.6, .004, 0, 1, m, True)]
-    k = lambda x, y, z: tuple(np.array((x, y, z)) * 1.0)  # noqa: E731
-    f = lambda t, s=1: a * (1 - t) + .004  # noqa: E731
-    z = .055
-    o += [rod([k(-f(z / h), -f(z / h) * .8, z), k(f(z / h), -f(z / h) * .8, z), k(f(z / h), f(z / h) * .8, z), k(-f(z / h), f(z / h) * .8, z)], .003, t, 4, True)]
-    y = lambda q: -(a * .8 * (1 - q / h)) - .007  # noqa: E731
-    o += [rod([k(x0, y(z0), z0), k(0, y(z) - .003, z), k(x1, y(z1), z1)], .0028, t, 4) for x0, z0, x1, z1 in ((-.012, .09, .02, .008), (-.045, .062, .055, .04), (-.02, .098, .035, .02))]
-    return o + [G.sphere(.007, 8, 5, t).move(0, y(z) - .005, z)] + ([petal(.05, .016, m, .0015).rot("Y", 100 * e).move(0, -a * .8 - .004, .01) for e in (-1, 1)] if hd() else [])
+        for j in range(5):
+            u0, u1 = j / 5 - .012, (j + 1) / 5 + .012
+            def fn(u, v, u0=u0, u1=u1, j=j):
+                x = u0 + (u1 - u0) * u
+                e = max(0, min(1, x))
+                fold = .010 * sin(PI * e) * (1 - v) ** .6 + .0016 * (1 - u) + (.0007 * sin(x * 150) if hd() else 0)
+                return tuple((p + (q - p) * e) * (1 - v) + top * v + no * (fold * (1 - v ** 3) + .001))
+            g = g0.sheet(fn, n(2, 10), n(4, 10), .0016, G4[(j + i) % 5])
+            g.smooth = 50
+            o.append(g)
+        c = p * .96
+        o += [g0.sheet(lambda u, v, c=c, j=j: tuple(np.array((c[0] * (1 - .30 * v), c[1] * (1 - .30 * v), .004 + .034 * v)) + np.array((-c[1], c[0], 0)) / a * (.028 * (u - .5) * (1 - v)) + np.array((c[0], c[1], 0)) * .07 * (1 - v)), n(2, 5), n(2, 5), .0016, G4[j]) for j in (i,)]
+    o += [G.box(a * 1.9, a * 1.6, .004, 0, 1, G4[1], True)]
+    R_ = lambda z: 1 - z / h  # noqa: E731
+    flat_ = [(-.0006, -.005), (.0012, -.005), (.0012, .005), (-.0006, .005)]
+    for e in (-1, 1):
+        o.append(rod([(-a * R_(.052 + e * .003) * .99 - .001, -a * .85 * R_(.052), .052 + e * .003), (-a * .5, -a * .85 * R_(.05) - .0135, .051 + e * .0025), (0, -a * .85 * R_(.05) - .016, .05 + e * .002), (a * .5, -a * .85 * R_(.05) - .0135, .05 + e * .003), (a * R_(.05) + .001, -a * .85 * R_(.05), .05 + e * .004), (a * R_(.05) + .012, 0, .05), (a * R_(.05), a * .85 * R_(.05) + .001, .05), (0, a * .85 * R_(.05) + .0135, .05), (-a * R_(.05), a * .85 * R_(.05) + .001, .05), (-a * R_(.05) - .012, 0, .05)], .004, t, 4, True, sec=flat_))
+    y = lambda z: -a * .85 * R_(z) - .013 * R_(z) ** .5 - .003  # noqa: E731
+    for x0, z0, x1, z1 in ((-.014, .088, .012, .012), (-.022, .083, .03, .022), (0, .05, .006, .006)):
+        o.append(rod([(x0, y(z0), z0), (x0 * .4, y((z0 + .05) / 2), (z0 + .05) / 2 + .004), (0, y(.05) - .003, .05), (x1 * .6, y((z1 + .05) / 2) - .002, (z1 + .05) / 2), (x1, y(z1) - .002, z1)], .004, t, 4, sec=[(-.005, -.0008), (.005, -.0008), (.005, .001), (-.005, .001)]))
+    return o + [G.sphere(.0075, 9, 6, t, .8).move(0, y(.05) - .004, .05)]
 
 
 def redstool(c="c4231f"):
-    m = PL + c
-    s = lambda z, w: [(x, y, z) for x, _, y in g0.superellipse(0, 0, w, w, 8, n(16, 36))]  # noqa: E731
-    o = [g0.loft([s(.4, .3), s(.425, .3), s(.445, .27), s(.45, .24)], m)]
+    m, H = PL + c, .42
+    s = lambda z, w: [(x, y, z) for x, _, y in g0.superellipse(0, 0, w, w, 7, n(20, 44))]  # noqa: E731
+    o = [g0.loft([s(.405, .3), s(.425, .31), s(.44, .3), s(.448, .275), s(.443, .25), s(.443, .1)], m)]
+    k = n(4, 9)
+    hole = [(.58 - .2 * (1 - cos(t)), .24 + .09 * sin(t)) for t in np.linspace(0, PI / 2, k)]
+    side = [(-1, 0), (-.56, 0), (-.56, .05), *[(-x, z) for x, z in hole], *hole[::-1], (.56, .05), (.56, 0), (1, 0), (1, H), (-1, H)]
     for a in (0, 90, 180, 270):
-        q = [poly([(-.18, 0), (-.125, 0), (-.1, .2), (-.075, .245), (.075, .245), (.1, .2), (.125, 0), (.18, 0), (.143, .41), (-.143, .41)], .012, m), bx(0, 0, .12, .25, .012, .035, m), *[bx(e * .165, -.006, 0, .05, .03, .012, m) for e in (-1, 1)]]
-        o += mv(mv(q, rx=-6.2), 0, -.182, 0, a)
-    return o + [bx(.055 * (1 if i % 2 else .8), 0, .449, .06, .012, .004, m).rot("Z", 45 * i) for i in range(8)] + [ring(.02, .004, m, .45, 10)]
+        q = [frame(side, 0, H, .19, .15, m, .009), rod([(.19 - .012, -.19 + .012, 0), (.15 - .012, -.15 + .012, H)], .013, m, n(6, 9))]
+        rim = [(-.56, .0), (-.56, .05), *[(-x, z) for x, z in hole], *hole[::-1], (.56, .05), (.56, 0)]
+        w = lambda z: .19 - .04 * z / H  # noqa: E731
+        q += [rod([(x * w(z), -w(z) - .001, z) for x, z in rim], .004, m, n(3, 5)), *[bx(e * .15, -.192, 0, .1, .02, .012, m, .002) for e in (-1, 1)], *[bx(e * .192, -.15, 0, .02, .1, .012, m, .002) for e in (1,)]]
+        o += mv(q, r=a)
+    for i in range(12):                                          # slots in the seat, in a fan
+        a = 30 * i + 15
+        o += mv(bx(.073 if i % 3 else .085, 0, .4425, .05 if i % 3 else .07, .009, .0015, PL + "3a0d0b"), r=a)
+    return o + [cyl(.014, .0015, 0, 0, .4428, PL + "3a0d0b", 12), ring(.02, .003, m, .443, 16)]
 
 
 def iceshaver():
-    p, r, i = PM + "e78aa8", PM + "a83a35", "Steel#8d9194"
-    o = [bx(0, 0, 0, .3, .28, .02, p, .005), bx(0, 0, .03, .26, .24, .012, p), *[bx(a * .13, b * .12, 0, .04, .04, .02, DARK) for a in (-1, 1) for b in (-1, 1)]]
+    p, r, i, o = PM + "d98aa0", PM + "a8403a", "Steel#8d9194", []
+    L = lambda z: np.interp(z, [0, .2, .42, .6], [1.0, .84, .76, .7])  # noqa: E731
+    X, Y = .145, .12
+    at = lambda a, b, z: (a * X * L(z), b * Y * L(z), z)  # noqa: E731
     for a in (-1, 1):
-        for b in (-1, 1):
-            o.append(rod([(a * .135, b * .12, .02), (a * .115, b * .09, .28), (a * .11, b * .06, .5)], .013, p, 6))
-        for q in range(n(2, 5)):
-            o += mv(ring(.022, .004, p, 0, 10, 4, "X"), a * .112, 0, .3 + .19 * q / n(2, 5))
-        o += [rod([(a * .113, -.08, .28), (a * .113, .08, .28)], .008, p), rod([(a * .112, -.07, .3), (a * .112, .06, .48)], .005, p), rod([(a * .112, .07, .3), (a * .112, -.06, .48)], .005, p)]
-    o += [bx(0, 0, .24, .24, .2, .014, p), bx(0, 0, .48, .26, .16, .03, p, .008), g0.loft([[(-.11, y, .48), (.11, y, .48), (.09, y, .56), (.05, y, .6), (-.05, y, .6), (-.09, y, .56)] for y in (-.07, .07)], p)]
-    o += [cyl(.036, .004, 0, -.075, .535, PM + "f2ece0", 16, ax="Y").move(0, -.004, 0), *mv(lotus(.03, PM + "2f6fb5", PM + "c4342c", 2, .001), 0, -.081, .515)]
-    o += [cyl(.014, .34, z=.4, m=i, s=10), *([ring(.015, .003, i, .6 + .012 * q, 10) for q in range(8)] if hd() else []), cyl(.045, .05, z=.36, m=i, s=14), ring(.075, .009, r, .74, 18), *[rod([(0, 0, .73), (.075 * cos(a), .075 * sin(a), .74)], .006, r, 4) for a in np.arange(4) * PI / 2]]
-    o += [*mv([ring(.13, .011, r, 0, 22, 5, "X"), *[rod([(0, 0, 0), (0, .13 * cos(a), .13 * sin(a))], .007, r, 4) for a in np.arange(5) * 2 * PI / 5], cyl(.022, .04, -.02, 0, 0, i, 10, ax="X"), cyl(.007, .05, 0, -.09, -.09, i, 6, ax="X"), lat([(0, 0), (.014, .004), (.02, .04), (.016, .08), (0, .085)], "Wood#8a5230", 10).rot("Y", 90).move(.045, -.09, -.09)], .17, 0, .48), rod([(.05, 0, .48), (.17, 0, .48)], .012, i, 8)]
-    ice = lambda R_, z, k: [lat([(0, z), (R_, z), (R_ * .8, z + R_ * .35), (R_ * .3, z + R_ * .7), (0, z + R_ * .75)], "Glass#f4fafc", 14)] + [mv(G.box(.016, .016, .016, 0, 1, "Glass#f8fcfe"), R_ * .7 * cos(q) * rnd(0, 1), R_ * .7 * sin(q) * rnd(0, 1), z + R_ * .5, q * 50, 30) for q in range(k)]  # noqa: E731
-    return o + ice(.075, .255, n(6, 24)) + ice(.09, .075, n(6, 24)) + [lat([(0, .042), (.07, .042), (.11, .085), (.115, .085), (.075, .036), (0, .036)], "Steel#c9ccca", 18)]
+        for b in (-1, 1):                                        # four cast legs, flared at the foot
+            o += [rod([at(a, b, z) for z in (.02, .2, .42, .54)], .016, p, 4, sec=[(-.016, -.013), (.016, -.013), (.016, .013), (-.016, .013)]), bx(a * .148, b * .123, 0, .05, .046, .018, DARK, .004), g0.loft([[(a * .146 + x * w, b * .121 + y * w, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for z, w in ((.016, .025), (.03, .025), (.06, .015))], p)]
+        # open-work cheeks left and right
+        q = [rod([(0, -.07, z), (0, .07, z)], .006, p) for z in (.3, .36, .42)]
+        for y in np.linspace(-.05, .05, n(3, 4)):
+            for z in (.33, .39):
+                q += [ring(.021, .0035, p, 0, 12, 4, "X").move(0, y, z)] + [petal(.02, .012, p, .004).rot("Y", a2).rot("Z", 90).move(0, y, z) for a2 in (45, 135, 225, 315)]
+        o += mv(q, a * .112)
+    for z, w in ((.03, .97), (.25, .84)):                        # bottom tray frame, shelf
+        o += [bx(0, e * Y * w, z, 2 * X * w, .02, .022, p, .003) for e in (-1, 1)] + [bx(e * X * w, 0, z, .02, 2 * Y * w, .022, p, .003) for e in (-1, 1)]
+    o += [bx(0, 0, .25, .22, .18, .01, p), bx(0, 0, .03, .25, .2, .008, p)]
+    k = n(7, 16)
+    arch = [(-.118, .42), (-.1, .42), *[(.085 * -cos(t), .42 + .035 * sin(t)) for t in np.linspace(.1, PI - .1, k)], (.1, .42), (.118, .42), (.112, .55), (.085, .59), (.06, .6), (-.06, .6), (-.085, .59), (-.112, .55)]
+    for e in (-1, 1):                                            # arched head with scrolls and the painted plate
+        o.append(poly(arch, .014, p, .003, e * .085))
+        o += mv([ring(.018, .004, p, 0, 12, 4, "Y").move(s * .082, 0, .5 + dz) for s in (-1, 1) for dz in (-.02, .028)] + [petal(.045, .016, p, .006).rot("Y", s * a2).move(s * .05, 0, .5) for s in (-1, 1) for a2 in (70, 110)], 0, e * .0925)
+    o += [bx(0, 0, .585, .15, .17, .018, p, .005), *[bx(s * .104, 0, .43, .012, .16, .14, p, .004) for s in (-1, 1)], cyl(.052, .008, 0, -.1, .525, p, 24, ax="Y"), cyl(.045, .003, 0, -.1025, .525, PM + "efe2cc", 24, ax="Y")]
+    o += mv([art("ice_red", PM + "b8382c", .0015), art("ice_blue", PM + "3a84b4", .0018)], 0, -.1025, .525)
+    o += [cyl(.014, .42, z=.32, m="Steel#3a3836", s=10), *[ring(.0145, .003, "Steel#3a3836", .6 + .012 * q, 12) for q in range(n(0, 11))], lat([(0, .335), (.05, .335), (.052, .34), (.052, .36), (.02, .368), (.02, .4), (0, .4)], "Steel#b0b3b2", 20), cyl(.03, .02, z=.598, m=p, s=16)]
+    w = [ring(.14, .012, "Steel#6e6a68", 0, 28, 6, "X"), ring(.128, .006, r, 0, 28, 4, "X"), *[rod([(0, .02 * cos(a), .02 * sin(a)), (0, .07 * cos(a + .12), .07 * sin(a + .12)), (0, .128 * cos(a), .128 * sin(a))], .009, r, n(4, 7), taper=lambda t: 1.25 - .5 * t) for a in np.arange(5) * 2 * PI / 5 + .3], cyl(.026, .03, -.015, 0, 0, r, 14, ax="X"), cyl(.012, .034, -.017, 0, 0, i, 8, ax="X")]
+    w += [cyl(.007, .06, 0, -.06, -.115, i, 7, ax="X"), lat([(0, 0), (.012, .002), (.018, .03), (.02, .06), (.014, .088), (0, .092)], "Wood#8a5230", 12).rot("Y", 90).move(.03, -.06, -.115)]
+    o += mv(w, .178, 0, .5) + [cyl(.012, .12, .08, 0, .5, i, 10, ax="X"), cyl(.03, .02, .12, 0, .5, p, 14, ax="X")]
+    def ice(R_, z, k):
+        q = [lat([(0, z), (R_, z), (R_ * .82, z + R_ * .3), (R_ * .5, z + R_ * .58), (R_ * .15, z + R_ * .72), (0, z + R_ * .74)], "Clay#eef4f6", 16)]
+        for _ in range(k):
+            a, e = rnd(0, 6.28), rnd(.05, .97)
+            q.append(mv(G.box(rnd(.006, .016), .01, rnd(.006, .014), 0, 1, "Clay#ffffff" if rnd(0, 1) < .7 else "Glass#f4fafc"), R_ * e * cos(a), R_ * e * sin(a), z + R_ * .74 * (1 - e ** 1.5), rnd(0, 90), rnd(-60, 60), rnd(-60, 60)))
+        return q
+    return o + ice(.075, .262, n(16, 130)) + ice(.088, .08, n(16, 160)) + [lat([(0, .044), (.07, .044), (.098, .06), (.108, .088), (.113, .09), (.113, .084), (.102, .056), (.072, .038), (0, .038)], "Steel#b9bcba", 22)]
 
 
 def ricesack():
@@ -928,30 +1082,37 @@ def fishtrap():
 # ---------------------------------------------------------------- 041-060 at home
 
 def rattanchair():
-    m, l, o = "Wood#c98d42", "Straw#dfb56a", []  # noqa: E741
-    r = lambda p, a=.014: rod(p, a, m, n(5, 9))  # noqa: E731
-    sx, seat = .29, .36
+    m, l, o = "Wood#a8753a", "Straw#c89c5c", []  # noqa: E741
+    r = lambda p, a=.0165: rod(p, a, m, n(6, 10))  # noqa: E731
+    seat = .37
     for s in (-1, 1):
-        o += [r([(s * .27, -.27, 0), (s * .27, -.26, .2), (s * .27, -.27, seat)], .018), r([(s * .25, .27, 0), (s * .25, .25, seat), (s * .24, .33, .7)], .018)]
-        for d in (0, .03):                                       # double arm hoops from the front leg over to the back
-            o.append(r([(s * (.29 + d), -.27, .3), (s * (.31 + d), -.3, .5), (s * (.32 + d), -.2, .62), (s * (.32 + d), 0, .64), (s * (.3 + d), .2, .66 + d), (s * .25, .34, .74 + d)], .013))
-        o += [r([(s * .27, -.27, .06), (s * .2, -.27, .17), (s * .08, -.27, .27), (0, -.27, .29)], .011), r([(s * .27, -.25, .05), (s * .265, -.12, .2), (s * .26, 0, .27), (s * .255, .12, .2), (s * .25, .25, .05)], .011)]
-    o += [r([(-.29, -.28, z), (.29, -.28, z)], .015) for z in (seat - .05, seat)] + [r([(s * .28, -.28, seat), (s * .26, .27, seat)], .015) for s in (-1, 1)] + [r([(-.26, .27, seat), (.26, .27, seat)], .015), r([(-.26, 0, .13), (.26, 0, .13)], .011), r([(0, -.26, .13), (0, .26, .13)], .011)]
-    back = lambda q, w=1: (.27 * w * cos(q), .3 + .1 * sin(q) * w, seat + .06 + .5 * w * sin(q))  # noqa: E731
-    o += [r([back(q, w) for q in np.linspace(-.05, PI + .05, n(9, 20))], .013) for w in (1, 1.07, .72)]
-    for i in range(n(9, 15)):
-        x = -.23 + .46 * i / n(8, 14)
-        h = .5 * math.sqrt(max(.02, 1 - (x / .27) ** 2))
-        o.append(r([(x * .92, .29, seat), (x, .3 + .1 * h * 2 * .9, seat + .06 + h)], .006))
-    f = "Fabric#24406e"
-    s = lambda z, w, d: [(x, y - .01, z) for x, _, y in g0.superellipse(0, 0, w, d, 5, n(16, 40))]  # noqa: E731
-    o.append(g0.loft([s(.37, .46, .44), s(.385, .53, .51), s(.43, .54, .52), s(.465, .52, .5), s(.48, .4, .38)], f))
-    o += [bx(rnd(-.22, .22), -.22 + .055 * i, .4775 if abs(i - 4) < 3 else .4735, rnd(.05, .12), .006, .003, "Fabric#dfe6ee") for i in range(n(5, 9)) for _ in range(n(1, 3))]
-    if hd():
-        for s_ in (-1, 1):                                       # cane binding at the joints
-            for p in ((s_ * .27, -.268, .28), (s_ * .27, -.268, .1), (s_ * .25, .262, .1), (s_ * .27, -.27, seat - .02)):
-                o += [mv(ring(.02, .0035, l, 0, 9, 4), p[0], p[1], p[2] + .007 * k) for k in range(5)]
-    return o
+        o += [r([(s * .27, -.27, 0), (s * .265, -.265, seat)], .0195), r([(s * .25, .27, 0), (s * .245, .25, seat), (s * .25, .29, .5)], .0195)]
+        for d in (0, .034, .068):                                # three canes side by side: front leg, big hoop, over into the back
+            x = .275 + d * .75
+            o.append(r([(s * (x + .005), -.275, .1 if d < .05 else .2), (s * (x + .01), -.29, .3), (s * (x + .025), -.335, .45), (s * (x + .03), -.33, .57), (s * (x + .03), -.25, .645 + d * .2), (s * (x + .025), -.1, .655 + d * .4), (s * (x + .01), .08, .65 + d * .8), (s * (x - .01), .23, .71 + d), (s * (x - .045), .33, .8 + d * 1.1)], .015))
+        o += [r([(s * .262, -.262, .04), (s * .2, -.27, .17), (s * .1, -.275, .245), (0, -.277, .265)], .012), r([(s * .258, -.24, .05), (s * .258, -.12, .2), (s * .256, 0, .25), (s * .255, .12, .2), (s * .25, .24, .05)], .012)]
+        o += [r([(s * .262, -.25, .12), (s * .25, .25, .12)], .0125)]
+    o += [r([(-.285, -.28, z), (.285, -.28, z)], .0155) for z in (seat - .07, seat - .03, seat + .01)] + [r([(s * .278, -.28, seat - .01), (s * .262, .27, seat - .01)], .016) for s in (-1, 1)] + [r([(-.25, .27, seat), (.25, .27, seat)], .015), r([(-.25, -.02, .12), (.25, -.02, .12)], .012), r([(-.25, -.26, .12), (.25, -.26, .12)], .012), r([(-.245, .255, .12), (.245, .255, .12)], .012)]
+    # the back is a round arch of three canes that curves about the sitter, uprights, two cross bands
+    def back(x, z, off=0):
+        return (x, .255 + .13 * (z - seat) / .55 - .55 * x * x + off, z)
+    for w, h in ((.262, .93), (.290, .962), (.316, .99)):
+        o.append(r([back(w * cos(t), seat + .22 + (h - seat - .22) * sin(t)) for t in np.linspace(0, PI, n(12, 26))], .0145))
+    for i in range(11):
+        x = -.225 + .45 * i / 10
+        top = seat + .22 + (.93 - seat - .22) * math.sqrt(max(.02, 1 - (x / .262) ** 2))
+        o.append(r([back(x, z) for z in np.linspace(seat, top, n(3, 6))], .0085))
+    o += [r([back(x, z, -.012) for x in np.linspace(-.25, .25, n(6, 14))], .0095) for z in (.56, .6, .76, .79)]
+    f = "Fabric#26395c"
+    sq = lambda z, w, d: [(x, y - .01, z) for x, _, y in g0.superellipse(0, 0, w, d, 5, n(20, 44))]  # noqa: E731
+    g = g0.loft([sq(.385, .47, .45), sq(.4, .535, .51), sq(.44, .55, .525), sq(.475, .53, .505), sq(.49, .47, .44), sq(.497, .3, .28)], f)
+    g.smooth = 70
+    o += [g, rod(sq(.437, .552, .527), .0045, "Fabric#1c2a46", 4, True)]
+    for _ in range(n(16, 60)):                                   # ikat dashes
+        x, y, h = rnd(-.2, .2), rnd(-.2, .18), rnd(.02, .07)
+        o.append(bx(x, y, .4945 - .1 * max(abs(x) - .13, abs(y) - .13, 0) ** 1.3, h, .0035, .0035, "Fabric#aab4c4"))
+    J = [(s * .266, -.268, z) for s in (-1, 1) for z in (.12, seat - .05)] + [(s * .25, .26, .12) for s in (-1, 1)] + [(s * .285, -.3, .31) for s in (-1, 1)]
+    return o + [mv(ring(.0235, .004, l, 0, n(10, 12), 4), p[0], p[1], p[2] + .0075 * (k - 2)) for p in J for k in range(n(3, 6))]
 
 
 def turnedleg(h, m, r=.035):
@@ -1029,13 +1190,16 @@ def retrotv():
 
 
 def radio():
-    w, c, d, o = "Wood#7a3a20", PL + "dcc48c", PL + "1c1b1a", []
-    se = lambda y, a, b: [(x, y, z) for x, _, z in g0.superellipse(0, .105, a, b, 7, n(18, 44))]  # noqa: E731
-    o += [g0.loft([se(-.055, .35, .19), se(-.045, .36, .2), se(.045, .36, .2), se(.055, .35, .19)], w), bx(0, -.06, .02, .335, .012, .17, c, .004), bx(-.01, -.068, .135, .3, .006, .042, d)]
-    o += [bx(-.055, -.07, .034 + .0085 * i, .2, .006, .0045, PL + "b99d62") for i in range(n(7, 11))]
-    o += [cyl(.03, .02, .105, -.086, .083, c, 18, ax="Y"), cyl(.022, .004, .105, -.09, .083, BRASS, 16, ax="Y")] + mv([bx(-.1 + .02 * i, 0, 0, .0015, .001, .006 if i % 2 else .01, PM + "e8e0c8") for i in range(11)], 0, -.0715, .143) + mv(text("88 92 96 100", .012, PM + "e8e0c8", .02, .166), 0, -.0715, 0) + mv(text("MW", .012, PM + "e8e0c8", -.13, .16), 0, -.0715, 0) + [bx(.03, -.072, .137, .002, .001, .036, PL + "d9341c")]
-    o += [rod([(-.15, 0, .2), (-.14, 0, .245), (0, 0, .258), (.14, 0, .245), (.15, 0, .2)], .011, "Leather#5a2f1c", 6, sec=[(-.014, -.006), (.014, -.006), (.014, .006), (-.014, .006)])] + [bx(s * .15, 0, .195, .02, .035, .03, BRASS, .003) for s in (-1, 1)]
-    return o + [cyl(.01, .012, a * .14, b * .035, 0, d, 7) for a in (-1, 1) for b in (-1, 1)]
+    w, c, d, o = "Wood#6a3a22", PL + "c9a96e", PL + "1c1a18", []
+    se = lambda y, a, b, k=8: [(x, y, z) for x, _, z in g0.superellipse(0, .1, a, b, k, n(20, 48))]  # noqa: E731
+    o += [g0.loft([se(-.058, .35, .19), se(-.05, .362, .2), se(.05, .362, .2), se(.058, .35, .19)], w)]
+    o += [g0.loft([[(x, y, z + .1) for x, _, z in g0.superellipse(0, 0, a, b, 9, n(20, 48))] for y, a, b in ((-.055, .346, .184), (-.0655, .346, .184), (-.0675, .338, .176), (-.0655, .33, .168), (-.062, .33, .168))], c), bx(0, -.0705, .134, .316, .006, .046, d, .004), bx(0, -.0735, .138, .305, .002, .038, PL + "0e0d0c")]
+    o += [bx(-.055, -.066, .026, .21, .002, .098, PL + "3a2c1a")] + [bx(-.055, -.069, .0275 + .0098 * i, .21, .007, .0062, PL + "d4b980", .001) for i in range(10)]
+    o += [lat([(0, 0), (.036, 0), (.036, .004), (.03, .006), (.029, .018), (.026, .021), (0, .021)], d, 24).rot("X", 90).move(.108, -.066, .085), lat([(0, 0), (.0245, 0), (.023, .002), (0, .002)], BRASS, 22).rot("X", 90).move(.108, -.087, .085), *[mv(bx(.0295, 0, 0, .002, .016, .003, PL + "2c2a28"), .108, -.0775, .085, ry=a) for a in range(0, 360, n(45, 12))], bx(.108, -.07, .027, .03, .005, .011, d, .002), bx(.108, -.0735, .029, .014, .004, .006, c, .001)]
+    y = -.0747
+    o += mv([bx(-.1 + .012 * i, 0, 0, .0013, .0008, .006 if i % 3 else .01, PM + "e8e0c8") for i in range(20)], 0, y, .143) + mv(text("53 60 70 90 110 130", .011, PM + "e8e0c8", .022, .165), 0, y, 0) + mv(text("MW", .012, PM + "e8e0c8", -.128, .165), 0, y, 0) + [bx(.02, y - .001, .14, .0022, .0012, .034, PL + "e04a1f*")]
+    o += [rod([(-.158, 0, .208), (-.15, 0, .242), (-.13, 0, .256), (0, 0, .266), (.13, 0, .256), (.15, 0, .242), (.158, 0, .208)], .011, "Plastic#5a3022", 6, sec=[(-.02, -.006), (.02, -.006), (.022, 0), (.018, .008), (-.018, .008), (-.022, 0)])] + [g for s in (-1, 1) for g in (bx(s * .158, 0, .196, .006, .044, .036, "Steel#8a7a60", .002), cyl(.006, .004, s * .162 - .002, 0, .214, BRASS, 10, ax="X"))]
+    return o + [cyl(.01, .012, a * .14, b * .035, -.008, d, 8) for a in (-1, 1) for b in (-1, 1)]
 
 
 def telephone():
@@ -1065,60 +1229,56 @@ def wallclock():
 
 
 def ricecooker():
-    c, d, o = PM + "f0ead8", PL + "2a2826", []
-    p = [(0, .02), (.12, .02), (.132, .03), (.138, .06), (.138, .18), (.132, .19), (0, .19)]
-    o += [lat(p, c, 24), lat([(0, .19), (.142, .19), (.146, .196), (.138, .206), (.1, .226), (.04, .236), (0, .237)], "Steel#d0d3d3", 24), lat([(0, .236), (.018, .238), (.015, .25), (.034, .256), (.034, .266), (0, .27)], d, 14)]
-    o += [rod([(e * .135, -.035, .165), (e * .172, -.03, .168), (e * .175, 0, .169), (e * .172, .03, .168), (e * .135, .035, .165)], .009, d, 7) for e in (-1, 1)] + [cyl(.014, .025, .1 * cos(a), .1 * sin(a), 0, d, 8) for a in (.8, 2.35, 3.95, 5.5)]
-    o += [bx(0, -.14, .03, .05, .02, .062, d, .004), bx(0, -.153, .045, .02, .012, .012, PL + "e4dfd0", .002), bx(0, -.151, .076, .016, .002, .004, PL + "ff3a1f*")]
-    f = rad(p)
-    for a in (-52, 52, 180):
-        q = mv(flower(.026, PL + "d9384a", t=.0012), 0, 0, .12) + mv(flower(.014, PL + "e8707a", t=.0012), .03, 0, .148) + [petal(.026, .013, PM + "4f8f4a", .001).rot("Y", b).move(x, 0, z) for x, z, b in ((.02, .1, 120), (-.022, .13, -60), (-.02, .1, -120), (.012, .15, 20))]
-        o += mv(wrap(q, f), r=a)
+    c, d, o = PM + "dcd3bd", PL + "24211f", []
+    p = [(0, .018), (.105, .018), (.126, .028), (.136, .05), (.139, .08), (.139, .178), (.134, .188), (0, .188)]
+    al = "Steel#c4c6c5"
+    o += [lat(p, c, 28), lat([(0, .186), (.146, .186), (.15, .19), (.15, .2), (.143, .205), (.13, .203), (.128, .21), (.124, .22), (.1, .234), (.055, .244), (0, .247)], al, 28), lat([(0, .244), (.034, .246), (.034, .25), (.018, .254), (.016, .262), (.026, .268), (.033, .272), (.032, .28), (0, .284)], d, 18)]
+    for e in (-1, 1):
+        o += [bx(e * .15, 0, .158, .045, .05, .026, d, .008), bx(e * .172, 0, .15, .018, .07, .022, d, .006)]
+    o += [cyl(.016, .026, .1 * cos(a), .1 * sin(a), 0, d, 10, .013) for a in (.8, 2.35, 3.95, 5.5)]
+    o += [bx(0, -.14, .035, .054, .02, .082, d, .006), bx(0, -.1505, .045, .036, .004, .03, PL + "0f0e0d", .002), bx(0, -.155, .056, .02, .012, .01, PL + "cdbf9f", .002), bx(0, -.1515, .088, .016, .002, .004, PL + "c83a24*")]
+    f, red, gr = rad(p), PL + "c24a50", PM + "5f8a4a"
+    for a in (-62, 0, 62, 118, 180, 240):
+        x0 = .0
+        q = mv([art("hibiscus", red, .0011, n(.03, .015)), art("hibiscus_leaf", gr, .0009, n(.03, .015)), *mv(flower(.006, PL + "e8c86a", "Plastic#e8c86a", 5, .8, .0019), -.0725, 0, .1375), *[mv(petal(.027, .0035, PL + "e0a09a", .0016), -.0725, 0, .1375) for _ in (0,)], *[mv(petal(.026, .0035, PL + "e0a09a", .0016).rot("Y", 72 * i), -.0725, 0, .1375) for i in range(1, 5)]], x0)
+        if a == 0:
+            continue
+        o += mv(wrap(q, f), r=a + 30)
     return o
 
 
 def tiffin():
-    g, s, o = PM + "a9cf8f", "Steel#9a9d9b", []
+    g, s, d, o = PM + "9db98a", "Steel#8a8d8b", "Steel#4a4640", []
     for i in range(3):
-        z = .012 + .062 * i
-        o += [lat([(0, z), (.07, z), (.075, z + .006), (.075, z + .056), (.079, z + .058), (.079, z + .062), (0, z + .062)], g, 22), ring(.0785, .002, PM + "5a5044", z + .06, 22)]
-    o += [lat([(0, .198), (.079, .198), (.079, .206), (.068, .222), (.03, .234), (0, .236)], g, 22), lat([(0, 0), (.076, 0), (.077, .012), (0, .012)], g, 20)]
+        z = .012 + .064 * i
+        o += [lat([(0, z), (.069, z), (.075, z + .005), (.0765, z + .014), (.076, z + .05), (.0765, z + .056), (.0805, z + .058), (.081, z + .061), (.0795, z + .064), (0, z + .064)], g, 26), ring(.0808, .0013, d, z + .0605, 26), ring(.0765, .0012, d, z + .004, 26)]
+    o += [lat([(0, .204), (.08, .204), (.0805, .208), (.077, .213), (.062, .224), (.046, .2285), (.044, .233), (.02, .235), (0, .235)], g, 26), lat([(0, 0), (.072, 0), (.074, .004), (.074, .012), (0, .012)], g, 24)]
     for e in (-1, 1):
-        o += [bx(e * .083, 0, .01, .005, .014, .23, s), *[bx(e * .083, 0, z, .012, .022, .01, s) for z in (.05, .115, .178)], rod([(e * .083, 0, .235), (e * .07, 0, .262), (e * .056, 0, .275), (e * .062, 0, .3), (e * .055, 0, .318)], .004, s, 6)]
-    return o + [cyl(.01, .11, -.055, 0, .318, PL + "2a2826", 10, ax="X", bv=.002)]
+        o += [bx(e * .0845, 0, .006, .004, .016, .215, s, .001), *[bx(e * .0855, 0, z, .011, .024, .013, s, .001) for z in (.045, .11, .172)], *[cyl(.004, .004, e * .089 - .002, 0, z + .0065, d, 7, ax="X") for z in (.045, .11, .172)]]
+        o += [rod([(e * .0845, 0, .215), (e * .083, 0, .232), (e * .068, 0, .25), (e * .05, 0, .256), (e * .046, 0, .272), (e * .05, 0, .29), (e * .049, 0, .31)], .004, s, 7), rod([(e * .05, 0, .256), (e * .058, 0, .244), (e * .05, 0, .238)], .0035, s, 6)]
+    return o + [lat([(0, -.055), (.0095, -.053), (.0105, -.03), (.0112, 0), (.0105, .03), (.0095, .053), (0, .055)], PL + "24201d", 14).rot("Y", 90).move(0, 0, .312)]
 
 
 def waterfilter():
-    b, w = "Clay#2f55a0", "Clay#dfe6f0"
-    p = [(0, 0), (.15, 0), (.155, .01), (.15, .03), (.132, .09), (.13, .11), (.135, .13), (.138, .38), (.146, .39), (.146, .4), (0, .4)]
-    o = [lat(p, b, 28), lat([(0, .4), (.15, .4), (.152, .41), (.12, .432), (.06, .45), (.02, .458), (.017, .468), (.026, .48), (.02, .498), (0, .502)], b, 26)] + [ring(r + .0005, .0016, w, z, 30) for r, z in ((.151, .025), (.1325, .1), (.138, .37), (.15, .41))]
-    q = mv(lotus(.075, w, b, 3, .0012), .02, 0, .24) + mv(lotus(.05, w, b, 2, .0012), -.07, 0, .21) + [rod([(.02, 0, .24), (.018, 0, .19), (.03, 0, .15)], .0015, w, 4), rod([(-.07, 0, .21), (-.066, 0, .18), (-.05, 0, .15)], .0015, w, 4)]
-    return o + wrap(q, rad(p)) + tap(BRASS, -.128, .15, 1.25)
+    b, w = "Clay#34528c", "Clay#c3c9d4"
+    p = [(0, 0), (.15, 0), (.155, .008), (.15, .03), (.136, .075), (.13, .09), (.133, .1), (.137, .13), (.138, .38), (.146, .39), (.146, .4), (0, .4)]
+    o = [lat(p, b, 28), lat([(0, .398), (.15, .398), (.154, .404), (.152, .412), (.138, .416), (.125, .428), (.1, .442), (.06, .454), (.022, .459), (.018, .468), (.028, .48), (.026, .494), (.012, .501), (0, .502)], b, 28)]
+    o += [ring(r + .0005, .0014, "Clay#b9ab8c", z, 30) for r, z in ((.1505, .03), (.132, .094), (.137, .128), (.1375, .138), (.138, .368), (.138, .376), (.153, .408))]
+    return o + wrap([art("waterlily", w, .0012, n(.05, .025)), *mv(art("waterlily", w, .0012, n(.05, .025)), .43)], rad(p)) + tap(BRASS, -.133, .135, 1.3)
 
 
 def dragonjar():
-    c, au = "Clay#5a3422", "Clay#e0962e"
-    p = [(0, 0), (.24, 0), (.26, .02), (.33, .2), (.385, .42), (.39, .55), (.36, .68), (.28, .77), (.26, .79), (.285, .81), (.3, .835), (.285, .855), (.25, .85), (.23, .8), (0, .78)]
-    f = rad(p[1:11])
-    o = [lat(p, c, 30)] + [ring(f(z), .005, au, z, 32) for z in (.13, .16, .7)]
-    k = n(34, 90)
-    P = lambda t: (-.62 + 1.5 * t, 0, .46 + .1 * sin(t * 9.5) + .04 * cos(t * 4))  # noqa: E731
-    q = [rod([P(i / k) for i in range(k + 1)], .034, au, 6, sec=[(-.034, -.002), (.034, -.002), (.034, .003), (0, .007), (-.034, .003)], taper=lambda t: min(1, .55 + 4 * t) * (1 - .8 * max(0, t - .35) / .65))]
-    if hd():
-        for i in range(70):                                      # scales and the spine
-            t = .03 + .9 * i / 70
-            a, b = np.array(P(t)), np.array(P(t + .01))
-            ang = math.degrees(math.atan2(b[2] - a[2], b[0] - a[0]))
-            s = 1 - .8 * max(0, t - .35) / .65
-            q += [petal(.022 * s + .006, .016, c, .001).rot("Y", 90 - ang).move(a[0], -.0075, a[2]), petal(.03 * s + .008, .014, au, .004).rot("Y", -ang - 20).move(a[0] - .034 * s * -sin(math.radians(ang)) * -1, 0, a[2] + .03 * s)]
-    x, _, z = P(0)
-    q += mv([poly([(-.12, -.02), (-.1, .015), (-.04, .045), (.02, .05), (.05, .02), (.04, -.02), (-.03, -.012), (-.08, -.03)], .008, au), poly([(-.09, -.045), (0, -.03), (.03, -.02), (-.01, -.05), (-.06, -.062)], .007, au), poly(oval(-.03, .022, .008, .008, 8), .013, c), *[rod([(x0, 0, .045), (x0 + .05, 0, .09 + d), (x0 + .11, 0, .1 + d)], .005, au, 4, taper=lambda t: 1 - .7 * t) for x0, d in ((-.01, 0), (.01, -.02))], rod([(-.11, 0, .0), (-.15, 0, .03), (-.17, 0, .0), (-.2, 0, .02)], .003, au, 4)], x, 0, z + .005)
-    for t, e in ((.16, -1), (.3, 1), (.52, -1), (.68, 1)):         # legs with claws
-        a = P(t)
-        q += [rod([a, (a[0] + .05, 0, a[2] - .06), (a[0] + .02, 0, a[2] - .11)], .012, au, 4)] + [rod([(a[0] + .02, 0, a[2] - .11), (a[0] + .02 + .03 * j, 0, a[2] - .14)], .005, au, 4, taper=lambda t: 1 - .6 * t) for j in (-1, 0, 1)]
-    for cx, cz in ((-.8, .3), (-.3, .28), (.25, .6), (.75, .27), (-.95, .55), (1.0, .55)):          # clouds
-        q += [rod([(cx + (.045 - .004 * i) * cos(i * .7) + d, 0, cz + (.03 - .0025 * i) * sin(i * .7)) for i in range(10)], .006, au, 4) for d in (0, .08)] + [rod([(cx - .06, 0, cz - .035), (cx + .14, 0, cz - .035)], .005, au, 4)]
-    return o + wrap(q, f)
+    c, au = "Clay#4f3527", "Clay#b87a30"
+    p = [(0, 0), (.25, 0), (.265, .02), (.3, .12), (.345, .25), (.385, .42), (.392, .54), (.38, .63), (.35, .7), (.3, .76), (.255, .785), (.25, .795), (.27, .805), (.282, .82), (.284, .838), (.272, .852), (.25, .856), (.23, .85), (.222, .83), (.222, .8), (.2, .79), (0, .78)]
+    f = rad(p[1:12])
+    o = [lat(p, c, 34), lat([(.2495, .8), (.27, .804), (.2835, .82), (.2855, .838), (.273, .8535), (.25, .8575), (.229, .851)], "Clay#8a6238", 34)]
+    for z, h in ((.1, .009), (.125, .016), (.155, .016), (.18, .009), (.665, .018), (.7, .012), (.725, .02)):
+        k = n(2, 3)
+        o.append(lat([(f(z) + .0005, z), *[(f(z + h * q) + .0028, z + h * (.1 + .8 * q)) for q in np.linspace(0, 1, k)], (f(z + h) + .0005, z + h)], au, 34))
+    for i, a in enumerate((0, 180)):                             # the dragon and its clouds as they are on the picture, once in front and once behind
+        q = wrap([art("dragon", au, .004, n(.07, .035))], f)
+        o += mv(q, r=a)
+    return o
 
 
 def sewingmachine():
@@ -1157,18 +1317,27 @@ def retrofridge():
 
 
 def cashregister():
-    c, d, o = PM + "e4d6b0", PL + "2a2826", []
-    side = [(-.2, .02), (.2, .02), (.2, .3), (.12, .4), (.02, .4), (-.03, .33), (-.12, .26), (-.18, .16), (-.2, .15)]
-    o += [G.prism(side, .38, .008, 2, c).rot("Z", 90)]
-    o += [bx(0, -.202, .03, .35, .015, .1, c, .005), cyl(.014, .008, 0, -.214, .085, ST, 12, ax="Y"), bx(0, -.0, .39, .3, .14, .1, c, .012), bx(.03, -.075, .41, .16, .01, .06, d)] + mv(text("000", .035, PM + "f2f0e4", .03, .44), 0, -.081, 0) + [bx(-.02 + .05 * i, -.082, .415, .003, .003, .05, ST) for i in range(3)]
-    for j in range(4):
-        t = j / 3
-        y, z = -.155 + .11 * t, .2 + .115 * t
+    c, d, o = PM + "cdbf9c", PL + "24211f", []
+    # profile runs from the front (-) to the back: money drawer, curved key bank, display head
+    arcp = [(-.1 + .135 * (1 - cos(t)), .15 + .2 * sin(t)) for t in np.linspace(.12, PI / 2, n(5, 12))]
+    side = [(-.19, .02), (.2, .02), (.2, .36), (.19, .37), *arcp[::-1], (-.1, .15), (-.19, .145)]
+    o += mv(G.prism([(-a, b) for a, b in side], .36, .006, n(1, 3), c), r=-90)
+    o += [bx(0, -.193, .032, .33, .012, .092, c, .005), bx(0, -.1995, .038, .318, .001, .08, PM + "bcae8a"), lat([(0, 0), (.018, 0), (.016, .006), (.008, .008), (0, .008)], "Steel#8a8272", 16).rot("X", 90).move(0, -.2, .08), bx(0, -.2085, .074, .003, .001, .012, PL + "151311")]
+    o += [bx(.02, .1, .345, .29, .15, .13, c, .012), bx(.07, .022, .385, .13, .008, .06, d, .003), bx(.07, .0175, .392, .116, .002, .046, PL + "0c0b0a")] + mv(text("000", .032, PM + "f2ead0", .07, .415), 0, .016, 0) + [bx(.045 + .045 * i, .0155, .392, .002, .002, .046, "Steel#8a8272") for i in range(2)]
+    for j in range(4):                                           # four rows of round keys that climb the curved front
+        t = .3 + .32 * j
+        y, z = -.1 + .135 * (1 - cos(t)), .15 + .2 * sin(t)
+        no = np.array((-cos(t) * .2, sin(t) * .135 + .1))
+        no /= np.linalg.norm(no)
+        o += [bx(0, y - .002, z - .004, .31, .012, .006, d)]
         for i in range(8):
-            x, q = -.14 + .036 * i, "c4231f" if i > 6 else "f0e8d0"
-            o += [cyl(.004, .025, x, y, z, ST, 5).move(0, 0, 0), cyl(.0125, .008, x, y - .003, z + .022, PL + q, 10), *([cyl(.009, .001, x, y - .003, z + .03, PL + "2a2826", 10)] if hd() else [])]
-    o += [cyl(.022, .03, .19, .06, .24, ST, 10, ax="X"), rod([(.21, .06, .24), (.225, .06, .2), (.225, .02, .16)], .007, ST), cyl(.013, .07, .225, .02, .16, d, 9, ax="X")]
-    return o + [cyl(.02, .02, a * .15, b * .16, 0, RB, 8) for a in (-1, 1) for b in (-1, 1)]
+            x = -.14 + .04 * i
+            k_ = [cyl(.0045, .03, m="Steel#8a8272", s=6), cyl(.0165, .007, z=.028, m=d, s=n(10, 18)), cyl(.014, .003, z=.034, m=PL + ("a8302a" if i == 7 else "e2d6b2"), s=n(10, 18))]
+            if hd() and i < 7:
+                k_ += mv(text(str((i + j * 3) % 10), .011, PL + "1c1a18"), 0, -.0, .0372, rx=-90)
+            o += mv(k_, x, y, z, rx=math.degrees(math.atan2(-no[0], no[1])))
+    o += [cyl(.03, .012, .178, .09, .25, "Steel#8a8272", 18, ax="X"), rod([(.192, .09, .25), (.2, .07, .235), (.202, -.0, .215)], .009, "Steel#9a9284", 7), cyl(.008, .05, .2, -.0, .215, "Steel#9a9284", 7, ax="X"), lat([(0, 0), (.012, .002), (.017, .03), (.014, .06), (0, .064)], d, 12).rot("Y", 90).move(.222, 0, .215)]
+    return o + [cyl(.02, .022, a * .15, b * .16, 0, RB, 10) for a in (-1, 1) for b in (-1, 1)]
 
 
 def tin(w, d, h, c, lid):
@@ -1194,34 +1363,58 @@ def displaycase():
 
 
 def trianglecushion():
-    a, b, au, w, o = "Fabric#8a2438", "Fabric#2a2a50", "Fabric#d9862e", "Fabric#ecdcb4", []
-    L, r = .62, .055
-    rows = [(4, 0), (3, 1), (2, 2), (1, 3)]
-    for k, j in rows:                                             # rolls stacked to a prism, seen from the end as triangles
-        for i in range(k):
-            y, z = (i - (k - 1) / 2) * r * 2, r + j * r * 1.72
-            if 0 < i < k - 1 and j == 0 and not hd():
+    a, a2, b, au, rd, w, o = "Fabric#6a2434", "Fabric#8a3040", "Fabric#2f3350", "Fabric#b9783a", "Fabric#a84038", "Fabric#d6c29a", []
+    L, r = .62, .0565
+    f = lambda t: (.93 + .07 * abs(cos(2 * t)) ** .6)  # noqa: E731
+    seg = [(-L / 2, -.215, a), (-.215, -.2, au), (-.2, -.17, rd), (-.17, -.158, au), (-.158, -.108, a), (-.108, -.094, au), (-.094, .094, b), (.094, .108, au), (.108, .158, a), (.158, .17, au), (.17, .2, rd), (.2, .215, au), (.215, L / 2, a)]
+    for kk, j in ((4, 0), (3, 1), (2, 2), (1, 3)):
+        for i in range(kk):
+            y, z = (i - (kk - 1) / 2) * r * 2, r + j * r * 1.74
+            if not hd() and 0 < i < kk - 1:
                 continue
-            seg = [(-L / 2, -.2, a), (-.2, -.175, au), (-.175, -.09, a), (-.09, -.075, au), (-.075, .075, b), (.075, .09, au), (.09, .175, a), (.175, .2, au), (.2, L / 2, a)]
             for x0, x1, m in seg:
-                o.append(lat([(0, x0), (r * (.82 if x0 == -L / 2 else 1), x0), (r, x0 + .012), (r, x1 - .012), (r * (.82 if x1 == L / 2 else 1), x1), (0, x1)], m, 12).rot("Y", 90).move(0, y, z))
-            if hd():
-                o += [mv(poly([(-.022, 0), (0, .016), (.022, 0), (0, -.016)], .003, au if q % 2 else "Fabric#c94a4a"), x, y - r * cos(t) - .0, z + r * sin(t), rx=-math.degrees(t)) for q, x in enumerate((-.045, 0, .045)) for t in (0, .75, 1.5)]
-            for e in (-1, 1):
-                o.append(mv(poly([(-r * .75, -r * .5), (r * .75, -r * .5), (0, r * .75)], .006, w, 0), e * (L / 2 + .002), y, z, 90))
+                e0, e1 = .8 if x0 == -L / 2 else 1, .8 if x1 == L / 2 else 1
+                o.append(lat([(0, x0), (r * e0, x0), (r, x0 + .01), (r, x1 - .01), (r * e1, x1), (0, x1)], m, n(12, 16)).rot("Y", 90).move(0, y, z))
+            out = 0 if i == 0 else 180 if i == kk - 1 else None
+            if out is None or not hd():
+                continue
+            D = []                                               # woven diamonds in the dark band, on the side that is seen
+            for x in (-.062, 0, .062):
+                for s_, m in ((1, rd), (.66, w), (.36, a2)):
+                    D += [poly([(x - .027 * s_, 0), (x, .03 * s_), (x + .027 * s_, 0), (x, -.03 * s_)], .0012 + .0008 * (1 - s_), m)]
+            D += [poly([(x - .006, z2), (x, z2 + .008), (x + .006, z2), (x, z2 - .008)], .0014, au) for x in (-.088, -.031, .031, .088) for z2 in (-.032, 0, .032)]
+            for g in D:
+                for v in g.bm.verts:
+                    t, R_ = .55 + v.co.z / r, r + .0016 - v.co.y
+                    v.co = (v.co.x, -R_ * cos(t), R_ * sin(t))
+                g.bm.normal_update()
+            o += mv(D, 0, y, z, out)
+    rows, h = 4, r * 1.74
+    for e in (-1, 1):                                            # ends: plain and dark red triangles in turn, filled to one flat face
+        for j in range(rows):
+            m_ = rows - j
+            for i in range(m_):
+                y, z0 = (i - (m_ - 1) / 2) * r * 2, .01 + j * h
+                o.append(mv(poly([(-r * .96, 0), (r * .96, 0), (0, h * .97)], .012, w if (i + j) % 2 == 0 or j == 0 else a2, n(0, .003)), e * (L / 2 - .002), y, z0, 90))
+                if i < m_ - 1:
+                    o.append(mv(poly([(-r * .96, h * .97), (0, .0), (r * .96, h * .97)], .010, a, n(0, .003)), e * (L / 2 - .002), y + r, z0, 90))
     return o
 
 
 def rolledmat():
-    s, r, o = "Straw#dcc084", "Fabric#b8283c", []
+    s, s2, r, o = "Straw#c2a06c", "Straw#a98552", "Fabric#8f2a3a", []
     W, L = .9, 1.5
-    f = lambda u, v: ((u - .5) * W, -L * .5 + L * v, .006 + (.0025 * abs(sin(v * L * 60)) if hd() else 0))  # noqa: E731
-    o += [g0.sheet(f, n(2, 40), n(4, 180), .005, s), *[bx(e * W / 2, 0, .002, .03, L, .01, r) for e in (-1, 1)], bx(0, -L / 2, .002, W + .03, .03, .01, r)]
+    f = lambda u, v: ((u - .5) * W, -L * .5 + L * v, .006 + (.002 * (sin(v * L * 190) * cos(u * W * 190)) if hd() else 0))  # noqa: E731
+    o += [g0.sheet(f, n(2, 70), n(4, 130), .004, s), *[bx(e * W / 2, 0, .002, .03, L, .01, r) for e in (-1, 1)], bx(0, -L / 2, .002, W + .03, .03, .01, r)]
     k = n(26, 90)
-    P = lambda t: (.085 * (1 - .72 * t), 2 * PI * 3.2 * t)  # noqa: E731
-    sp = [(L / 2 + P(i / k)[0] * sin(P(i / k)[1]) * 1, .09 - P(i / k)[0] * cos(P(i / k)[1])) for i in range(k + 1)]
+    P = lambda t: (.085 * (1 - .8 * t), 2 * PI * 3.4 * t)  # noqa: E731
+    sp = [(L / 2 + P(i / k)[0] * sin(P(i / k)[1]), .089 - P(i / k)[0] * cos(P(i / k)[1])) for i in range(k + 1)]
     for x0, x1, m in ((-W / 2 - .014, -W / 2 + .016, r), (-W / 2 + .016, W / 2 - .016, s), (W / 2 - .016, W / 2 + .014, r)):
         o.append(g0.sheet(lambda u, v, x0=x0, x1=x1: (x0 + (x1 - x0) * u, *sp[round(v * k)]), 1, k, .006, m))
+    # the woven squares: dark cords across and along, flat and on the roll
+    nx, ny = n(12, 22), n(18, 36)
+    o += [bx(-W / 2 + W * i / nx, 0, .0108, .0035, L, .0014, s2) for i in range(1, nx)] + [bx(0, -L / 2 + L * i / ny, .0112, W, .0035, .0014, s2) for i in range(1, ny)]
+    o += [bx(0, .0875 * sin(a), .088 - .0875 * cos(a) - .0012, W - .02, .0035, .0024, s2) for a in np.linspace(.5, 5.6, n(8, 16))] + [ring(.0865, .0016, s2, 0, 24, 3, "X").move(-W / 2 + W * i / nx, L / 2, .089) for i in range(1, nx)]
     return o
 
 
@@ -1318,35 +1511,52 @@ def ibctank():
 
 
 def cabledrum():
-    w, k, o = "Wood#b5854e", RB, []
+    w, d, k, o, R = "Wood#a87c48", "Wood#4a3018", "Rubber#1f2022", [], .45
     for e in (-1, 1):
-        o += [cyl(.45, .045, e * .26 - .0225, 0, .45, w, 28, ax="X"), cyl(.1, .008, e * .285 - .004, 0, .45, "Steel#8a8580", 16, ax="X"), cyl(.05, .012, e * .288 - .006, 0, .45, PL + "141414", 14, ax="X")]
-        o += [cyl(.014, .014, e * .29 - .007, .17 * cos(a), .45 + .17 * sin(a), ST, 6, ax="X") for a in np.arange(6) * PI / 3] + [bx(e * .284, y, .45 - .43 * math.sqrt(1 - (y / .45) ** 2), .0015, .005, .86 * math.sqrt(1 - (y / .45) ** 2), "Wood#5a3a20") for y in np.linspace(-.36, .36, 9)]
-    o += [cyl(.3, .47, -.235, 0, .45, k, 24, ax="X")]
-    return o + [ring(.305, .012, k, 0, 28, 5, "X").move(-.225 + .45 * i / n(9, 19), 0, .45) for i in range(n(10, 20))]
+        q = []
+        N = n(7, 9)
+        for i in range(N):                                       # side boards with gaps, cut to a disc
+            y0, y1 = -R + 2 * R * i / N + .002, -R + 2 * R * (i + 1) / N - .002
+            ys = np.linspace(y0, y1, n(3, 5))
+            h = [math.sqrt(max(1e-5, R * R - y * y)) for y in ys]
+            g = G.prism([*[(float(y), -v) for y, v in zip(ys, h)], *[(float(y), v) for y, v in zip(ys[::-1], h[::-1])]], .03, n(0, .003), 1, ("Wood#a87c48", "Wood#b58a54", "Wood#99703f")[(i * 5 + (e > 0)) % 3]).rot("Z", 90)
+            q.append(g.move(0, 0, 0))
+        q += [cyl(R * .97, .02, -e * .025 - .01, 0, 0, w, 32, ax="X"), lat([(R - .012, -.002), (R + .003, -.001), (R + .003, .016), (R - .012, .017)], d, 36, True).rot("Y", 90 * e)]
+        q += [cyl(.105, .006, e * .015 - (.006 if e < 0 else 0), 0, 0, "Steel#6a625a", 24, ax="X"), cyl(.05, .003, e * .0215 - (.003 if e < 0 else 0), 0, 0, PL + "0d0c0b", 20, ax="X"), *mv(ring(.052, .005, "Steel#5a524a", 0, 20, 5, "X"), e * .021)]
+        q += [g for a in np.arange(6) * PI / 3 + .3 for g in (cyl(.022, .004, e * .015 - (.004 if e < 0 else 0), .19 * cos(a), .19 * sin(a), "Steel#4a443e", 14, ax="X"), cyl(.013, .012, e * .019 - (.012 if e < 0 else 0), .19 * cos(a), .19 * sin(a), "Steel#6a625a", 6, ax="X"))]
+        q += [bx(e * .0152, .33, -.06, .0012, .07, .12, PM + "a8382c")]
+        o += mv(q, e * .255, 0, R)
+    o.append(cyl(.325, .46, -.23, 0, R, k, 26, ax="X"))
+    N = n(12, 15)
+    return o + [ring(.332, .0155, k, 0, n(28, 30), n(5, 4), "X").move(-.215 + .43 * i / (N - 1), 0, R) for i in range(N)]
 
 
 def bigtyre():
-    r, w, o = .55, .34, []
-    o += mv([lat([(.3, -.13), (.33, -.16), (.42, -.175), (.5, -.165), (.525, -.13), (.53, 0), (.525, .13), (.5, .165), (.42, .175), (.33, .16), (.3, .13), (.32, .1), (.36, .13), (.46, .13), (.48, 0), (.46, -.13), (.36, -.13), (.32, -.1)], RB, 32, True).rot("Y", 90)], 0, 0, r)
-    k = n(16, 22)
-    for i in range(k):
+    r, w, c, o = .55, .36, "Rubber#2b2c2d", []
+    o += mv([lat([(.285, -.11), (.3, -.135), (.33, -.15), (.38, -.172), (.44, -.18), (.49, -.172), (.515, -.15), (.52, 0), (.515, .15), (.49, .172), (.44, .18), (.38, .172), (.33, .15), (.3, .135), (.285, .11), (.31, .1), (.36, .135), (.45, .14), (.47, 0), (.45, -.14), (.36, -.135), (.31, -.1)], c, 40, True).rot("Y", 90)], 0, 0, r)
+    k = n(15, 18)
+    lug = lambda pts, h: g0.loft([[(x * s, y * s, z) for x, y in pts] for z, s in ((.505, 1.04), (.505 + h * .8, 1.0), (.505 + h, .93))], c)  # noqa: E731
+    for i in range(k):                                           # chunky blocks: two rows in the middle, shoulder lugs that run down the side
         for s in (-1, 1):
             a = 360 / k * (i + (.5 if s > 0 else 0))
-            q = [G.box(.12, .1, .05, .008, 1, RB).rot("Z", 25 * s).move(s * .075, 0, .53), G.box(.05, .085, .07, .008, 1, RB).move(s * .155, 0, .505)]
+            q = [lug([(s * .008, -.05), (s * .062, -.072), (s * .1, -.035), (s * .096, .035), (s * .04, .06), (s * .006, .03)][::s], .046), lug([(s * .104, -.052), (s * .168, -.062), (s * .176, .03), (s * .112, .05)][::s], .044)]
+            q += [G.box(.014, .085, .075, .004, 1, c).rot("X", 0).move(s * .181, -.014, .478), *[G.box(.008, .03, .05, .002, 1, c).move(s * .184, .012, .43)]]
             o += [g.rot("X", a).move(0, 0, r) for g in q]
-    return o + ([ring(R, .003, RB, 0, 40, 5, "X").move(e * .176, 0, r) for R in (.36, .44) for e in (-1, 1)] if hd() else [])
+    return o + [ring(R, .0035, c, 0, n(32, 44), n(4, 5), "X").move(e * x, 0, r) for R, x in ((.325, .149), (.4, .177)) for e in (-1, 1)]
 
 
 def toolcabinet():
-    r, o = PM + "c4231f", []
-    o += [bx(0, .01, .14, .7, .42, .78, r, .006), bx(0, 0, .92, .74, .46, .03, r, .006), bx(0, 0, .945, .68, .4, .006, RB)]
-    z = .16
-    for h in (.2, .12, .12, .1, .09, .08):
-        o += [bx(0, -.208, z, .64, .02, h - .012, r, .003), bx(0, -.226, z + h - .035, .6, .018, .016, "Steel#dfe2e2", .003)]
+    r, ch, o = PM + "b3282a", "Steel#c9cccb", []
+    o += [bx(0, .01, .14, .74, .42, .78, r, .004), bx(0, 0, .135, .76, .46, .03, r, .004), *[bx(s * .375, -.005, .15, .02, .45, .77, r, .003) for s in (-1, 1)]]
+    o += [bx(0, 0, .912, .78, .48, .02, r, .004), bx(0, 0, .932, .73, .43, .002, "Rubber#4a3d3a"), *[bx(0, e * .232, .93, .78, .014, .022, r, .003) for e in (-1, 1)], *[bx(e * .383, 0, .93, .014, .48, .022, r, .003) for e in (-1, 1)]]
+    z = .17
+    for h in (.2, .135, .1, .1, .085, .085):
+        o += [bx(0, -.204, z, .7, .018, h - .01, r, .003), bx(0, -.2, z - .008, .7, .008, .008, PL + "1a0d0c")]
+        o += [rod([(-.345, -.222, z + h - .026), (.345, -.222, z + h - .026)], .01, ch, 6, sec=[(-.006, -.01), (.004, -.012), (.009, 0), (.004, .012), (-.006, .01)]), *[bx(s * .346, -.22, z + h - .038, .01, .024, .024, ch, .002) for s in (-1, 1)]]
         z += h
-    o += [cyl(.012, .01, 0, -.222, .905, ST, 10, ax="Y"), rod([(-.37, -.14, .84), (-.43, -.14, .84), (-.43, .16, .84), (-.37, .16, .84)], .013, "Steel#dfe2e2", 7)]
-    return o + [g for a in (-1, 1) for b in (-1, 1) for g in caster(.05, a * .29, b * .16, .14, 30 * a)]
+    o += [lat([(0, 0), (.013, 0), (.011, .006), (0, .007)], ch, 14).rot("X", 90).move(0, -.238, .923)]
+    o += [rod([(-.38, -.15, .85), (-.43, -.15, .86), (-.445, -.13, .86), (-.445, .13, .86), (-.43, .15, .86), (-.38, .15, .85)], .014, ch, 8)] + [bx(-.386, y, .825, .006, .04, .05, ch, .002) for y in (-.15, .15)]
+    return o + [g for a in (-1, 1) for b in (-1, 1) for g in caster(.058, a * .31, b * .17, .14, 25 * a)]
 
 
 def workbench():
@@ -1358,48 +1568,81 @@ def workbench():
 
 def drillpress():
     """Bench drill, base on the bench top."""
-    m, s, k, o = PM + "3f6f5f", "Steel#a9adad", PM + "24272a", []
-    o += [bx(0, .02, 0, .3, .42, .045, m, .01), bx(0, -.06, .045, .24, .2, .015, "Steel#77706a", .003), cyl(.06, .05, 0, .14, .045, m, 16), cyl(.032, .75, 0, .14, .05, s, 16)]
-    o += [bx(0, -.06, .3, .24, .22, .025, "Steel#77706a", .004), bx(0, .06, .27, .06, .16, .04, m, .008), cyl(.05, .08, 0, .14, .25, m, 14)] + [bx(x, -.06, .3255, .012, .14, .001, PL + "141414") for x in (-.06, .06)]
-    o += [G.loft([[(x, y, z) for x, _, z in g0.superellipse(0, zc, w, h, 5, n(14, 34))] for y, w, h, zc in ((-.17, .14, .16, .76), (-.15, .17, .2, .76), (.1, .17, .2, .76), (.2, .14, .18, .76), (.22, .1, .14, .76))], m), G.loft([[(x, y, z) for x, _, z in g0.superellipse(0, zc, w, h, 5, n(14, 34))] for y, w, h, zc in ((-.19, .16, .05, .885), (-.17, .2, .075, .885), (.24, .2, .075, .885), (.26, .16, .05, .885))], m)]
-    o += [cyl(.035, .06, 0, -.09, .6, m, 14), cyl(.018, .06, 0, -.09, .55, s, 12), cyl(.022, .04, 0, -.09, .515, k, 12, .024), cyl(.004, .08, 0, -.09, .435, s, 6)] + [cyl(.055, .16, .0, .26, .68, m, 14)]
-    o += [cyl(.03, .05, .085, -.09, .72, s, 12, ax="X")] + [g for a in (.4, 2.5, 4.6) for g in (rod([(.12, -.09, .72), (.13, -.09 + .16 * cos(a), .72 + .16 * sin(a))], .006, s, 6), G.sphere(.013, 9, 6, k).move(.13, -.09 + .16 * cos(a), .72 + .16 * sin(a)))]
-    return o + [bx(-.055, -.178, .74, .05, .012, .08, k, .003), bx(-.055, -.186, .782, .03, .008, .026, PL + "2f9a4a", .002), bx(-.055, -.186, .748, .03, .008, .026, PL + "d9341c", .002)] + ([bx(.0, .26 + .057 * cos(a), .7, .004, .004, .12, m).move(.057 * sin(a), 0, 0) for a in np.arange(14) * 2 * PI / 14] if hd() else [])
+    m, s, k, u, o = PM + "3a6258", "Steel#a9adad", PM + "202325", "Steel#7d7068", []
+    o += [g0.loft([[(x, y + .03, z) for x, _, y in g0.superellipse(0, 0, w, d, 9, n(16, 30))] for z, w, d in ((0, .29, .44), (.03, .29, .44), (.04, .275, .425))], m), bx(0, -.05, .04, .22, .22, .012, u, .002), *[bx(x, -.05, .0522, .014, .15, .0008, PL + "141312") for x in (-.055, .055)]]
+    o += [lat([(0, .04), (.07, .04), (.068, .06), (.05, .075), (.048, .11), (0, .11)], m, 20).move(0, .16, 0), cyl(.034, .78, 0, .16, .06, s, 18), rod([(.0, .125, .12), (.0, .125, .56)], .008, s, 4, sec=[(-.009, -.005), (.009, -.005), (.009, .005), (-.009, .005)]), *[bx(0, .1195, .14 + .012 * i, .018, .003, .005, "Steel#6a6c6b") for i in range(n(0, 34))]]
+    o += [bx(0, -.05, .345, .25, .22, .02, u, .003), *[bx(x, -.05, .3655, .012, .15, .0008, PL + "141312") for x in (-.06, 0, .06)], bx(0, .06, .315, .07, .17, .032, m, .006), cyl(.052, .085, 0, .16, .29, m, 18), cyl(.022, .04, 0, -.05, .31, m, 12), cyl(.01, .05, .05, .16, .33, s, 8, ax="X"), rod([(.1, .16, .33), (.105, .13, .28)], .006, s, 6), G.sphere(.01, 8, 5, k).move(.105, .127, .275)]
+    sec = lambda y, w, h, zc, q=5: [(x, y, z) for x, _, z in g0.superellipse(0, zc, w, h, q, n(16, 34))]  # noqa: E731
+    o += [G.loft([sec(-.2, .11, .2, .76), sec(-.185, .135, .225, .76), sec(.1, .14, .225, .76), sec(.19, .12, .2, .76), sec(.2, .1, .18, .76)], m)]
+    o += [G.loft([sec(-.225, .13, .05, .9, 7), sec(-.215, .165, .075, .9, 7), sec(.26, .165, .075, .9, 7), sec(.275, .13, .05, .9, 7)], m), G.loft([sec(-.2, .1, .012, .942, 6), sec(-.18, .13, .02, .942, 6), sec(.22, .13, .02, .942, 6), sec(.24, .1, .012, .942, 6)], m), bx(0, .02, .858, .168, .48, .008, k), bx(0, -.226, .9, .03, .006, .018, k, .002)]
+    o += [cyl(.036, .05, 0, -.1, .61, m, 18), cyl(.02, .07, 0, -.1, .55, s, 14), lat([(0, .47), (.008, .47), (.017, .49), (.023, .505), (.023, .54), (.019, .552), (0, .552)], "Steel#8a8783", 18).move(0, -.1, 0), cyl(.0045, .075, 0, -.1, .398, "Steel#b9bcba", 7)]
+    o += [bx(.0235 * cos(a), -.1 + .0235 * sin(a), .508, .002, .002, .03, "Steel#5a5653") for a in np.arange(n(0, 14)) * 2 * PI / 14]
+    # motor behind the column, with fins
+    o += [cyl(.062, .17, 0, .27, .68, m, 20), cyl(.05, .02, 0, .27, .665, k, 18), *[bx(.064 * cos(a), .27 + .064 * sin(a), .7, .006, .006, .135, m) for a in np.arange(n(10, 22)) * 2 * PI / n(10, 22)], bx(.05, .27, .73, .06, .06, .05, m, .006)]
+    o += [cyl(.034, .03, .07, -.06, .735, s, 18, ax="X"), cyl(.022, .035, .1, -.06, .735, s, 14, ax="X")] + [g for a in (.55, 2.64, 4.74) for g in (rod([(.122, -.06, .735), (.135, -.06 + .155 * cos(a), .735 + .155 * sin(a))], .0065, s, 7), G.sphere(.0155, 10, 7, k).move(.136, -.06 + .165 * cos(a), .735 + .165 * sin(a)))]
+    return o + [bx(-.02, -.198, .715, .055, .014, .1, k, .004), bx(-.02, -.207, .768, .034, .008, .03, PL + "3f9a54", .002), bx(-.02, -.207, .727, .034, .008, .03, PL + "c8402c", .002)]
 
 
 def compressor():
-    y, s, k, o = PM + "dba21c", "Steel#8d9194", PM + "24272a", []
-    o += mv([lat([(0, -.55), (.1, -.545), (.17, -.51), (.2, -.45), (.205, -.44), (.205, .44), (.2, .45), (.17, .51), (.1, .545), (0, .55)], y, 24).rot("Y", 90)], 0, 0, .34)
-    o += [bx(.06, 0, .54, .7, .24, .02, y), *[bx(x, e * .1, .5, .05, .02, .06, y) for x in (-.24, .36) for e in (-1, 1)], ring(.206, .003, y, 0, 26, 4, "X").move(-.44, 0, .34), ring(.206, .003, y, 0, 26, 4, "X").move(.44, 0, .34)]
-    o += [bx(-.12, 0, .56, .16, .16, .12, "Steel#b9bdbd", .02), bx(-.12, 0, .68, .13, .13, .15, s, .01), *[bx(-.12, 0, .69 + .15 * i / n(6, 11), .17, .17, .008, s) for i in range(n(6, 11))], bx(-.12, 0, .83, .15, .15, .04, k, .01), cyl(.04, .06, -.12, -.06, .87, k, 12)]
-    o += [cyl(.09, .26, .16, -.02, .66, k, 16, ax="X"), *[bx(.29, -.02 + .092 * cos(a), .66 + .092 * sin(a) - .004, .22, .008, .008, k) for a in np.arange(n(8, 16)) * 2 * PI / n(8, 16)], bx(.3, -.12, .7, .1, .05, .07, k, .006), bx(.28, 0, .56, .16, .14, .02, k)]
-    # belt guard of wire mesh behind the pump
-    o += [rod([(-.22, .15, .62), (-.22, .15, .84), (-.12, .15, .92), (.2, .15, .84), (.3, .15, .74), (.3, .15, .6)], .008, k), *[rod([(-.21 + .5 * i / n(8, 20), .15, .6), (-.21 + .5 * i / n(8, 20), .15, .9 - .16 * max(0, i / n(8, 20) - .2))], .002, k, 3) for i in range(n(8, 20) + 1)], *[rod([(-.22, .15, .62 + .05 * i), (.29 if i < 4 else .1, .15, .62 + .05 * i)], .002, k, 3) for i in range(6)], ring(.11, .01, "Steel", 0, 18, 4, "Y").move(-.12, .12, .74)]
-    o += [rod([(-.12, -.06, .9), (-.3, -.1, .88), (-.38, -.08, .7), (-.38, 0, .54)], .008, "Gold#d9a05a"), rod([(-.4, -.04, .52), (-.4, -.04, .66)], .01, s), cyl(.03, .018, -.4, -.075, .68, s, 14, ax="Y"), cyl(.025, .003, -.4, -.078, .68, PM + "f2f0e4", 14, ax="Y"), cyl(.03, .018, -.32, -.075, .62, s, 14, ax="Y"), cyl(.025, .003, -.32, -.078, .62, PM + "f2f0e4", 14, ax="Y"), bx(-.4, 0, .66, .05, .06, .1, PL + "c4231f", .006)]
-    for e in (-1, 1):
-        o += mv(hk.tyre(.13, .055, .08, n(0, 20), segs=n(14, 36)) + [lat([(0, -.018), (.03, -.02), (.035, -.008), (.08, -.014), (.08, .014), (.035, .008), (.03, .02), (0, .018)], "Steel#b9bdbd", 14).rot("Y", 90)], 0, 0, 0, 90) and mv(hk.tyre(.13, .055, .08, n(0, 20), segs=n(14, 36)) + [lat([(0, -.02), (.08, -.016), (.08, .016), (0, .02)], "Steel#b9bdbd", 14).rot("Y", 90)], .36, e * .22, .13, 90)
-        o += [rod([(-.36, e * .06, .16), (-.38, e * .14, .02)], .014, y, 6), cyl(.025, .03, -.38, e * .14, 0, RB, 9), rod([(.42, e * .13, .46), (.6, e * .13, .62), (.66, e * .13, .88)], .013, y, 7)]
-    return o + [rod([(.66, -.13, .88), (.7, -.12, .92), (.7, .12, .92), (.66, .13, .88)], .015, y, 7), cyl(.012, .46, .36, -.23, .13, ST, 7, ax="Y")]
+    y, s, k, br, o = PM + "c99526", "Steel#8d9194", PM + "202325", "Steel#b08a4a", []
+    Z = .33
+    o += mv([lat([(0, -.56), (.07, -.555), (.13, -.535), (.175, -.5), (.2, -.455), (.207, -.43), (.207, .43), (.2, .455), (.175, .5), (.13, .535), (.07, .555), (0, .56)], y, 30).rot("Y", 90)], 0, 0, Z)
+    o += [ring(.2085, .004, y, 0, 30, 5, "X").move(x, 0, Z) for x in (-.43, .43)] + [bx(0, 0, .548, .74, .27, .018, y, .003), *[bx(0, e * .13, .52, .74, .012, .045, y, .003) for e in (-1, 1)]] + [rod([(x, -.136, .53), (x, -.15, .5)], .006, y, 4) for x in (-.3, 0, .3)]
+    # pump: crank case, finned cylinder, head with filters
+    x0 = -.16
+    o += [g0.loft([[(x0 + x, q, z) for x, _, q in g0.superellipse(0, 0, w, d, 5, n(14, 28))] for z, w, d in ((.565, .17, .17), (.58, .18, .18), (.66, .17, .17), (.69, .14, .14))], "Steel#a9aaa6"), cyl(.05, .015, x0, -.1, .62, "Steel#9a9b97", 18, ax="Y"), *[cyl(.006, .008, x0 + .04 * cos(a), -.106, .62 + .04 * sin(a), s, 6, ax="Y") for a in np.arange(n(0, 6)) * PI / 3]]
+    o += [bx(x0, 0, .69, .11, .11, .15, "Steel#7d8080", .01), *[bx(x0, 0, .697 + .0135 * i, .16, .15, .0055, "Steel#9fa19e", .002) for i in range(n(7, 11))], bx(x0, 0, .845, .15, .14, .035, k, .008), *[bx(x0 + .045 * i, 0, .88, .012, .13, .014, k, .002) for i in (-1, 0, 1)]]
+    o += [lat([(0, 0), (.034, 0), (.038, .008), (.038, .05), (.03, .058), (0, .06)], k, 18).rot("X", 90).move(x0 - .03, -.075, .86), lat([(0, 0), (.03, 0), (.034, .008), (.034, .045), (.026, .052), (0, .054)], k, 18).rot("Y", -90).move(x0 - .075, .0, .82)]
+    # motor with fins and a fan cover
+    o += [cyl(.082, .2, .1, -.02, .67, k, 22, ax="X"), lat([(0, 0), (.088, 0), (.09, .006), (.09, .05), (.075, .06), (.03, .063), (0, .063)], k, 22).rot("Y", 90).move(.3, -.02, .67), *[bx(.2, -.02 + .085 * cos(a), .67 + .085 * sin(a) - .003, .19, .007, .007, k) for a in np.arange(n(10, 24)) * 2 * PI / n(10, 24)], bx(.19, -.1, .7, .09, .055, .06, k, .006), bx(.2, -.02, .566, .17, .15, .03, k, .004), *mv([ring(r, .0025, "Steel#3a3d40", 0, 18, 4, "X") for r in (.03, .05, .07)], .3635, -.02, .67)]
+    # belt guard: mesh in a rim
+    P = [(-.27, .6), (-.29, .72), (-.27, .84), (-.2, .9), (-.1, .9), (.24, .79), (.29, .73), (.3, .66), (.27, .6)]
+    o += [rod([(a, .13, b) for a, b in P], .009, k, 6, True), *mv([ring(.11, .01, k, 0, 22, 5, "Y"), cyl(.024, .03, 0, -.015, 0, k, 10, ax="Y"), *[rod([(0, 0, 0), (.11 * cos(a), 0, .11 * sin(a))], .007, k, 4) for a in np.arange(5) * 2 * PI / 5]], x0, .11, .75)]
+    top = lambda x: float(np.interp(x, [p[0] for p in P[1:8]], [p[1] for p in P[1:8]]))  # noqa: E731
+    K_ = n(14, 34)
+    o += [rod([(x, .14, .6), (x, .14, top(x))], .0016, "Steel#6a6d6f", 3) for x in np.linspace(-.26, .28, K_)] + [rod([(-.28, .14, z), (min(.29, .24 + (.79 - z) * 1.0 if z > .74 else .29) if z < .79 else -.1 + (.9 - z) * 3.1, .14, z)], .0016, "Steel#6a6d6f", 3) for z in np.linspace(.62, .89, n(8, 18))]
+    # pipe, pressure switch, gauges
+    o += [rod([(x0 - .02, -.05, .885), (-.32, -.05, .87), (-.42, -.05, .84), (-.44, -.05, .76), (-.42, -.03, .64), (-.4, 0, .52)], .008, br, 7), cyl(.012, .1, -.36, -.06, .53, br, 10), cyl(.01, .14, -.45, -.06, .62, br, 8, ax="X"), bx(-.34, -.06, .66, .055, .05, .07, k, .005), lat([(0, 0), (.016, 0), (.016, .03), (.01, .036), (0, .036)], PL + "b8302a", 12).move(-.36, -.06, .735)]
+    for x, z in ((-.45, .63), (-.37, .59)):
+        o += mv([lat([(0, 0), (.03, 0), (.032, .003), (.032, .016), (.028, .02), (.027, .017), (0, .017)], s, 20), cyl(.027, .001, z=.0172, m=PM + "ece6d8", s=18), bx(0, .006, .018, .0015, .02, .0008, PL + "b8302a")], x, -.08, z, rx=90)
+    o += [lat([(0, 0), (.008, 0), (.012, .012), (.008, .02), (0, .02)], br, 8).rot("Y", -90).move(-.5, -.06, .62)]
+    for e in (-1, 1):                                            # wheels at the back, feet at the front, push bar
+        o += mv(hk.tyre(.135, .06, .08, n(0, 20), segs=n(16, 36)) + [lat([(0, -.026), (.02, -.026), (.022, -.016), (.045, -.01), (.08, -.02), (.08, .02), (.045, .01), (.022, .016), (.02, .026), (0, .026)], "Steel#6a6d6f", 18).rot("Y", 90)], .33, e * .225, .135, 90)
+        o += [rod([(-.36, e * .1, .17), (-.37, e * .13, .03)], .02, y, 4, sec=[(-.022, -.006), (.022, -.006), (.022, .006), (-.022, .006)]), lat([(0, 0), (.028, 0), (.03, .01), (.026, .032), (0, .032)], RB, 12).move(-.37, e * .13, 0), rod([(.3, e * .135, .52), (.5, e * .135, .58), (.6, e * .135, .68), (.64, e * .135, .86), (.655, e * .12, .9), (.66, e * .09, .915)], .014, y, 8)]
+    return o + [rod([(.66, -.09, .915), (.66, .09, .915)], .0165, "Rubber#1d1e20", 8), cyl(.013, .46, .33, -.23, .135, ST, 8, ax="Y")]
 
 
 def vise():
-    m, s, o = PM + "2f6f4f", "Steel#a9a39a", []
-    o += [cyl(.09, .025, 0, 0, 0, m, 20), *[g for a in (.5, 2.6, 4.7) for g in (cyl(.03, .02, .1 * cos(a), .1 * sin(a), 0, m, 10), cyl(.01, .012, .1 * cos(a), .1 * sin(a), .02, s, 6))], cyl(.07, .02, 0, 0, .025, m, 18)]
-    pr = lambda pts, w, b=.008: G.prism(pts, w, b, 2, m).rot("Z", 90)  # noqa: E731
-    o += [pr([(-.05, .04), (.055, .04), (.05, .09), (.17, .1), (.17, .15), (.03, .155), (.02, .185), (-.03, .185), (-.035, .1)], .1), pr([(-.16, .09), (-.06, .09), (-.055, .185), (-.1, .188), (-.15, .165), (-.17, .13)], .11, .012), bx(0, -.06, .1, .06, .16, .045, m, .004)]
-    o += [bx(0, y, .16, .13, .016, .036, "Steel#6a645e", .002) for y in (-.057, -.036)] + [bx(0, y, .188, .11, .04, .006, s, .002) for y in (-.08, .0)] + ([bx(-.06 + .01 * i, -.0485, .162, .002, .002, .032, PL + "2a2826") for i in range(13)] if hd() else [])
-    o += [cyl(.012, .1, 0, -.27, .125, s, 10, ax="Y"), cyl(.02, .04, 0, -.24, .125, s, 14, ax="Y")] + mv([cyl(.008, .24, -.12, 0, 0, s, 9, ax="X"), *[G.sphere(.016, 12, 8, s).move(e * .125, 0, 0) for e in (-1, 1)]], 0, -.225, .125, ry=50)
-    return o
+    m, s, d, o = PM + "35604a", "Steel#a39a90", "Steel#5f5650", []
+    pr = lambda pts, w, b=.006, m_=None: G.prism([(-a, c) for a, c in pts], w, b, n(1, 3), m_ or m).rot("Z", -90)  # noqa: E731
+    o += [lat([(0, 0), (.085, 0), (.088, .006), (.086, .018), (.07, .024), (.068, .04), (.055, .05), (0, .05)], m, 26), *[g for a in (.6, 2.55, 3.75, 5.7) for g in (mv([G.prism([(-.026, 0), (.026, 0), (.02, .035), (0, .045), (-.02, .035)], .018, .003, 2, m).rot("X", -90)], .078 * cos(a), .078 * sin(a), .009, math.degrees(a) - 90), cyl(.009, .001, .108 * cos(a), .108 * sin(a), .0182, PL + "151413", 12))]]
+    o += [cyl(.011, .022, e * .066, .035, .03, s, 6) for e in (-1, 1)] + [cyl(.017, .004, e * .066, .035, .03, s, 14) for e in (-1, 1)]
+    # fixed body: runs back as a square anvil, rises to the jaw
+    o += [pr([(-.02, .04), (.06, .04), (.075, .09), (.2, .105), (.2, .16), (.08, .168), (.045, .18), (.035, .2), (-.018, .2), (-.02, .15)], .1, .005), pr([(.1, .158), (.198, .158), (.198, .166), (.1, .166)], .085, .001, s)]
+    o += [pr([(-.165, .085), (-.14, .07), (-.06, .07), (-.055, .2), (-.085, .2), (-.12, .192), (-.155, .165), (-.172, .125)], .118, .01), bx(0, -.04, .085, .062, .17, .05, d, .003)]
+    for y, e in ((-.058, 1), (-.016, -1)):                       # jaws: steel plates with teeth, wider than the body
+        o += [bx(0, y + e * .004, .158, .15, .014, .045, d, .0015), bx(0, y - e * .012, .197, .145, .026, .006, s, .002)]
+        o += [G.box(.0045, .0045, .002, 0, 1, s).rot("X", 90).rot("Y", 45).move(-.066 + .0078 * i, y + e * .0118, .165 + .0078 * j) for i in range(n(0, 18)) for j in range(5)]
+    o += [lat([(0, 0), (.034, 0), (.036, .006), (.03, .014), (0, .014)], m, 20).rot("X", 90).move(0, -.166, .115), cyl(.014, .05, 0, -.225, .115, s, 14, ax="Y"), lat([(0, -.022), (.022, -.022), (.025, -.016), (.025, .016), (.022, .022), (0, .022)], s, 20).rot("X", 90).move(0, -.24, .115)]
+    return o + mv([cyl(.0095, .25, -.125, 0, 0, s, 12, ax="X"), *[G.sphere(.0185, 14, 9, s).move(e * .13, 0, 0) for e in (-1, 1)]], 0, -.24, .115, ry=42)
 
 
 def cordlessdrill():
-    b, k, r, o = PL + "2f4f7a", PL + "202224", PL + "d9341c", []
-    se = lambda y, w, h, z: [(x, y, zz) for x, _, zz in g0.superellipse(0, z, w, h, 3.2, n(14, 32))]  # noqa: E731
-    o += [g0.loft([se(-.045, .05, .055, .2), se(-.04, .056, .06, .2), se(.04, .06, .066, .2), se(.09, .058, .064, .2), se(.1, .045, .05, .2)], b)]
-    o += mv([cyl(.026, .03, m=k, s=18), cyl(.027, .008, z=.03, m=PL + "3a3d40", s=18), cyl(.022, .035, z=.038, m=k, s=16), cyl(.02, .02, z=.073, m=k, s=16, rt=.01), cyl(.009, .012, z=.093, m=ST, s=8), cyl(.003, .04, z=.1, m=ST, s=6)], 0, -.045, .2, rx=90)
-    o += [g0.loft([[(x, y + yc, z) for x, _, y in g0.superellipse(0, 0, w, d, 3, n(12, 28))] for z, w, d, yc in ((.055, .034, .046, .062), (.1, .036, .044, .055), (.15, .036, .045, .046), (.18, .042, .06, .04))], k)]
-    o += [bx(0, .05, 0, .075, .12, .04, k, .008), bx(0, .05, .038, .07, .11, .022, b, .006), bx(0, -.012, .024, .045, .004, .02, r, .001), bx(0, .012, .15, .014, .02, .03, r, .003), bx(0, .0, .232, .02, .04, .006, r, .002), bx(0, .01, .172, .05, .012, .008, r)]
-    return o + ([bx(e * .029, .06 + .008 * i, .185, .003, .004, .03, k) for e in (-1, 1) for i in range(5)] + [ring(.0265, .0008, k, 0, 20, 4, "Y").move(0, -.05 - .004 * i, .2) for i in range(6)] if hd() else [])
+    b, k, g_, r, o = PL + "3a5672", PL + "25272a", "Rubber#2c2e31", PL + "c8402c", []
+    se = lambda y, w, h, z, q=3.4: [(x, y, zz) for x, _, zz in g0.superellipse(0, z, w, h, q, n(18, 36))]  # noqa: E731
+    o += [g0.loft([se(-.048, .058, .066, .2), se(-.042, .066, .076, .2), se(.03, .068, .08, .2), se(.085, .066, .08, .2), se(.105, .056, .07, .2), se(.112, .04, .052, .2)], b)]
+    o += [g0.loft([se(-.05, .07, .07, .2, 2), se(-.046, .072, .072, .2, 2), se(-.03, .073, .073, .2, 2), se(-.026, .068, .068, .2, 2)], k), bx(0, .03, .2375, .03, .032, .009, r, .003), bx(0, .05, .236, .05, .09, .005, k, .002)]
+    c = [lat([(0, 0), (.031, 0), (.0325, .004), (.0325, .024), (.03, .028), (0, .028)], k, 24), lat([(0, .028), (.03, .028), (.0305, .032), (.0305, .05), (.027, .054), (0, .054)], PL + "303236", 24), lat([(0, .054), (.026, .054), (.0265, .058), (.0265, .078), (.0225, .092), (.014, .102), (0, .102)], k, 22), cyl(.009, .012, z=.1, m=ST, s=10, rt=.006), cyl(.0035, .03, z=.11, m=ST, s=8)]
+    if hd():
+        c += [bx(R_ * cos(a), R_ * sin(a), z, .0022, .0022, h, k) for R_, z, h in ((.0328, .006, .016), (.0268, .06, .016)) for a in np.arange(26) * 2 * PI / 26] + mv(text("12345", .007, PM + "e8e8e0"), 0, 0, .012)
+    o += mv(c, 0, -.044, .2, rx=90)
+    grip = ((.05, .05, .066, .078), (.07, .04, .055, .074), (.1, .037, .05, .066), (.135, .038, .05, .056), (.165, .046, .066, .048), (.178, .05, .08, .044))
+    o += [g0.loft([[(x, y + yc, z) for x, _, y in g0.superellipse(0, 0, w, d, 2.8, n(16, 30))] for z, w, d, yc in grip], b), g0.loft([[(x, y + yc + .004, z) for x, _, y in g0.superellipse(0, 0, w + .003, d * .86, 2.8, n(16, 30))] for z, w, d, yc in grip[1:5]], g_)]
+    o += [mv(bx(0, 0, 0, .0405, .036, .002, k, .0008), 0, .072 - .0023 * i, .08 + .008 * i, rx=-12) for i in range(n(0, 9))]
+    bt = lambda z, w, d, m: [(x, y + .07, z) for x, _, y in g0.superellipse(0, 0, w, d, 7, n(20, 40))]  # noqa: E731
+    o += [g0.loft([bt(0, .07, .115, 0), bt(.004, .078, .124, 0), bt(.032, .078, .124, 0), bt(.036, .074, .12, 0)], k), g0.loft([bt(.034, .074, .12, 0), bt(.04, .078, .124, 0), bt(.052, .076, .12, 0), bt(.062, .056, .085, 0)], b), bx(0, .0065, .012, .042, .005, .032, r, .003), *[bx(0, .0035, .018 + .006 * i, .03, .002, .002, PL + "8a2a1f") for i in range(4)]]
+    o += [g0.loft([[(x, y, z) for x, _, z in g0.superellipse(0, .148, w, h, 3, n(8, 16))] for y, w, h in ((.005, .012, .026), (.01, .016, .034), (.03, .016, .034))], r), *[bx(s * .0335, .0, .172, .004, .022, .008, r, .002) for s in (-1, 1)]]
+    return o + [bx(e * .0335, .06 + .0085 * i, .185, .003, .0045, .032, PL + "121314", .001) for e in (-1, 1) for i in range(n(3, 5))]
 
 
 def stepladder():
@@ -1418,15 +1661,28 @@ def stepladder():
 
 
 def hardhat():
-    y, o = PL + "f0b81c", []
+    y, o = PL + "dba01c", []
+    H, A, B_ = .145, .112, .14
+    prof = lambda v: (cos(v * PI / 2) ** .62, sin(v * PI / 2) ** .9)  # noqa: E731
+    def ridge(x):                                                # three raised ribs from the front to the back
+        return .012 * math.exp(-(x / .015) ** 6) + .007 * (math.exp(-((x - .036) / .0075) ** 6) + math.exp(-((x + .036) / .0075) ** 6))
     def sh(u, v):
-        a, t = 2 * PI * u, v * PI / 2
-        return .108 * cos(a) * cos(t) ** .8, .137 * sin(a) * cos(t) ** .8, .02 + .14 * sin(t) ** .95
-    k = n(20, 48)
-    o += [g0.sheet(sh, k, n(6, 14), .003, y), lat([(.1, .02), (.128, .014), (.128, .018), (.1, .026)], y, k, True).scale(1, 1.24, 1)]
-    o += [g0.sheet(lambda u, v: ((.1 + .035 * v) * cos(PI * (1.18 + .64 * u)), (.125 + .075 * v * sin(PI * u) ** .5) * sin(PI * (1.18 + .64 * u)), .022 - .012 * v), n(8, 20), n(2, 5), .003, y)]
-    o += [rod([(x * abs(cos(t)) ** .1, .137 * cos(t), .022 + .144 * sin(t) * (1 - 25 * x * x)) for t in np.linspace(.25, PI - .25, n(8, 20))], .009 if not x else .005, y, 5, sec=[(-.013, -.003), (.013, -.003), (.009, .005), (-.009, .005)]) for x in (0, -.04, .04)]
-    return o + [bx(s * .112, .02, .03, .012, .035, .02, y, .003) for s in (-1, 1)] + [ring(.1, .006, PL + "2a2826", .018, 20).scale(1, 1.22, 1)]
+        a = 2 * PI * u
+        q, h = prof(v)
+        x, yy, z = A * cos(a) * q, B_ * sin(a) * q, .018 + (H - .018) * h
+        e = ridge(x) * min(1, max(0, h - .35) * 3)
+        return x, yy * (1 + e * 2), z + e
+    o.append(g0.sheet(sh, n(36, 96), n(8, 22), .003, y))
+    peak = lambda a: max(0, -sin(a)) ** 2.2  # noqa: E731
+    def brim(u, v):
+        a = 2 * PI * u
+        w = .012 + .05 * peak(a)
+        return (A - .001 + w * v) * cos(a), (B_ - .001 + w * v) * sin(a), .02 - (.004 + .016 * peak(a)) * v ** 1.4 + .002 * (v > .9)
+    o.append(g0.sheet(brim, n(36, 80), n(2, 5), .003, y))
+    o.append(rod([brim(i / n(36, 72), 1) for i in range(n(36, 72))], .0028, y, 5, True))
+    for s in (-1, 1):
+        o += [mv(bx(0, 0, 0, .007, .034, .02, y, .002), s * (A + .001), -.03, .022, s * -3), mv(bx(0, 0, 0, .007, .026, .016, y, .002), s * (A - .002), .045, .022, s * 4)]
+    return o + [ring(.1, .006, PL + "2a2826", .014, 24).scale(1, 1.25, 1), rod([(-.06, .125, .015), (0, .15, .006), (.06, .125, .015)], .008, PL + "2a2826", 5, sec=[(-.003, -.01), (.003, -.01), (.003, .01), (-.003, .01)])]
 
 
 def trolleyjack():
@@ -1524,14 +1780,27 @@ def tent():
 
 
 def campchair():
-    f, k, w, o = "Fabric#2a3a5e", PM + "24272a", "Wood#c08a4e", []
-    r = lambda p, a=.013: rod(p, a, k, n(5, 9))  # noqa: E731
-    for s in (-1, 1):
-        o += [r([(s * .28, -.26, 0), (s * .27, -.25, .6)]), r([(s * .28, .26, 0), (s * .27, .24, .6)]), r([(s * .24, .24, .36), (s * .23, .36, .95)]), r([(s * .28, -.26, .03), (s * .26, .24, .4)], .01), r([(s * .28, .26, .03), (s * .26, -.24, .4)], .01), bx(s * .28, .0, .605, .055, .52, .022, w, .006)]
-        o += [cyl(.024, .03, s * .28, y, 0, RB, 9) for y in (-.26, .26)] + [bx(s * .285, .1, .28, .012, .2, .3, f, .004)]
-    o += [r([(-.28, y, .03), (.27, y, .38)], .01) for y in (-.26, .26)] + [r([(.28, y, .03), (-.27, y, .38)], .01) for y in (-.26, .26)]
-    o += [g0.sheet(lambda u, v: (.5 * (u - .5), -.28 + .53 * v, .41 - .03 * sin(PI * u) - .02 * v), n(5, 14), n(4, 12), .012, f), g0.sheet(lambda u, v: (.47 * (u - .5), .24 + .12 * v + .025 * sin(PI * u), .37 + .6 * v), n(5, 14), n(4, 14), .012, f)]
-    return o + [rod([(-.235, .36, .955), (-.1, .375, .975), (.1, .375, .975), (.235, .36, .955)], .012, "Fabric#b09868", 5), rod([(-.25, -.285, .4), (0, -.285, .375), (.25, -.285, .4)], .01, "Fabric#b09868", 5)] + ([bx(0, .28 + .02 * i, .5 + .1 * i, .42, .006, .004, "Fabric#1c2844") for i in range(4)] if hd() else [])
+    f, e_, k, w, o = "Fabric#2b3650", "Fabric#a08a5e", PM + "24272a", "Wood#9a6c40", []
+    r = lambda p, a=.0125: rod(p, a, k, n(6, 9))  # noqa: E731
+    for s in (-1, 1):                                            # front posts up to the arms, back posts that lean, crossed legs
+        o += [r([(s * .3, -.3, .03), (s * .29, -.28, .6)]), r([(s * .29, .22, .05), (s * .275, .26, .4), (s * .24, .37, .98)]), r([(s * .29, .22, .56), (s * .29, .24, .62)], .01)]
+        o += [g0.loft([[(s * .295 + a * W, y, z) for a, z in ((-1, .605), (1, .605), (1, .63), (-1, .63))] for y, W in ((-.33, .022), (-.31, .034), (-.1, .03), (.2, .026), (.28, .02))], w)]
+        o += [lat([(0, 0), (.026, 0), (.028, .012), (.02, .045), (0, .045)], "Rubber#1d1e20", 10).move(s * .3, -.3, 0), lat([(0, 0), (.026, 0), (.028, .012), (.02, .045), (0, .045)], "Rubber#1d1e20", 10).move(s * .29, .22, 0), *[G.sphere(.019, 8, 6, k).move(s * .29, y, z) for y, z in ((-.285, .4), (.25, .4), (-.28, .58))]]
+        o += [r([(s * .3, -.3, .05), (s * .28, .25, .4)], .0095), r([(s * .29, .22, .05), (s * .285, -.285, .4)], .0095)]
+    o += [r([(a * .3, y, .05), (-a * .285, y * .95, .4)], .0105) for a in (-1, 1) for y in (-.3, .24)] + [cyl(.012, .03, 0, y - .015, .225, ST, 8, ax="Y") for y in (-.292, .234)]
+    def seat(u, v):
+        x = 2 * u - 1
+        return .285 * x, -.3 + .54 * v, .425 - .05 * (1 - x * x) * (.5 + .5 * sin(PI * v)) - .03 * v + .02 * (v < .04)
+    def back(u, v):
+        x = 2 * u - 1
+        W = .275 - .035 * v
+        return W * x, .235 + .135 * v + .045 * (1 - x * x) * (1 - .55 * v), .375 + .6 * v + .012 * (1 - x ** 4) * (v > .97)
+    o += [g0.sheet(seat, n(8, 20), n(6, 16), .012, f), g0.sheet(back, n(8, 20), n(7, 20), .012, f)]
+    ed = lambda fn, P, off: rod([tuple(np.array(fn(*p)) + off) for p in P], .0075, e_, 5)  # noqa: E731
+    U = np.linspace(0, 1, n(7, 14))
+    o += [ed(back, [(u, 1) for u in U], (0, 0, .004)), *[ed(back, [(u, v) for v in U], (0, -.006, 0)) for u in (.0, 1.)], ed(seat, [(u, 0) for u in U], (0, -.004, 0)), *[ed(seat, [(u, v) for v in U], (0, 0, .005)) for u in (0., 1.)]]
+    o += [rod([tuple(np.array(back(u, v)) + (0, -.0075, 0)) for u in U], .0016, "Fabric#4a5870", 3) for v in (.33, .66)] + [rod([tuple(np.array(back(u, v)) + (0, -.0075, 0)) for v in U], .0016, "Fabric#4a5870", 3) for u in (.25, .75)] + [rod([tuple(np.array(seat(u, v)) + (0, 0, .0075)) for u in U], .0016, "Fabric#4a5870", 3) for v in (.5,)]
+    return o + [bx(.3, .08, .3, .014, .17, .26, "Fabric#232c42", .004), bx(.3, .08, .55, .018, .175, .015, e_, .003)]
 
 
 def backpack():
@@ -1633,14 +1902,19 @@ def campstove():
 
 
 def canteen():
-    g_, f, k, o = PL + "4f5a35", "Fabric#a8905a", PL + "24281c", []
-    s = lambda z, w, d: [(x, y, z) for x, _, y in g0.superellipse(0, 0, w, d, 2.6, n(16, 40))]  # noqa: E731
-    o += [g0.loft([s(.005, .13, .06), s(.03, .15, .075), s(.14, .15, .075), s(.17, .12, .06), s(.185, .05, .045), s(.2, .045, .042)], g_), g0.loft([s(0, .13, .065), s(.01, .15, .08), s(.03, .16, .086), s(.13, .162, .088), s(.133, .15, .078)], f)]
-    o += [cyl(.028, .03, z=.2, m=k, s=n(10, 24)), cyl(.03, .008, z=.196, m=g_, s=18), rod([(0, .02, .2), (.04, .03, .21), (.055, .02, .19), (.04, 0, .17)], .004, g_, 5)]
-    for e in (-1, 1):
-        o += [g0.sheet(lambda u, v, e=e: (e * (.015 + .055 * u), -.045 + .012 * v - .002 * u, .12 + .055 * v * (1 - .6 * abs(2 * u - 1) ** 3)), n(4, 10), n(3, 8), .003, f), cyl(.007, .003, e * .042, -.05, .135, PL + "24262a", 10, ax="Y")]
-        o += [bx(e * .035, -.0445, .005, .018, .003, .12, "Fabric#5a5a35", .001)]
-    return o + ([bx(.0288 * cos(a), .0288 * sin(a), .203, .002, .002, .024, k) for a in np.arange(20) * PI / 10] if hd() else [])
+    g_, f, k, st, o = PL + "4c5236", "Fabric#8f7a52", PL + "2c3022", "Fabric#4f5236", []
+    kid = lambda z, w, d, q=2.8: [(x, y + .1 * x * x / .15, z) for x, _, y in g0.superellipse(0, 0, w, d, q, n(22, 44))]  # noqa: E731
+    o += [g0.loft([kid(.12, .15, .078), kid(.15, .15, .078), kid(.172, .135, .07), kid(.188, .1, .058), kid(.197, .058, .046), kid(.202, .05, .044), kid(.214, .05, .044)], g_)]
+    o += [g0.loft([kid(0, .13, .065), kid(.006, .15, .083), kid(.03, .16, .09), kid(.1, .164, .093), kid(.15, .163, .091), kid(.153, .157, .086), kid(.149, .15, .08)], f), *[rod([(x, y, z) for x, y, z in kid(zz, .1635 + d, .0925 + d)], .002, "Fabric#a8946a", 3, True) for zz, d in ((.148, .0), (.022, -.003))]]
+    for e in (-1, 1):                                            # flaps over the shoulders with snap buttons
+        def flap(u, v, e=e):
+            a = PI * (.06 + .88 * u)
+            x = e * (.048 + .036 * (1 - 2 * u) * (1 - .1 * v))
+            return x + e * .0, -.0475 - .004 * sin(PI * v) + .1 * x * x / .15 + .018 * (1 - v) ** 2, .182 - .062 * v * (.55 + .45 * sin(a) ** .6) + .004 * sin(a)
+        o += [g0.sheet(flap, n(6, 14), n(4, 9), .0035, f), lat([(0, 0), (.0085, 0), (.008, .003), (.004, .0045), (0, .0045)], PL + "1d1f24", 14).rot("X", 90).move(e * .05, -.0495, .135)]
+        o += [bx(e * .046, -.0468, .004, .026, .003, .118, st, .001), bx(e * .046, -.0482, .006, .003, .001, .112, "Fabric#3c4028")]
+    o += [lat([(0, .212), (.0275, .212), (.0285, .215), (.0285, .221), (.0265, .223), (.0265, .2235), (.03, .225), (.0305, .228), (.0305, .25), (.029, .254), (.02, .256), (0, .256)], k, n(18, 30)), *[bx(.0305 * cos(a), .0305 * sin(a), .227, .0032, .0032, .024, k) for a in np.arange(n(12, 22)) * 2 * PI / n(12, 22)]]
+    return o + [rod([(.027, 0, .2205), (.045, 0, .226), (.066, 0, .244), (.078, 0, .238), (.08, 0, .222), (.068, 0, .205), (.05, 0, .2), (.03, 0, .207)], .003, k, 5, sec=[(-.0065, -.0018), (.0065, -.0018), (.0065, .0018), (-.0065, .0018)])]
 
 
 def firstaid():
@@ -1654,48 +1928,81 @@ def firstaid():
 
 
 def ropebundle():
-    m, o = "Straw#dcae3a", []
-    k = n(16, 40)
-    for i in range(n(6, 11)):
-        a, b = .2 - .009 * i, .075 - .005 * i
-        o += rope([(a * cos(t) * (1 + .15 * cos(t) ** 2), b * sin(t) * (.55 + .6 * abs(cos(t))), .02 + .011 * (i % 4) + .01 * abs(cos(t)) * (i % 3)) for t in np.arange(k) * 2 * PI / k], .0085, m if i % 3 else "Straw#c99a2e", True)
-    for i in range(n(6, 9)):
-        o += rope([(-.034 + .0085 * i + .004 * sin(t), .05 * cos(t), .036 + .036 * sin(t)) for t in np.arange(n(10, 24)) * 2 * PI / n(10, 24)], .0085, m, True)
+    y, b, o = "Straw#b98e3c", "Straw#4a6a72", []
+    K_ = n(18, 46)
+    N = n(7, 9)
+    for i in range(N):                                           # loops of a long hank, pinched in the middle
+        a, h, lay = .235 - .010 * (i % 5), .078 - .013 * (i % 5), i // 3
+        P = [(a * cos(t) * (1 + .03 * sin(i * 2.1)), (h * sin(t) * (.34 + .8 * abs(cos(t)) ** 1.2)) + .006 * sin(i * 1.7), .012 + .021 * lay + .016 * abs(cos(t)) * (1 + .5 * sin(i * 3.1)) * (lay > 0) + .004 * cos(3 * t + i)) for t in np.arange(K_) * 2 * PI / K_]
+        o += rope(P, .0095, y if i % 4 != 3 else "Straw#c9a050", True)
+        if hd():                                                 # blue flecks of the braid
+            for j in range(i % 2, 46, 2):
+                p, q = np.array(P[j]), np.array(P[(j + 1) % 46])
+                o.append(g0.cylinder(.0022, .012, 4, 0, 1, b).rot("Y", 90).rot("Z", math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])) + 28).move(p[0], p[1], p[2] + .0092))
+    M_ = n(5, 7)
+    for i in range(M_):                                          # wraps across the waist
+        x = -.05 + .1 * i / (M_ - 1)
+        o += rope([(x + .012 * sin(t), .05 * cos(t), .037 + .041 * sin(t)) for t in np.arange(n(12, 26)) * 2 * PI / n(12, 26)], .0095, y, True)
     return o
 
 
 def firewood():
-    o = []
-    P = [(-.17, .06), (-.06, .055), (.05, .06), (.16, .055), (-.12, .15), (0, .16), (.11, .15), (-.05, .245), (.07, .24)]
-    for i, (y, z) in enumerate(P):
-        q = [(.062 * cos(a), .062 * sin(a)) for a in np.linspace(0, PI, n(5, 12))] if i % 3 else [(.06 * cos(a), .06 * sin(a)) for a in np.arange(n(8, 16)) * 2 * PI / n(8, 16)]
-        c = np.mean(q, 0)
-        L, tw = .52 + rnd(-.03, .03), rnd(0, 360)
-        g = g0.loft([[(x, (p[0] - c[0]) * s, (p[1] - c[1]) * s) for p in q] for x, s in ((-L / 2, 1), (-L / 6, 1.03), (L / 6, .98), (L / 2, 1.0))], "Bark#8a6a4e")
-        if hd():
-            g = ultra.erode(g, .03, .006, .5)
-        o += mv([g, g0.loft([[(x, (p[0] - c[0]) * .93, (p[1] - c[1]) * .93) for p in q] for x in (-L / 2 - .003, L / 2 + .003)], "Wood#e0b57a")], 0, y, z, 0, tw)
-    for x in (-.1,):
-        o += rope([(x, .26 * cos(a) * .92, .15 + .165 * sin(a)) for a in np.arange(n(12, 40)) * 2 * PI / n(12, 40)], .009, "Straw#d9b98a", True)
-    return mv(o, z=.02) + rope([(-.24, 0, .315), (0, .02, .325), (.12, -.05, .31), (.14, -.2, .2), (.1, -.25, .1)], .009, "Straw#d9b98a") + [G.sphere(.022, 9, 6, "Straw#d9b98a").move(-.1, 0, .322)]
+    """Split logs in a bundle: flat inner faces, bark outside."""
+    o, P = [], [(-.185, .07, 20), (-.065, .062, 190), (.06, .064, 75), (.18, .07, -40), (-.125, .17, 150), (0, .165, 10), (.125, .17, -80), (-.06, .262, 100), (.065, .265, 20)]
+    for i, (y, z, tw) in enumerate(P):
+        L, R_ = .5 + rnd(-.05, .05), .1 + rnd(-.006, .008)
+        a0, a1 = -rnd(.72, .95), rnd(.72, .95)
+        k = n(5, 12)
+        arcp = [(R_ * cos(a) * (1 + .03 * sin(a * 9 + i)), R_ * sin(a)) for a in np.linspace(a0, a1, k)]
+        c = np.array([R_ * .5, 0])
+        tip = (.004, .0)
+        nx = n(2, 9)
+        xs = np.linspace(-L / 2, L / 2, nx)
+        V, F, U = [], [], []
+        for x in xs:
+            for p in arcp:
+                j = 1 + (.045 * sin(x * 60 + p[1] * 90 + i) + .03 * sin(x * 23 + p[1] * 210) if hd() else 0)
+                V.append((x, (p[0] * j - c[0]), p[1] * j - c[1]))
+        for a in range(nx - 1):
+            for b in range(k - 1):
+                q = a * k + b
+                f = (q, q + k, q + k + 1, q + 1)
+                F.append(f)
+                U.append([(V[v][0], V[v][2]) for v in f])
+        g = ultra.mesh(V, F, U, "Bark#6a5644")
+        g.smooth = 45
+        wd = ("Wood#c49a66", "Wood#b58a58", "Wood#cfa876")[i % 3]
+        def split(p, q, wd=wd):
+            return g0.sheet(lambda u, v: (-L / 2 + L * u, (p[0] + (q[0] - p[0]) * v) - c[0] + (.004 * sin(u * 31 + v * 9) * sin(PI * v) if hd() else 0), (p[1] + (q[1] - p[1]) * v) - c[1] + (.003 * sin(u * 17 + i) * sin(PI * v) if hd() else 0)), n(1, 16), n(1, 5), .002, wd)
+        e = [g, split(tip, arcp[0]), split(arcp[-1], tip)] + [g0.loft([[(x, a - c[0], b - c[1]) for a, b in [tip, *arcp]] for x in (X, X + .001)], ("Wood#c9a06a", "Wood#d4b080")[i % 2]) for X in (-L / 2, L / 2)]
+        o += mv(e, 0, 0, 0, 0, tw)
+        for h in o[-len(e):]:
+            h.move(0, y, z)
+    K_, w = n(14, 44), "Straw#b39b72"
+    for dx in (-.008, .012):
+        o += rope([(.05 + dx + .03 * sin(a), .262 * cos(a) * (.9 + .1 * abs(cos(a))), .165 + .172 * sin(a)) for a in np.arange(K_) * 2 * PI / K_], .0085, w, True)
+    o += rope([(.05, 0, .34), (.0, .06, .37), (-.05, .03, .36), (-.02, -.02, .345), (.05, 0, .345), (.1, -.05, .37), (.13, -.01, .36), (.09, .02, .345), (.05, 0, .345)], .0075, w)
+    return o + rope([(.05, 0, .345), (.08, -.1, .33), (.1, -.2, .27), (.11, -.262, .17)], .0075, w) + rope([(.05, 0, .345), (-.01, -.09, .335), (-.03, -.18, .29)], .0075, w) + [G.sphere(.019, 9, 6, w).move(.05, 0, .345)]
 
 
 def stump():
-    k = n(30, 110)
+    k = n(40, 150)
     def f(u, v):
         a = 2 * PI * u
-        root = max(0, cos(a * 3.5 + .6 * sin(a))) ** 2 * (1 - v) ** 3.2
-        r = .27 + .07 * (1 - v) ** 2 + .24 * root + (.012 * sin(a * 23 + 2 * v) + .006 * sin(a * 47) if hd() else .008 * sin(a * 11))
-        return r * cos(a), r * sin(a), .42 * v
-    g = g0.sheet(f, k, n(5, 18), .01, "Bark#7a5f48")
-    g.smooth = 45
-    o = [g, cyl(.285, .02, z=.4, m="Wood#d9ac72", s=n(24, 48))] + [ring(r, .0025, "Wood#a87a48", .42, 24) for r in ((.08, .16, .24) if not hd() else np.linspace(.03, .27, 13))]
-    o += [bx(0, .14, .418, .003, .24, .003, "Wood#5a3a22").rot("Z", a) for a in (10, 130, 255)]
-    M = [ultra.erode(G.sphere(rnd(.03, .07), 8, 5, "GGrass#7f9a3f", .5), .03, .015) if hd() else G.sphere(rnd(.03, .07), 7, 4, "GGrass#7f9a3f", .5) for _ in range(n(7, 16))]
-    for i, g in enumerate(M):
-        u, v = rnd(0, 1), rnd(.03, .5)
-        p = f(u, v)
-        o.append(g.move(p[0] * .97, p[1] * .97, p[2]))
+        root = max(0, cos(a * 3.5 + .7 * sin(a))) ** 1.6 * (1 - v) ** 2.6
+        fl = .010 * sin(a * 23 + 2 * v) + .007 * sin(a * 41 + 3 * sin(v * 3)) + .004 * sin(a * 67) if hd() else .012 * sin(a * 11)
+        r = .285 + .05 * (1 - v) ** 2 + .25 * root + fl * (1.5 - .5 * v)
+        return r * cos(a), r * sin(a), .42 * v - .0 + .012 * (v > .99) * sin(a * 9)
+    g = g0.sheet(f, k, n(6, 22), .01, "Bark#75604a")
+    g.smooth = 50
+    o = [g, cyl(.283, .02, z=.4, m="Wood#b8905e", s=n(26, 52))] + [ring(r, .0022, "Wood#8a643c", .42, n(20, 36), n(3, 4)) for r in ((.06, .12, .18, .24) if not hd() else np.linspace(.02, .272, 17))]
+    o += [bx(0, .14, .4195, .0035, .26, .0015, "Wood#4a3018").rot("Z", a) for a in (10, 95, 150, 255)]
+    for _ in range(n(14, 70)):                                   # moss in cushions that lie in the furrows, thicker near the ground
+        u, v = rnd(0, 1), rnd(0, .75) ** 1.3
+        p = np.array(f(u, v))
+        g = G.sphere(rnd(.016, .038), 7, 5, ("GGrass#4c5626", "GGrass#5a6630", "GGrass#3e481e")[int(rnd(0, 3))], rnd(.3, .45))
+        g = ultra.erode(g, .010, .009) if hd() else g
+        o.append(g.rot("X", 70).rot("Z", math.degrees(2 * PI * u) + 90).move(p[0] * .99, p[1] * .99, p[2] + .01))
     return o
 
 
@@ -1708,15 +2015,16 @@ def stone(r, m, sx=1.2, sy=.9, sz=.72):
 
 
 def campfire():
-    o = [cyl(.33, .02, m="Clay#3a3431", s=20)] + coals(.42, .42, .035, n(40, 120), .45, .035)
-    for i in range(10):
-        a = 2 * PI * i / 10
-        o.append(mv(stone(rnd(.085, .105), ("Concrete#8a8a88", "Concrete#a39a8c", "Concrete#77787a")[i % 3]), .4 * cos(a), .4 * sin(a), .055, math.degrees(a) + 90))
-    for a, y, z, t in ((25, .06, .1, 6), (-30, -.08, .1, -5), (80, 0, .15, 10)):
-        g = cyl(.05, .42, -.21, 0, 0, "Bark#4a3a30", 10, ax="X")
-        o += mv([ultra.erode(g, .03, .006, .5) if hd() else g, cyl(.044, .425, -.2125, 0, 0, "Wood#a87a4a", 10, ax="X")], 0, y, z, a, 0, t)
-    o += [lat([(0, 0), (.035, .02), (.045, .07), (.02, .15), (0, .22)], c, 8).scale(1, .6, h).move(x, y, .08) for x, y, h, c in ((0, 0, 1.2, "PaintedMetal#ff9a2a*"), (.08, .05, .8, "PaintedMetal#ff7a1a*"), (-.08, -.03, .9, "PaintedMetal#ffb63a*"))]
-    return o
+    o = [cyl(.34, .018, m="Clay#2e2a27", s=22)] + coals(.44, .44, .035, n(60, 170), .2, .026)
+    C = ("Concrete#8f8b82", "Concrete#7d7a73", "Concrete#9c9486", "Concrete#837a6c")
+    for i in range(10):                                          # river stones, rounder than they are wide
+        a, r = 2 * PI * i / 10 + rnd(-.05, .05), rnd(.092, .112)
+        o.append(mv(stone(r, C[(i * 3) % 4], 1.22, .92, .84), .4 * cos(a), .4 * sin(a), r * .68, math.degrees(a) + 90 + rnd(-15, 15), rnd(-8, 8)))
+    for a, x, y, z, t, L in ((40, -.03, .03, .12, 16, .36), (-38, .06, .02, .1, -6, .3), (95, -.07, -.05, .07, 4, .26)):       # charred logs, glowing underneath
+        g = cyl(.042, L, -L / 2, 0, 0, "Bark#2f2722", 11, ax="X")
+        o += mv([ultra.erode(g, .028, .007, .5) if hd() else g, cyl(.036, L + .006, -L / 2 - .003, 0, 0, "Wood#4a382a", 11, ax="X"), bx(0, 0, -.045, L * .6, .03, .012, "PaintedMetal#ff6a1a*")], x, y, z, a, 0, t)
+    fl = lambda h, w, m: g0.sheet(lambda u, v: (w * (u - .5) * (1 - v) ** .7 * (1 + .6 * sin(PI * v)) + .018 * sin(v * 5), .012 * sin(v * 7 + u * 2), h * v), n(3, 5), n(4, 9), .002, m)  # noqa: E731
+    return o + [mv(fl(h, w, c), x, y, .05, a) for x, y, h, w, a, c in ((0, .02, .16, .09, 20, "PaintedMetal#ff8a24*"), (.05, -.03, .12, .07, 80, "PaintedMetal#ff6a1a*"), (-.06, 0, .13, .07, 140, "PaintedMetal#ffa63a*"), (.0, .07, .1, .06, 50, "PaintedMetal#ff7a1e*"))]
 
 
 def longtail():
@@ -1783,15 +2091,19 @@ def mooringpost():
 
 
 def fern():
-    L, o = Leaves(), []
-    k = n(16, 30)
+    """Bird's nest fern: broad glossy leaves with a strong rib that stand up and bend over."""
+    o, k = [], n(18, 30)
+    G4, V = ("Blade#a8cc62", "Blade#98c054", "Blade#b6d470", "Blade#8ab24a"), ([], [], [], [])
+    L = [Leaves() for _ in G4]
     for i in range(k):
         q = i / k
-        L.add((.03 * cos(i * 2.4), .03 * sin(i * 2.4), .1), i * 137.5, 40 + 42 * q, .62 - .12 * q + rnd(-.05, .05), .13 - .03 * q, 1.35 - .8 * q, n(5, 14), .35, n(0, .035), .8)
-    o += [L.done("Blade#7fc04a"), G.sphere(.07, 8, 5, "Bark#6a4a34", .9).move(0, 0, .07)]
-    for i in range(n(14, 60)):
-        a, r = i * 2.4, rnd(.08, .15)
-        o.append(rod([(.05 * cos(a), .05 * sin(a), .09), (r * .8 * cos(a + .3), r * .8 * sin(a + .3), .06), (r * cos(a), r * sin(a), .004)], .004, "Bark#6a4a34", 3))
+        W, Ln = .15 - .035 * q, .66 - .2 * q + rnd(-.05, .05)
+        L[i % 4].add((.035 * cos(i * 2.4), .035 * sin(i * 2.4), .1), i * 137.5 + rnd(-8, 8), 38 + 46 * q, Ln, W, 1.25 - .75 * q, n(6, 16), .3, n(.03, .05), .72)
+    o += [l.done(c) for l, c in zip(L, G4)]  # noqa: E741
+    o += [G.sphere(.075, 10, 7, "Bark#5f4430", .9).move(0, 0, .07)]
+    for i in range(n(26, 110)):
+        a, r, z = i * 2.4, rnd(.06, .17), rnd(.03, .1)
+        o.append(rod([(.055 * cos(a), .055 * sin(a), z), (r * .85 * cos(a + .4), r * .85 * sin(a + .4), z * .6 + .015), (r * cos(a + .1), r * sin(a + .1), .003)], rnd(.0022, .0045), "Bark#6b4c34", 3))
     return o
 
 

@@ -151,6 +151,8 @@ npm test           # ให้เบราว์เซอร์จริงเ�
 | `arms.py`, `gun_icons.cjs` | ปืน 30 แบบตามรูปอ้างอิง และภาพเล็กในร้าน (`arms.webp`) | mesh-first-modeling, realistic-hard-surface, pbr-material-generator, game-ready-optimization |
 | `things.py` | พร็อบ 130 แบบ: 100 แบบตามรูปอ้างอิง และอีก 30 แบบไว้เติมห้อง (ของริมถนน ตลาด ครัว บ้าน โรงงาน แคมป์) | mesh-first-modeling, realistic-hard-surface, pbr-material-generator, game-ready-optimization |
 | `dress.py` | จัดพร็อบเข้าห้องตามชนิดห้อง ชิดผนังหรือบนโต๊ะ เว้นประตูและบันได และตรวจว่ายังเดินถึงทุกห้อง | realistic-architecture, gamedev |
+| `trace_art.py` | สแกนลวดลายจากรูปต้นแบบเป็นจุดและเส้นขอบ (มังกรบนโอ่ง ดอกบัว ชบา ลายทอง) เก็บใน `data/art.json` ให้ `things.py` เอาไปปั้นนูน | image-point-scanner, mesh-first-modeling |
+| `scan_colour.py` | วัดสีของโมเดลเทียบกับรูปต้นแบบจากมุมกล้องเดียวกัน แยกทีละวัสดุ เก็บใน `data/scan.json` ให้ `pack.py` ใช้ (โมเดลลวดลายหรือใบไม้ลงสีเอง) ต้องมีรูปต้นแบบตัดพื้นหลังกับภาพถ่ายจากเกม ซึ่งไม่ได้อยู่ใน repo | image-point-scanner |
 | `cars.py`, `carkit.py` | รถ 20 แบบ รถตำรวจ รถรื้อถอน พร้อมกระจกใส เบาะ และล้อ (เรียกจาก `make_world.py vehicles`) | mesh-first-modeling, realistic-hard-surface |
 | `lean.mjs` | ชุดโมเดลเบาสำหรับมือถือ `lean.pack` ทำจากชุดเต็ม (`node tools/lean.mjs` หลังสร้างโมเดลใหม่ทุกครั้ง) | meshoptimizer (MIT) |
 | `round.mjs` | ขอบมนของโมเดลทุกชุด (`node tools/round.mjs` หลังสร้างโมเดล ก่อน `lean.mjs`) | blender-hardsurface-modeling |

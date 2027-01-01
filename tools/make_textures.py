@@ -380,6 +380,6 @@ if __name__ == "__main__":
     jobs = [(i, n, s) for i, (n, s) in enumerate(P.items()) if not want or n in want]
     with ProcessPoolExecutor(4) as ex:
         print(len(list(ex.map(one, jobs))), "layers")
-    tiles = {"RoofTile": 1.6, "Glass": 2, "RuinBrick": 1.6, "OldStucco": 3, "Corrugated": 3, "Gold": 1, "Bark": 1.2, "Leaf": 1, "Palm": 1, "Grass": 1, "Sign": 1, "Shutter": 1.4, "Window": 1,
+    tiles = {"Fabric": .09, "RoofTile": 1.6, "Glass": 2, "RuinBrick": 1.6, "OldStucco": 3, "Corrugated": 3, "Gold": 1, "Bark": 1.2, "Leaf": 1, "Palm": 1, "Grass": 1, "Sign": 1, "Shutter": 1.4, "Window": 1,
              "GGrass": 5, "GDirt": 5, "GPaddy": 5, "Asphalt": 4, "Paving": 2.4, "Flower": 1, "Clay": 1, "Soil": 1.5, "Straw": .6, "Blade": 1, "Skin": .25}
-    (paths.OUT / "layers.json").write_text(json.dumps([{"name": n, "tile": s["tile_m"] if isinstance(s, dict) else tiles[n], "metal": METAL.get(n, 0)} for n, s in P.items()], indent=0))
+    (paths.OUT / "layers.json").write_text(json.dumps([{"name": n, "tile": s["tile_m"] if isinstance(s, dict) and n != "Fabric" else tiles[n], "metal": METAL.get(n, 0)} for n, s in P.items()], indent=0))

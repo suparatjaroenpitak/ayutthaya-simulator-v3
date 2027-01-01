@@ -330,7 +330,7 @@ mat4 skinAt(float f){ return boneAt(aBone.x, f) * aWeight.x + boneAt(aBone.y, f)
 const SKIN = `mat4 skM = transpose(iAnim.z > .999 ? skinAt(iAnim.y) : iAnim.z < .001 ? skinAt(iAnim.x) : skinAt(iAnim.x) * (1. - iAnim.z) + skinAt(iAnim.y) * iAnim.z);`;
 const VPOS = (skin) => /* glsl */`
 #include <begin_vertex>
-vLayer = aLay.x; vFlag = mod(aLay.y, 8.); vAO = aAO; vUvA = uv * (abs(aLay.x - ${A.L.Wood}.) < .5 ? ${WOODK}. : 1.); vTint = aCol * (aLay.y > 7.5 ? 4. : 1.);      // 8 = brighter than its texture
+vLayer = aLay.x; vFlag = mod(aLay.y, 8.) + (aLay.y > 15.5 ? 8. : 0.); vAO = aAO; vUvA = uv * (abs(aLay.x - ${A.L.Wood}.) < .5 ? ${WOODK}. : 1.); vTint = aCol * (mod(aLay.y, 16.) > 7.5 ? 4. : 1.);      // 16 = old and used (8 in vFlag), 8 = brighter than its texture
 ${skin ? `vPic = vec4(mod(aLay.y, 16.), step(47.5, aLay.y), aCol.rg * 24.); vMean = aCol.b; vSlot = aLay.z; vFlag = 0.; vTint = vec3(1.);
 vBody = position; vWound = iAnim.w; transformed = (skM * vec4(transformed, 1.)).xyz;
 if (aLay.z > .5) vTint *= aLay.z < 1.5 ? iC1() : unpackCol(aLay.z < 2.5 ? iCs.x : aLay.z < 3.5 ? iCs.y : iCs.z);` : `
@@ -380,6 +380,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
     }
     s.vertexShader = v;
     let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD + NOISE + '\nuniform float uAge, uTime;' + (skin ? '\nvarying vec3 vBody; flat varying float vWound; flat varying vec4 vPic; flat varying float vMean; flat varying float vSlot; uniform highp sampler2DArray uP;\nbool bald(float a){ return vPic.y > .5 && a < mix(.47, .36, clamp(log2(max(1., length(fwidth(vUvA)) * 1024.)) * .4, 0., 1.)); }' : ''));
+    const is = (...L) => '(' + L.map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
     const isLeaf = solid ? 'false' : '(' + ['Leaf', 'Palm', 'Grass', 'Flower', 'Blade'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
     if (depth) {
       f = f.replace('#include <map_fragment>', skin ? 'if (vPic.y > .5 && bald(texture(uP, vec3(vUvA, vPic.x)).a)) discard;' : `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < cut(vUvA)) discard;`.replace(/^if \(false.*$/, ''));
@@ -401,12 +402,17 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
         }
         vec4 tc = textureGrad(uC, vec3(uvA, vLayer), gx, gy);
         ${solid ? '' : 'if (leaf && tc.a < cut(vUvA)) discard;'}
-        bool gloss = vFlag > 3.5;                                      // polished car paint: no scratches, sharp reflections
+        bool gloss = mod(vFlag, 8.) > 3.5;                                      // polished car paint: no scratches, sharp reflections
         if (gloss) tc.rgb = vec3(.88);
         diffuseColor.rgb = tc.rgb * vTint;
         ${skin ? `{ float weave = tc.g / max(.03, textureLod(uC, vec3(.5, .5, vLayer), 10.).g), pl = dot(pc.rgb, vec3(.3, .6, .1));      // the picture of the person, the threads of the cloth on top
           diffuseColor.rgb = pc.rgb * mix(1., clamp(weave, .5, 1.6), vPic.y > .5 ? 0. : .45);
           if (min(vTint.r, min(vTint.g, vTint.b)) < .995) diffuseColor.rgb = vSlot > 2.5 ? diffuseColor.rgb * vTint : vTint * mix(vec3(pl), diffuseColor.rgb, .18) / max(vMean, .01);      // other clothes, the same folds
+          if (vPic.y < .5 && vSlot < 2.5) {                          // worn clothes: washed out, dust on the knees and the shoes, dry mud at the hem
+            float cl = dot(diffuseColor.rgb, vec3(.3, .6, .1)), du = vn(vBody.xy * 9. + vBody.z * 5.) * .6 + vn(vBody.zy * 31. + vBody.x * 17.) * .4, lo = 1. - smoothstep(.02, .62, vBody.y);
+            diffuseColor.rgb = mix(vec3(cl) * vec3(1.06, 1., .90), diffuseColor.rgb, .80) * (.90 + .24 * du);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .17, .105), smoothstep(.42, .86, du * .75 + lo * .42) * (.14 + .36 * lo));
+          }
         }
         if (vWound > .02) {                                          // blood on the clothes, most of it on the chest
           vec2 bq = vBody.xy * 11. + vBody.z * 6., bi = floor(bq), bf = smoothstep(0., 1., fract(bq));
@@ -430,8 +436,8 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
             float n1 = vn(vec2(al, vWorld.y) * .31), n2 = vn(vec2(al * 1.7, vWorld.y * .16 + 7.)) * (.45 + .75 * vn(vec2(al * .37 + 11., vWorld.y * .09))), n3 = vn(vec2(al, vWorld.y) * 1.9 + 3.);
             diffuseColor.rgb *= mix(1., .80 + .36 * n1, side * far);
             float damp = side * out1 * smoothstep(.35 + 1.5 * n1, 0., gy) * (.55 + .45 * n3), run = side * out1 * smoothstep(.42, .80, n2 * .85 + n3 * .22);
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.50, .49, .41), damp * .85);
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.60, .57, .53), run * .48);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .55, .43), damp * .75);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.74, .66, .53), run * .50);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .24, .18), smoothstep(.75, .95, wNor.y) * out1 * n1 * .4);
             if (uIn > 0. && wNor.y < -.8) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.60, .59, .56) * (.85 + .15 * n1), .7 * uIn);        // a painted ceiling
             if (uIn > 0. && abs(vLayer - ${A.L.Concrete}.) < .5 && wNor.y > .9) {                    // indoors a cement floor is terrazzo tiles: chips, joints, no repeated stains
@@ -453,6 +459,20 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
             }
             float n1 = vn(vWorld.xz * .13), n2 = vn(vWorld.xz * .9 + 5.); diffuseColor.rgb *= mix(1.3, 1.22 + .75 * n1 * n1 + .22 * (n2 - .5), far); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.21, .185, .15), .28 * smoothstep(.5, .9, n1) * far);
           } else if (abs(vLayer - ${A.L.Paving}.) < .5) diffuseColor.rgb *= mix(1., .74 + .42 * vn(vWorld.xz * .55), out1);
+        }
+        if (vFlag > 7.5 && !leaf && !pane && uAge > 0. && vViewPosition.z < 60.) {       // used things: grime in the corners, worn edges, rust, grain. Sizes in metres along the surface, so it stays on a thing that moves
+          vec2 wq = vUvA * uTile[int(vLayer + .5)] + vSeed * 13.; float near = 1. - smoothstep(30., 60., vViewPosition.z), close = 1. - smoothstep(5., 14., vViewPosition.z);
+          float w0 = vn(wq * .9), w1 = vn(wq * 5.3 + 7.), w2 = close > 0. ? mix(.5, vn(wq * 41.), close) : .5, hole = 1. - smoothstep(.45, 1., vAO), lum = dot(diffuseColor.rgb, vec3(.3, .6, .1));
+          float edge = close > 0. ? close * smoothstep(50., 220., length(fwidth(vNormal)) / max(1e-5, length(fwidth(vViewPosition)))) : 0.;
+          bool mtl = ${is('PaintedMetal', 'Steel', 'Corrugated')}, wd = ${is('Wood', 'PaintedWood', 'Shutter')}, roof = ${is('RoofTile', 'Straw', 'Corrugated')};
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), .03 + .07 * w0) * mix(1., .74 + .30 * w0 + .24 * w1, near);
+          if (wd) { float gr = vn(wq * vec2(46., 2.1)), g2 = vn(wq * vec2(13., .7) + 3.); diffuseColor.rgb *= 1. + near * (.20 * (g2 - .5) + .26 * (gr - .5) * close); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26, .215, .165), near * .5 * smoothstep(.66, .84, g2 * .6 + w1 * .3 + .25 * edge + .12 * gr)); }
+          if (roof) { float st = vn(wq * vec2(7., .8) + 5.), s2 = vn(wq * vec2(23., 1.9)); diffuseColor.rgb *= 1. + near * (.55 * (st - .5) + .35 * (s2 - .5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .08, .055), near * .45 * smoothstep(.55, .85, w0 * .6 + st * .45)); }
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.42, .36, .29) + vec3(.012, .009, .006), near * clamp(.75 * hole + .55 * smoothstep(.56, .86, w1 * .55 + w0 * .35 + w2 * .1), 0., .85));
+          if (mtl) {
+            float ch = smoothstep(.70, .76, vn(wq * 15. + 3.) * .44 + w2 * .38 + .22 * edge + .10 * hole), shine = step(.5, edge) * step(hole, .5);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.115, .042, .018), vec3(.30, .135, .055), w2), ch * near * (1. - .75 * shine)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .32), ch * near * .6 * shine); tn.z = mix(tn.z, .78, ch * near);
+          } else if (!wd && !roof) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum * 1.15 + .05), .34 * close * smoothstep(.60, .76, w1 * .35 + w2 * .45 + .22 * edge));
         }
         if (leaf && abs(vLayer - ${A.L.Grass}.) > .5 && abs(vLayer - ${A.L.Blade}.) > .5) { float cl = vn(vWorld.xz * .9 + vWorld.y * 1.7), c2 = vn(vWorld.zy * 2.3 + 5.); diffuseColor.rgb *= mix(vec3(.80, .90, .78), vec3(1.16, 1.07, .84), vSeed) * (.62 + .42 * cl + .30 * c2); }      // no two trees alike, clumps of leaves in the crown
         if (abs(vLayer - ${A.L.Blade}.) < .5) diffuseColor.rgb *= mix(vec3(1.22, 1.02, .66), vec3(.72, .84, .66), vn(vWorld.xz * .06)) * (.82 + .3 * vn(vWorld.xz * .7));`}`)
@@ -501,7 +521,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
           ${skin ? '#if NUM_DIR_LIGHTS > 0\n if (vPic.y > .5) { float nl = dot(normal, directionalLights[0].direction); reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(.085, .028, .014) * (max(0., (nl + .45) / 1.45) - max(0., nl)) * aoV; }\n#endif' : ''}`);
       // car windows: dark tint, but reflections stay at full strength
       if (glass) f = f.replace('#include <opaque_fragment>', /* glsl */`
-          vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float gF = pow(1. - clamp(abs(dot(normalize(vViewPosition), normal)), 0., 1.), 3.), g0 = ${clear ? '.05 + .30 * gF' : '.42'}, gA = clamp(g0 + max(sp.r, max(sp.g, sp.b)), g0, .97);
+          vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float gF = pow(1. - clamp(abs(dot(normalize(vViewPosition), normal)), 0., 1.), 3.), g0 = ${clear ? '.05 + .30 * gF' : '.24 + .30 * gF'}, gA = clamp(g0 + max(sp.r, max(sp.g, sp.b)), g0, .97);
           outgoingLight = (sp + (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * g0) / gA; diffuseColor.a = gA;
           #include <opaque_fragment>`);
     }

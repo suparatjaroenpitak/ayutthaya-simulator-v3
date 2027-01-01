@@ -182,6 +182,7 @@ def one(n):
         V["n"][:, :3] = np.round(nn / (np.linalg.norm(nn, axis=1, keepdims=True) + 1e-9) * 127)
         V["n"][:, 3] = np.round(m["ao"] * 127)
         # the weave of the material: metres per unit of the picture, from the triangles
+        tile["Fabric"] = tile["Hair"] = .35
         t = np.array([tile[q] for q in m["layer"]])
         I = m["i"]  # noqa: E741
         g = np.full((k, 2), 1.5)

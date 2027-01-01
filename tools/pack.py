@@ -2,6 +2,7 @@
 Material string: Layer[#rrggbb][!][*][^]  # = tint, ! = repainted per instance, * = emissive at night, ^ = polished car paint."""
 import json
 import math
+import os
 import sys
 import paths
 import bpy
@@ -22,8 +23,15 @@ LAYERS = {l["name"]: i for i, l in enumerate(json.loads((paths.OUT / "layers.jso
 TILE = {l["name"]: l["tile"] for l in json.loads((paths.OUT / "layers.json").read_text())}
 CAP = {"Plaster": "BrickNew", "PaintedWood": "Wood", "OldStucco": "RuinBrick", "PaintedMetal": "Steel", "Window": "Glass"}
 VT = np.dtype([("p", "<f4", 3), ("uv", "<f4", 2), ("n", "i1", 4), ("c", "u1", 4), ("l", "u1", 4)])
-LIFT = 8                                         # flag: the tint counts four times
+LIFT, USED = 8, 16                               # flags: the tint counts four times; old and used (rust, grime, worn edges: see src/assets.js)
+SCAN = json.loads((paths.OUT.parents[1] / "tools/data/scan.json").read_text())      # colours measured in the reference pictures: {model: {material as written in the source: #rrggbb}}
+CLEAN = {"Glass", "Window", "Leaf", "Palm", "Grass", "Flower", "Blade", "GGrass", "Sign", "Gold", "Skin"}
+AGED = {"thai", "woodhouse", "shopwood", "shop3", "shop4", "market", "warehouse", "gas", "station", "school", "den", "sala", "hut", "barn", "mill", "farmstand", "tractor", "harvester", "sack", "hoe", "sickle", "can", "pump", "board",
+        "forsale", "scarecrow", "boat", "motorbike", "hammer", "rail", "bridge"}
+FRESH = {"mangoes", "pinecrate", "bananas", "leafpacket", "fern", "bougain_pot", "teajar", "fruitbowl", "flowervase", "mealset", "palmpot", "compass"}      # food and plants: not old
+NOW = ["", False]                                # model that is being packed, and whether it is an old one
 MEAN = {}
+IDS = {} if os.environ.get("IM3D_IDS") else None                  # for tools/scan_colour.py: numbers the materials of every model (not for the game)
 
 
 def mean(name):
@@ -49,6 +57,7 @@ def parse(mat):
     while mat[-1] in "!*^":
         flags |= {"!": 1, "*": 2, "^": 4}[mat[-1]]
         mat = mat[:-1]
+    mat = SCAN.get(NOW[0], {}).get(mat, mat)
     name, _, c = mat.partition("#")
     col = [int(c[i:i + 2], 16) for i in (0, 2, 4)] if c else [255] * 3
     return name, col, flags
@@ -144,15 +153,20 @@ def soup(geos, bvh=None, reach=4.0, height=None):
         v["n"][:, :3] = np.round(np.stack([nr[:, 0], nr[:, 2], -nr[:, 1]], 1) * 127)
         v["n"][:, 3] = np.round(ao * 127)
         tint = srgb_lin(col)
-        if things.EXACT and "#" in g.mat and name not in ("Glass", "Rubber", "Skin", "Leaf"):      # a prop has the colour that was asked for, not that colour times the texture
+        if things.EXACT and "#" in g.mat and name not in ("Glass", "Skin", "Leaf"):      # a prop has the colour that was asked for, not that colour times the texture
             tint = tint / mean(name)
             if tint.max() > 1:
                 tint, flags = np.minimum(1, tint / 4), flags | LIFT
         v["c"][:, :3] = np.where(lp[:, None], 255, np.round(tint * 255))
         v["c"][:, 3] = 255
         v["l"][:, 0] = np.where(lp, LAYERS[cap], LAYERS[name])
-        v["l"][:, 1] = np.where(lp, 0, flags)
+        v["l"][:, 1] = np.where(lp, 0, flags) + (USED if NOW[1] and name not in CLEAN and not flags & 2 and not hasattr(g, "puff") else 0)
         v["l"][:, 2] = getattr(g, "slot", 0)
+        if IDS is not None:
+            L = IDS.setdefault(NOW[0], [])
+            if g.mat not in L:
+                L.append(g.mat)
+            v["l"][:, 3] = min(255, L.index(g.mat))
         rows.append(v)
         idx.append(tr + n)
         n += nl
@@ -365,6 +379,7 @@ class Pack:
             slots += dress.dress(name, geos0 + slots, interiors.ROOMS or ([(0, 0, .2, None)] if name == "market" else []))
         s.v, s.i, s.nv, s.ni = [], [], 0, 0
         things.EXACT, things.AIR = s.ns["PART"] in ("things", "houses", "arms") or name in things.OLD, s.ns["PART"] == "arms"
+        NOW[:] = name, name not in FRESH and (s.ns["PART"] in ("things", "arms") or name in things.OLD or name in AGED or (name[0] == "h" and name[1:].isdigit() and int(name[1:]) <= 40))
         planes = planes_of([g for g in geos0 if not getattr(g, "inside", False)], chunk, len(name)) if chunk else None
         e = s._ultra(name, geos0, [g for g in s._make(name, geos, True) if not isinstance(g, (dress.Slot, Door))], planes, reach) if s.hd else s._base(name, geos0, kind, planes, l1, l2, lods, reach, meta)
         if rooms and not s.hd:
@@ -476,6 +491,8 @@ def run(part, fn, ns, argv):
         ultra.install(ns, hd)
         fn(P)
         tmp(k).write_bytes(pickle.dumps(P.out))
+        if IDS is not None:
+            (paths.WORK / f"ids_{part}_{k}.json").write_text(json.dumps(IDS))
         return
     bad = 0
     for ks in ((0, 1), (2, 3)) if hd else (range(4),):               # the ultra models need several GB each
@@ -495,7 +512,7 @@ def run(part, fn, ns, argv):
         I.append(i)
         nv += len(v)
         ni += len(i)
-    stem = ("u_" if hd else "") + part + ("_try" if only else "")
+    stem = ("../../build/" if IDS is not None else "") + ("u_" if hd else "") + part + ("_ids" if IDS is not None else "_try" if only else "")
     V, I = np.concatenate(V), np.concatenate(I)
     paths.squeeze(f"{stem}.pack", V.tobytes() + I.tobytes())
     (paths.OUT / f"{stem}.json").write_text(json.dumps({"vertices": len(V), "indices": len(I), "models": M}, separators=(",", ":")))

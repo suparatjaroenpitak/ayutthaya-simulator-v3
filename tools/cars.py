@@ -37,7 +37,7 @@ def wheel(q, r, w, k, style, n=10, col="Steel", hub=None, knobs=0, cal=None):
     if q == 0:
         return [geo.cylinder(r, w, 10, 0, 1, RB).rot("Y", 90).move(-h), geo.cylinder(R, .02, 10, 0, 1, col if style != "multi" else "Steel#9a9c9f").rot("Y", 90).move(h - .01)]
     o += hk.tyre(r, w, R, {1: 0, 2: 0, 3: 46}[q] if not knobs else {1: 0, 2: knobs // 2, 3: knobs}[q], segs=seg) if style != "slick" else [geo.lathe([(R, -h * .9), (r * .9, -h), (r, -h * .85), (r, h * .85), (r * .9, h), (R, h * .9), (R * .97, 0)], seg, RB, True).rot("Y", 90)]
-    lip = "Steel#d9dbdd" if style in ("multi", "wire") else col
+    lip = "PaintedMetal#d2d5d8" if style in ("multi", "wire") else col
     o.append(geo.lathe([(R * .93, -h * .8), (R * 1.01, -h * .8), (R * 1.01, h * .8), (R * 1.03, h * .93), (R * .95, h * .95), (R * .92, h * .55)], seg, lip, True).rot("Y", 90))
     f = h * .74                                                  # plane of the spokes
     if style in ("multi", "wire", "split", "five", "slick"):
@@ -1335,14 +1335,14 @@ CARS = {
     "police": (lambda q: sedan(q, True), W(.82, -1.55, 1.45), (.355, .355), "w_grey", dict(mass=1600, power=17, top=46, seat=[.38, 0.29, .03])),
     "truck": (dumper, W(.86, -2.30, 1.45), (.42, .42), ("w_lorry", "w_lorry2"), dict(mass=9000, power=7, top=26, seat=[.46, 0.92, 2.22])),
 }
-SILVER, GUN = "Steel#e4e6e8", "Steel#5a5d61"
+SILVER, GUN = "PaintedMetal#c6c9cd", "PaintedMetal#6c6f74"
 WHEELS = {
-    "w_multi": (.355, .235, .74, "multi", 20, SILVER), "w_black": (.335, .225, .72, "split", 10, "PaintedMetal#17191c", None, 0, "PaintedMetal#b3151b"), "w_grey": (.36, .225, .72, "split", 10, "Steel#a4a8ac"),
+    "w_multi": (.355, .235, .74, "multi", 20, SILVER), "w_black": (.335, .225, .72, "split", 10, "PaintedMetal#17191c", None, 0, "PaintedMetal#b3151b"), "w_grey": (.36, .225, .72, "split", 10, "PaintedMetal#9ea2a7"),
     "w_cover": (.295, .185, .68, "cover", 6, "PaintedMetal#f1efe8", DK), "w_super": (.355, .29, .77, "split", 5, GUN, None, 0, "PaintedMetal#d3141b"), "w_wire": (.335, .195, .70, "multi", 16, SILVER),
     "w_five": (.345, .235, .62, "five", 5, GUN), "w_f1": (.35, .32, .62, "slick", 0, GUN), "w_f1r": (.36, .40, .60, "slick", 0, GUN), "w_mud": (.43, .285, .60, "split", 6, GUN, None, 34), "w_suv": (.395, .25, .74, "five", 5, SILVER),
-    "w_mud2": (.42, .285, .56, "split", 8, "PaintedMetal#1b1d20", None, 26), "w_steel": (.36, .215, .62, "steel", 12, "Steel#c3c6c9"), "w_cap": (.335, .175, .66, "cap", 0, "PaintedMetal#efe6cf"), "w_tuk": (.29, .165, .62, "steel", 10, "Steel#d2d4d7"),
+    "w_mud2": (.42, .285, .56, "split", 8, "PaintedMetal#1b1d20", None, 26), "w_steel": (.36, .215, .62, "steel", 12, "PaintedMetal#c3c6c9"), "w_cap": (.335, .175, .66, "cap", 0, "PaintedMetal#efe6cf"), "w_tuk": (.29, .165, .62, "steel", 10, "PaintedMetal#d2d4d7"),
     "w_frog": (.27, .15, .62, "steel", 10, "PaintedMetal#e0a01c"), "w_frog2": (.285, .185, .68, "split", 6, "PaintedMetal#b3151b"),
-    "w_steel_s": (.335, .20, .62, "steel", 10, "Steel#d2d4d7"), "w_bus": (.50, .30, .62, "steel", 10, "Steel#c9ccd0"), "w_lorry": (.42, .23, .62, "steel", 8, "Steel#d5d8da"),
+    "w_steel_s": (.335, .20, .62, "steel", 10, "PaintedMetal#d2d4d7"), "w_bus": (.50, .30, .62, "steel", 10, "PaintedMetal#c9ccd0"), "w_lorry": (.42, .23, .62, "steel", 8, "PaintedMetal#d5d8da"),
 }
 
 
