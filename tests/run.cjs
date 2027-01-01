@@ -523,7 +523,7 @@ const T = {
   async mobile({ p, ev }) {
     await p.waitForFunction(() => game.denseOf === 'mob' && !game.loadingDense, null, { timeout: 60000 });
     const r = await ev(() => { const g = game, A = g.A, o = {}; const n = g.near(700, -188), e = g.M.along(n.e, n.s); g.crowd.maxCars = 5; go(e[0], e[1]); run(1); for (let i = 0; i < 25; i++) g.render(.02);
-      Object.assign(o, { q: g.set.q, rt: g.set.rt, post: !!g.post, full: !!A.ultra, hi: g.world.hi, lawn: g.world.lush, dense: ['man', 'tuktuk', 'shop3'].map((k) => !!A.models[k].geo.h), used: Object.keys(g.world.batches).filter((k) => k.endsWith('h') && g.world.batches[k]?.n).length, tex: A.texN, tris: g.R.info.render.triangles }); g.ui.menu(); const s = document.querySelector('[data-s=q]'); o.menu = [s.value, s.options.length]; g.ui.close(); return o; });
+      Object.assign(o, { q: g.set.q, rt: g.set.rt, post: !!g.post, full: !!A.ultra, hi: g.world.hi, lawn: g.world.lush, dense: ['rider', 'tuktuk', 'shop3'].map((k) => !!A.models[k].geo.h), used: Object.keys(g.world.batches).filter((k) => k.endsWith('h') && g.world.batches[k]?.n).length, tex: A.texN, tris: g.R.info.render.triangles }); g.ui.menu(); const s = document.querySelector('[data-s=q]'); o.menu = [s.value, s.options.length]; g.ui.close(); return o; });
     if (process.env.SHOW) console.log(JSON.stringify(r));
     ok(r.q === 'mob' && r.rt === 'off' && !r.post && !r.full && !r.lawn && r.hi === 20 && r.dense.join() === 'true,true,false' && r.used > 3 && r.tex === 512 && r.tris < 2.5e6 && r.menu.join() === 'mob,5', 'phone ultra', r);
     const s = await ev(() => { const g = game, P = g.pace, o = {}; g.apply(); for (let t = 0; t < 60; t += .033) P.tick(.0333); o.capped = g.set.q; for (let t = 0; t < 60 && g.set.q === 'mob'; t += .06) P.tick(.06); o.slow = g.set.q; return o; });
@@ -537,7 +537,7 @@ const T = {
     // the full ultra level, picked by hand: a slow phone is taken back to its own level and gets the memory back; picked again it stays
     const f = await ev(async () => { const g = game, A = g.A, P = g.pace, o = {}, nap = (c) => new Promise((ok) => { const i = setInterval(() => { if (c()) { clearInterval(i); ok(); } }, 50); }); g.crowd.maxPeds = g.crowd.maxCars = 0;
       const pick = async () => { Object.assign(g.set, { q: 'ultra', rt: 'max', up: 'quality', own: true }); g.apply(); await nap(() => !g.loadingUltra && A.ultra); }; await pick(); for (let i = 0; i < 6; i++) g.render(.02); o.on = [!!A.models.shop3.geo.h, g.world.lush];
-      let t = 0; for (; t < 60 && g.set.q === 'ultra'; t += .06) P.tick(.06); o.after = t; o.q = g.set.q; await nap(() => !g.dropping && !g.loadingDense && g.denseOf === 'mob'); for (let i = 0; i < 6; i++) g.render(.02); o.off = [!!A.models.shop3.geo.h, !!A.models.man.geo.h, A.ultra, A.texN, !!g.post, g.world.hi];
+      let t = 0; for (; t < 60 && g.set.q === 'ultra'; t += .06) P.tick(.06); o.after = t; o.q = g.set.q; await nap(() => !g.dropping && !g.loadingDense && g.denseOf === 'mob'); for (let i = 0; i < 6; i++) g.render(.02); o.off = [!!A.models.shop3.geo.h, !!A.models.rider.geo.h, A.ultra, A.texN, !!g.post, g.world.hi];
       g.set.q = 'ultra'; g.pace.heavy = false; o.again = (g.lighter(), g.set.q); g.set.q = 'mob'; return o; });
     if (process.env.SHOW) console.log(JSON.stringify(f));
     ok(f.on.join() === 'true,true' && f.after < 12 && f.q === 'mob' && f.off.join() === 'false,true,false,512,false,20' && f.again === 'ultra', 'back from full ultra', f);
@@ -653,6 +653,29 @@ const T = {
       ok(a3.v < 2, 'brake: ' + drv, a3); void a4;
       await ev(() => { game.player.leave(); }); ok(await ev(() => !game.input.stick[0] && !game.input.wheel && !game.input.tb.gas), 'controls are free after getting out');
     }
+  },
+  /** The sixteen sculpted people: complete at every level, tall as they should be, played by the right ones, and the player can be any of them. */
+  async people({ p, ev }) {
+    const r = await ev(() => {
+      const g = game, A = g.A, q = g.player, P = A.people, o = { n: P.length, bad: [], kinds: {}, colours: new Set() };
+      for (const k of P) { const m = A.models[k], [a, b] = m.lod.map((l) => l[3] / 3); if (!(a > 9000 && a < 24000 && b > 1200 && b < 4500 && m.height > .85 && m.height < 1.1) || !m.geo[0].index.count || m.hold.length % 2) o.bad.push([k, a, b, m.height]); }
+      
+      o.folk = Object.fromEntries(Object.values(g.farm.folk).map((f) => [f.id, f.kind])); o.cop = new g.Person('officer', 0, 0).kind;
+      for (let i = 0; i < 300; i++) for (const k of ['man', 'man_cap', 'woman', 'woman_skirt', 'vendor', 'driver', 'thug']) { const m = new g.Person(k, 0, 0); if (A.models[m.kind]?.kind !== 'person') o.bad.push(k + m.kind); o.kinds[m.kind] = 1; }
+      o.kinds = Object.keys(o.kinds).length; g.hour = 10; const n = g.near(700, -188), e = g.M.along(n.e, n.s); go(e[0], e[1], 0); run(4); o.crowd = new Set(g.crowd.peds.map((m) => m.kind)).size; o.look = new Set(g.crowd.peds.map((m) => m.kind + m.shirt + m.pants + m.skin)).size; o.peds = g.crowd.peds.length;
+      // a tall one holds the gun higher, both hands still on it
+      q.licence = true; Object.assign(q.guns.pistol, { own: true, mag: 9 }); q.take(q.toolOf('pistol')); g.cam.pitch = .05; const y = (k) => { q.kind = k; run(.6, { aim: true }); return q.gunMat()[13] - q.y; }, a = y('bruiser'), b = y('auntie'); o.gun = [a, b, a / b, A.models.bruiser.height / A.models.auntie.height];
+      // what is carried is put away for a tool, and comes back
+      q.kind = 'farmer'; q.take(0); run(.5); const h = q.carries; q.take(q.toolOf('pistol')); run(.3); o.carry = [h, q.carries]; q.take(0);
+      g.ui.menu(); const s = document.querySelector('[data-s=who]'); o.choice = s.options.length; s.value = 'climber'; s.dispatchEvent(new Event('change', { bubbles: true })); o.now = q.kind; g.ui.close(); g.save(); return o;
+    });
+    ok(r.n === 16 && !r.bad.length && r.kinds > 10, 'models', r);
+    ok(r.folk.kaew === 'grandma' && r.folk.som === 'farmer' && r.folk.heng === 'boss' && r.folk.dao === 'officer' && r.cop === 'officer', 'parts', r);
+    ok(r.peds < 4 || (r.crowd > 2 && r.look > r.peds * .6), 'crowd', r);
+    ok(Math.abs(r.gun[2] - r.gun[3]) < .02 && r.carry[0] && !r.carry[1], 'hands', r);
+    ok(r.choice === 15 && r.now === 'climber', 'choice', r);
+    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 });
+    ok(await ev(() => game.player.kind) === 'climber', 'remembered');
   },
 };
 

@@ -21,7 +21,7 @@ export class Farm {
     this.homeO = M.items.find((o) => o.lm === 'farm' && o.m === 'hut');
     const at = (x, z) => ({ x: F.x + x, z: F.z + z });
     this.place = { home: at(-44, 38), barn: at(-22, 35), board: at(9, 40), mill: { x: F.mill.x - 9, z: F.mill.z - 20 }, market: { x: M.lm.market.x + 2, z: M.lm.market.z + 41 }, stand: at(20, 35) };
-    this.folk = Object.fromEntries([['kaew', at(-37, 35.5), 0], ['som', at(-12, 12.5), .3], ['heng', { x: F.mill.x - 12, z: F.mill.z - 14 }, Math.PI], ['noi', this.place.market, 0], ['yai', at(12, 42), -.4]].map(([k, p, yaw]) => { const d = FOLK[k], q = new Person(d.kind, p.x, p.z, yaw); q.hair = lin(d.hair); q.shirt = lin(d.shirt); q.id = k; q.name = d.name; q.home = yaw; q.keep = true; return [k, q]; }));
+    this.folk = Object.fromEntries([['kaew', at(-37, 35.5), 0], ['som', at(-12, 12.5), .3], ['heng', { x: F.mill.x - 12, z: F.mill.z - 14 }, Math.PI], ['noi', this.place.market, 0], ['yai', at(12, 42), -.4]].map(([k, p, yaw]) => { const d = FOLK[k], q = new Person(d.kind, p.x, p.z, yaw); if (d.shirt) q.shirt = lin(d.shirt); q.id = k; q.name = d.name; q.home = yaw; q.keep = true; return [k, q]; }));
     this.newOrders(1);
   }
 

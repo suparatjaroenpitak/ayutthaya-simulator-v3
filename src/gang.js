@@ -19,7 +19,6 @@ export class Thug extends Person {
     super(kind, p.x, p.z, p.yaw ?? 0);
     Object.assign(this, { y: p.y, gun, boss, hp: boss ? 240 : gun ? 80 : 60, home: { x: p.x, z: p.z }, mood: 'idle', cool: 1 + Math.random(), stun: 0, sideT: 0, side: 1, pitch: 0, aim: false });
     if (gun) { const L = CARRY[gun]; this.arm = L[Math.floor(Math.random() * L.length)]; }
-    this.shirt = lin(boss ? 0xf0ece0 : [0x17181b, 0x2a1418, 0x1d2226][Math.floor(Math.random() * 3)]); this.pants = lin(boss ? 0xe6e0d0 : 0x14161a);
   }
 
   wield() { return this.gun && this.hp > 0 ? { id: this.arm ?? this.gun, aim: this.aim, pitch: this.pitch, load: 0 } : null; }
@@ -40,7 +39,7 @@ export class Gang {
     const P = g.farm.place, S = M.dark, yard = (p) => ({ x: p.x, z: p.z, y: M.LAND, yaw: 0 });
     this.at = { farm: yard(P.home), market: yard(P.market), loan: S.loan, depot: S.depot, den: S.den, pier: S.pier };
     this.shopO = S.gunshop;
-    const ps = M.items.find((o) => o.m === 'policestation'), add = (k, p, yaw) => { const d = PEOPLE[k], q = new Person(d.kind, p.x, p.z, yaw); q.y = p.y; q.hair = lin(d.hair); q.shirt = lin(d.shirt); q.id = k; q.name = d.name; q.home = yaw; q.keep = true; g.farm.folk[k] = q; };
+    const ps = M.items.find((o) => o.m === 'policestation'), add = (k, p, yaw) => { const d = PEOPLE[k], q = new Person(d.kind, p.x, p.z, yaw); q.y = p.y; if (d.shirt) q.shirt = lin(d.shirt); q.id = k; q.name = d.name; q.home = yaw; q.keep = true; g.farm.folk[k] = q; };
     add('dao', this.spot(ps, 3.4, A.models.policestation.max[2] + 1.6), ps.yaw);
     add('chat', this.spot(this.shopO, -1.1, -3.85), this.shopO.yaw);
     this.desk = this.spot(this.shopO, -2.2, -2.1);
@@ -119,7 +118,7 @@ export class Gang {
   }
 
   /** One opponent, for the tests. */
-  someone(p, gun) { return new Thug('man', p, gun, false); }
+  someone(p, gun) { return new Thug('thug', p, gun, false); }
 
   /** The place where something happens now: {o, s} */
   get site() {
@@ -183,7 +182,7 @@ export class Gang {
   spawn() {
     const S = this.site, B = S.s.boss && !this.bounty && this.left('boss');
     if (S.left <= 0 && !B) return;
-    const kinds = ['man', 'man_cap'], put = (u, v, gun, boss) => { const p = this.spot(S.o, u, v); this.g.phys.walls(p, .4, p.y + .5, p.y + 1.6); const t = new Thug(boss ? 'man' : kinds[Math.floor(Math.random() * 2)], p, gun, boss); t.yaw += (Math.random() - .5) * 2; this.thugs.push(t); };
+    const put = (u, v, gun, boss) => { const p = this.spot(S.o, u, v); this.g.phys.walls(p, .4, p.y + .5, p.y + 1.6); const t = new Thug(boss ? 'boss' : 'thug', p, gun, boss); t.yaw += (Math.random() - .5) * 2; this.thugs.push(t); };
     S.s.who.slice(-S.left || S.s.who.length).slice(0, S.left).forEach(([u, v, gun]) => put(u, v, gun));
     if (B) put(...S.s.boss, 'shotgun', true);
   }

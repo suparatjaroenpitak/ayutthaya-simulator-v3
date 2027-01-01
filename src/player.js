@@ -4,7 +4,7 @@ import { mul, nearestRoad, Person, turn } from './actors.js';
 import { gunAt } from './grip.js';
 import { fire, GUNS } from './guns.js';
 import * as M from './map.js';
-import { clamp, damp, lerp, lin, wrap } from './util.js';
+import { clamp, damp, lerp, wrap } from './util.js';
 
 export const TOOLS = [
   { id: 'fist', name: 'มือเปล่า', icon: '✋' }, { id: 'hammer', name: 'ค้อนปอนด์', icon: '🔨' }, { id: 'bomb', name: 'ระเบิดรื้อถอน', icon: '🧨', ammo: true }, { id: 'launcher', name: 'เครื่องยิงจรวด', icon: '🚀', ammo: true },
@@ -14,11 +14,11 @@ const LAY = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0];                  // tool's up
 
 export class Player extends Person {
   constructor(g, x, z) {
-    super('man', x, z, 0);
+    super('rider', x, z, 0);
     Object.assign(this, { g, car: null, vy: 0, speed: 0, stamina: 100, food: 80, energy: 90, money: 500, tool: 0, ammo: { bomb: 6, launcher: 4 }, busy: 0, down: 0, air: false, isPlayer: true, keep: true });
     Object.assign(this, { guns: Object.fromEntries(Object.keys(GUNS).map((k) => [k, { own: false, mag: 0 }])), licence: false, armor: 0, gunT: 0, reloadT: 0, aimT: 0, gunP: 0, low: false });
     for (const k in GUNS) this.ammo[k] = 0;
-    this.shirt = lin(0xc4161c); this.pants = lin(0x2f3f5c); this.skin = lin(0xc68c62); this.hair = lin(0x14100e);
+    const k = g.set?.who; if (A.models[k]?.kind === 'person') this.kind = k;
   }
 
   /** The gun in the hand, or undefined */
@@ -142,7 +142,7 @@ export class Player extends Person {
       const p = c.driver, s = Math.cos(c.yaw), k = -Math.sin(c.yaw);
       p.x = c.x - s * (c.W / 2 + .8); p.z = c.z - k * (c.W / 2 + .8); p.y = c.y; p.state = 'x';
       g.crowd.peds.push(p);
-      if (c.cop) { p.kind = 'officer'; p.cop = true; }
+      if (c.cop) { p.kind = 'officer'; p.shirt = p.pants = p.skin = [1, 1, 1]; p.cop = true; }
       g.crowd.scare(p, c.x, c.z, 9);
       g.crime(c.kind === 'police' ? 2 : .8, c.x, c.z);
     } else if (c.kind === 'police') g.crime(1.2, c.x, c.z);

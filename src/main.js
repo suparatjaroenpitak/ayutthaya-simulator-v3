@@ -216,7 +216,7 @@ class Game {
 
   /** Build the shaders of everything before the game starts, also those with the head lamps of a car at night. */
   warm() {
-    const w = this.world, R = this.R, old = R.getRenderTarget(), v = this.lampL.visible, L = [[w.glassMat], [w.clearMat], [w.skinMat]].map(([m]) => { const q = new THREE.InstancedMesh(A.models.man.geo[0], m, 1); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); q.receiveShadow = true; this.scene.add(q); return q; });
+    const w = this.world, R = this.R, old = R.getRenderTarget(), v = this.lampL.visible, L = [[w.glassMat], [w.clearMat], [w.skinMat]].map(([m]) => { const q = new THREE.InstancedMesh(A.models.rider.geo[0], m, 1); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); q.receiveShadow = true; this.scene.add(q); return q; });
     if (this.post) R.setRenderTarget(this.post.t.scene);
     for (const on of [true, false]) { this.lampL.visible = on; R.compile(this.scene, this.cam.c); }
     this.lampL.visible = v; R.setRenderTarget(old);

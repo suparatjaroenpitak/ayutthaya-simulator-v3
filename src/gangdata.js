@@ -1,7 +1,7 @@
 // The second story line: the gang behind the grey businesses of the old town. All people, names and places in it are made up.
 export const PEOPLE = {
-  dao: { name: 'ผู้กองดาว', kind: 'officer', hair: 0x14100e, shirt: 0x8a7650, idle: ['คนตัวเล็กรวมกันได้ อิทธิพลก็อยู่ไม่ได้', 'อย่ายิงปืนในที่ชุมชนนะ ฉันไม่อยากจับเธอ', 'มีเบาะแสอะไรมาบอกฉันได้ตลอด'] },
-  chat: { name: 'ลุงชาติ', kind: 'man_cap', hair: 0xb9b4ac, shirt: 0x3f5a46, idle: ['ปืนมีไว้ป้องกันตัว ไม่ได้มีไว้อวดใคร', 'ยิงซ้อมในสนามข้าง ๆ ได้เลย กระสุนลุงเลี้ยง', 'นิ้วอย่าแตะไก จนกว่าจะเล็งเป้าแล้ว'] },
+  dao: { name: 'ผู้กองดาว', kind: 'officer', idle: ['คนตัวเล็กรวมกันได้ อิทธิพลก็อยู่ไม่ได้', 'อย่ายิงปืนในที่ชุมชนนะ ฉันไม่อยากจับเธอ', 'มีเบาะแสอะไรมาบอกฉันได้ตลอด'] },
+  chat: { name: 'ลุงชาติ', kind: 'ranger', idle: ['ปืนมีไว้ป้องกันตัว ไม่ได้มีไว้อวดใคร', 'ยิงซ้อมในสนามข้าง ๆ ได้เลย กระสุนลุงเลี้ยง', 'นิ้วอย่าแตะไก จนกว่าจะเล็งเป้าแล้ว'] },
 };
 export const GANG = 'แก๊งเขี้ยวดำ', BOSS = 'เสี่ยเข้ม', FROM = 3, CUT = .1;       // starts after chapter 3 of the farm; share the gang takes at the market
 

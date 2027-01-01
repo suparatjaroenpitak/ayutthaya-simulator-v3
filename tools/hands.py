@@ -84,6 +84,10 @@ def points(f, s, V, n=4):
     return o
 
 
+# how far the skin of the palm lies below each of those places (0.1 mm): measured on the sculpted hands (anatomy.py)
+DOWN = [147, 248, 252, 181, 137, 114, 169, 195, 169, 133, 161, 195, 162, 194, 169, 141, 157, 166, 134, 177, 165, 143, 136, 119, 191, 220, 239, 176, 131]
+
+
 def palm(s):
     """Balls of the palm."""
     o, h = [], HAND
@@ -95,7 +99,7 @@ def palm(s):
     o += [(a + (b - a) * u, .0145) for u in (.3, .7, 1)]
     a, b = L["thumb_01"], L["index_01"]
     o += [(a + (b - a) * u + np.array([0, .006, 0]), .009) for u in (.35, .65)]        # the web between thumb and finger
-    return [(p * (MIR if s == "r" else 1), r) for p, r in o]
+    return [((p - [0, 0, max(0, d * 1e-4 - r)]) * (MIR if s == "r" else 1), r) for (p, r), d in zip(o, DOWN)]
 
 
 # ---------------------------------------------------------------- mesh of the left hand (the right one is its mirror)

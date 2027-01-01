@@ -348,7 +348,7 @@ export class World {
     return null;
   }
 
-  person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.scene, A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1, cap: 48 }); return this.batches[k]; }
+  person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; if (l === 'xh' && !A.models[m].geo.xh) l = 'x0'; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.scene, A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1 && l !== 'x1', cap: 16 }); return this.batches[k]; }
 
   /** The dense level, or the finest one when the camera is close enough. */
   near1(m, d, k = 1) { return d < this.xr * k ? this.fine.level(m) : 'h'; }

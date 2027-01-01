@@ -187,7 +187,8 @@ export function solve(p) {
 export function gunAt(p) {
   const s = solve(p); if (!s) return null;
   const m = s.G, c = Math.cos(p.yaw), n = Math.sin(p.yaw), r = (i) => [m[i] * c + m[8 + i] * n, m[4 + i], m[8 + i] * c - m[i] * n, 0], t = r(3);
-  return [...r(0), ...r(1), ...r(2), t[0] + p.x, t[1] + p.y, t[2] + p.z, 1];
+  const h = p.tall ?? 1;                                              // a tall person holds it higher; the gun keeps its size in the world
+  return [...r(0), ...r(1), ...r(2), t[0] * h + p.x, t[1] * h + p.y, t[2] * h + p.z, 1];
 }
 
 /** Puts a solved body into a free row of the bone texture -> its number, or -1. */

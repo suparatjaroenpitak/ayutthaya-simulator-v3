@@ -3,20 +3,21 @@ import { A } from './assets.js';
 import { FLEET, kindOf, paint } from './fleet.js';
 import { ease, write } from './grip.js';
 import * as M from './map.js';
+import { ONE as AS_IS, cast, vary } from './people.js';
 import { deck } from './physics.js';
 import { clamp, damp, lerp, lin, mat, rng, wrap } from './util.js';
 
 const R = rng(Date.now() & 0xffff);
-const SHIRT = [0xf4f4f0, 0x3a6ea5, 0xc9302c, 0xe0b23a, 0x4b8b5a, 0x20252b, 0xe89ab5, 0x7a4f9a, 0x9fc4d8, 0xf28c38].map(lin), PANTS = [0x23262b, 0x2f3f5c, 0x6b5a44, 0x4a4f55, 0x1c2733, 0x7d3340].map(lin);
-const SKIN = [0xd9a47c, 0xc68c62, 0xb27a52, 0xe2b48e, 0x9a6742].map(lin), HAIR = [0x14100e, 0x1e1714, 0x2a1d16, 0x3a3532].map(lin);
+const SHIRT = [0xf4f4f0, 0x3a6ea5, 0xc9302c, 0xe0b23a, 0x4b8b5a, 0x20252b, 0xe89ab5, 0x7a4f9a, 0x9fc4d8, 0xf28c38].map(lin);
 const FPS = 30, pack = (c) => { const [r, g, b] = c.map((v) => Math.round(Math.sqrt(clamp(v, 0, 1)) * 255)); return r * 65536 + g * 256 + b; };   // 3 colours in 3 floats: only 16 vertex attributes exist
 
 // ---------------------------------------------------------------- people
+const CALM = new Set(['Idle', 'Walk', 'Run']);
 export class Person {
   constructor(kind, x, z, yaw = 0) {
+    kind = cast(kind, R);
     Object.assign(this, { kind, x, z, y: M.LAND, yaw, vx: 0, vz: 0, clip: 'Idle', t: R() * 3, last: 'Idle', lt: 0, mix: 1, rate: 1, hp: 100, state: 'walk', wait: 0 });
-    this.shirt = R.pick(SHIRT); this.pants = R.pick(PANTS); this.skin = R.pick(SKIN); this.hair = R.pick(HAIR);
-    if (kind === 'officer') { this.shirt = lin(0x8a7650); this.pants = lin(0x6f5e3f); }
+    this.shirt = this.pants = this.skin = this.hair = AS_IS;            // as sculpted
   }
 
   play(c, rate = 1) {
@@ -34,8 +35,19 @@ export class Person {
   draw(world, cx, cz, D) {
     const q = Math.hypot(this.x - cx, this.z - cz);
     if (q > 170 * D || (q > 12 && !world.sees(this.x, this.y + 1, this.z, 1.6) && !world.shades(this.x, this.y, this.z, 1, 1.8))) return;
-    const b = world.person(this.kind, q < world.hi * .5 ? 'h' : q < 26 * D ? 0 : 1), i = b.push(mat(this.x, this.y, this.z, this.yaw), this.shirt), g = b.mesh.geometry.attributes;
-    const s = this.wield ? write(this) : -1;                          // a gun in the hands: this body was solved for it
+    const l = q < world.hi * .5 ? 'h' : q < 26 * D ? 0 : 1, s = this.wield ? write(this) : -1;                          // a gun in the hands: this body was solved for it
+    this.put(world, l, s);
+    if (A.models[this.kind].hold.length && q < 60 && this.carries) this.put(world, 'x' + l, s);
+  }
+
+  /** What the model carries is in the way of everything else the hands do. */
+  get carries() { return CALM.has(this.clip) && (this.mix >= 1 || CALM.has(this.last)) && !this.wield?.() && !this.prop && !this.tool && !this.busy; }
+
+  /** How tall this person is, 1 = 175 cm. */
+  get tall() { return A.models[this.kind].height; }
+
+  put(world, l, s) {
+    const h = this.tall, b = world.person(this.kind, l), i = b.push(mat(this.x, this.y, this.z, this.yaw, h, h, h), this.shirt), g = b.mesh.geometry.attributes;
     g.iAnim.array.set([s < 0 ? this.frame(this.last, this.lt) : s, s < 0 ? this.frame(this.clip, this.t) : s, s < 0 ? this.mix : 1, world.blood ? this.wound ?? 0 : 0], i * 4);
     g.iCs.array.set([pack(this.pants), pack(this.skin), pack(this.hair)], i * 3);
   }
@@ -44,7 +56,7 @@ export class Person {
   held(bone, q) {
     const f = this.frame(this.clip, this.t), o = (f * A.boneW + A.bones.indexOf(bone) * 3) * 4, d = A.boneData;
     const r = [0, 1, 2].map((i) => [d[o + i * 4], d[o + i * 4 + 1], d[o + i * 4 + 2], d[o + i * 4 + 3]]), B = [r[0][0], r[1][0], r[2][0], 0, r[0][1], r[1][1], r[2][1], 0, r[0][2], r[1][2], r[2][2], 0, r[0][3], r[1][3], r[2][3], 1];
-    return mul(mat(this.x, this.y, this.z, this.yaw), mul(B, q));
+    return mul(mat(this.x, this.y, this.z, this.yaw, this.tall, this.tall, this.tall), mul(B, q));
   }
 }
 export function mul(a, b) { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; }
@@ -232,7 +244,7 @@ export class Crowd {
     const [x, z, dx, dz] = M.along(e, s), fx = dx * dir, fz = dz * dir, c = new Vehicle(kind, x + fz * 2.7, z - fx * 2.7, Math.atan2(fx, fz));
     c.y = M.LAND + M.lift(e, s) + .05;
     c.ai = { e, dir, s, stun: 0, want: lerp(8, 13, R()) * (FLEET[kind].slow ?? 1), stuck: 0 };
-    c.driver = new Person(R() < .4 ? 'woman' : 'man', x, z);
+    c.driver = vary(new Person('driver', x, z), R);
     this.g.vehicles.push(c);
     return c;
   }
@@ -284,7 +296,7 @@ export class Crowd {
       let best = null, q = 60;
       for (const e of ROADS) { if (e.cls !== 'main' && R() < .6) continue; if (gap(e, x0, z0) >= q) continue; const o = near2(e, x0, z0); if (o.d < q) { q = o.d; best = { e, s: o.s }; } }
       if (!best) continue;
-      const side = R() < .5 ? 1 : -1, w = R(), p = new Person(w < .3 ? 'man' : w < .45 ? 'man_cap' : w < .7 ? 'woman' : 'woman_skirt', 0, 0);
+      const side = R() < .5 ? 1 : -1, w = R(), p = vary(new Person(w < .3 ? 'man' : w < .45 ? 'man_cap' : w < .7 ? 'woman' : 'woman_skirt', 0, 0), R);
       p.walk = { e: best.e, s: best.s, dir: R() < .5 ? 1 : -1, side, off: best.e.w / 2 + 1.1 + R() * 1.7 };
       const [x, z] = this.spot(p.walk);
       if (Math.hypot(x - px, z - pz) < near * .8 || M.lift(best.e, best.s) > .1) continue;
@@ -314,7 +326,7 @@ export class Crowd {
       for (let i = 0; this.peds.length < wp && i < (first ? 60 : 2); i++) this.spawnPed(px, pz, first ? 8 : 45);
       this.peds = this.peds.filter((p) => p.keep || !(p.gone < 0) && Math.hypot(p.x - px, p.z - pz) < 120);
       for (const [i, v] of this.vendors) if (v.state !== 'work' && Math.hypot(M.stalls[i].x - px, M.stalls[i].z - pz) > 130) this.vendors.delete(i);      // somebody else takes over the stall
-      M.stalls.forEach((o, i) => { const v = this.vendors.get(i), near = Math.hypot(o.x - px, o.z - pz) < 100; if (near && !v && !o.gone) { const p = new Person(i % 3 ? 'vendor' : 'woman', o.x - Math.sin(o.yaw) * 1.0, o.z - Math.cos(o.yaw) * 1.0, o.yaw); p.state = 'work'; p.stall = o; p.keep = true; this.vendors.set(i, p); this.peds.push(p); } else if (v && (!near || o.gone) && v.state === 'work') { if (!near) { this.vendors.delete(i); this.peds = this.peds.filter((q) => q !== v); } else { v.keep = false; this.scare(v, px, pz); } } });
+      M.stalls.forEach((o, i) => { const v = this.vendors.get(i), near = Math.hypot(o.x - px, o.z - pz) < 100; if (near && !v && !o.gone) { const p = vary(new Person(i % 3 ? 'vendor' : 'woman', o.x - Math.sin(o.yaw) * 1.0, o.z - Math.cos(o.yaw) * 1.0, o.yaw), R); p.state = 'work'; p.stall = o; p.keep = true; this.vendors.set(i, p); this.peds.push(p); } else if (v && (!near || o.gone) && v.state === 'work') { if (!near) { this.vendors.delete(i); this.peds = this.peds.filter((q) => q !== v); } else { v.keep = false; this.scare(v, px, pz); } } });
     }
     for (const p of this.peds) this.ped(p, dt);
   }

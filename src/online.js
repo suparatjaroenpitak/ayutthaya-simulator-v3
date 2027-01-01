@@ -4,12 +4,15 @@ import { A } from './assets.js';
 import { Person, Vehicle } from './actors.js';
 import CONFIG from './online.config.js';
 import { FLEET } from './fleet.js';
+import { CAST } from './people.js';
 import { clamp, lin, wrap } from './util.js';
 
 const ROOMS = 8, FULL = 12;                                         // 96 players: the free Firebase plan allows 100 connections
 const SEND = 250, BEAT = 12000, GONE = 40000, LATE = 350;           // ms: between updates, sign of life, forget a player, playback delay
 export const SAY = ['สวัสดี!', 'ตามมาเลย', 'มาทางนี้', 'ไปแข่งรถกัน', 'ขอบคุณ', 'เก่งมาก!', 'รอแป๊บนะ', 'ช่วยด้วย!', 'ไปก่อนนะ', '555'];
-const LOOKS = [['man', 'ผู้ชาย'], ['woman', 'ผู้หญิง'], ['woman_skirt', 'ผู้หญิง ใส่ผ้าถุง'], ['farmer', 'ชาวนา']], SHIRTS = [[0xc4161c, 'แดง'], [0x2f6fb0, 'น้ำเงิน'], [0x3f8a4a, 'เขียว'], [0xe0b23a, 'เหลือง'], [0xe89ab5, 'ชมพู'], [0xf4f4f0, 'ขาว']];
+const LOOKS = CAST, SHIRTS = [[0xc4161c, 'แดง'], [0x2f6fb0, 'น้ำเงิน'], [0x3f8a4a, 'เขียว'], [0xe0b23a, 'เหลือง'], [0xe89ab5, 'ชมพู'], [0xf4f4f0, 'ขาว'], [0xffffff, 'ตามชุดเดิม']];
+/** Two digits are all that the rules of the database let through: people from number 10 on wear only their own clothes and say so with a 9. */
+const code = (k, s) => (k > 9 ? `${k - 10}-9` : `${k}-${s}`), looks = (v) => { let [k, s] = String(v ?? '').split('-').map(Number); if (s === 9) { k += 10; s = 6; } return [(LOOKS[k] ?? LOOKS[0])[0], lin((SHIRTS[s] ?? SHIRTS[0])[0])]; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), clean = (s) => String(s ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 16);
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('emu');      // tests talk to the Firebase emulator
 const APPS = /\bLine\/|FBAN|FBAV|Instagram|TikTok|musical_ly/i;       // Google refuses to sign in inside these apps
@@ -25,7 +28,7 @@ const reason = (e) => WHY[e?.code] ?? (/permission/i.test(e?.code + e?.message) 
 class Other {
   constructor(id) { this.id = id; this.q = []; this.man = new Person('man', 0, 0); this.man.keep = true; this.car = null; this.said = ''; }
 
-  look(v) { const [k, s] = String(v ?? '').split('-').map(Number); this.man.kind = (LOOKS[k] ?? LOOKS[0])[0]; this.man.shirt = lin((SHIRTS[s] ?? SHIRTS[0])[0]); }
+  look(v) { [this.man.kind, this.man.shirt] = looks(v); }
 
   /** p = "x,z,y,yaw,clip,rate" or "x,z,y,yaw,=kind,speed,steer,colour". Nothing in it is trusted. */
   add(p, now) {
@@ -62,7 +65,7 @@ class Other {
 export class Online {
   constructor(g) {
     this.g = g; this.on = false; this.others = new Map(); this.user = null; this.n = 0; this.off = [];
-    this.me = { name: '', kind: 0, shirt: 0, ...g.set.net };
+    this.me = { name: '', kind: Math.max(0, LOOKS.findIndex((l) => l[0] === g.player.kind)), shirt: 6, ...g.set.net };
     const ui = document.getElementById('ui').querySelector('#hud');
     ui.insertAdjacentHTML('beforeend', '<div id="names"></div><div id="net" class="hide"></div><div id="say" class="hide"></div>');
     this.elNames = ui.querySelector('#names'); this.elNet = ui.querySelector('#net'); this.elSay = ui.querySelector('#say');
@@ -103,7 +106,7 @@ export class Online {
     return Array.from({ length: ROOMS }, (_, i) => Object.keys(s[`r${i + 1}`] ?? {}).filter((k) => k !== this.user?.uid).length);
   }
 
-  dress() { const p = this.g.player; p.kind = (LOOKS[this.me.kind] ?? LOOKS[0])[0]; p.shirt = lin((SHIRTS[this.me.shirt] ?? SHIRTS[0])[0]); }
+  dress() { const p = this.g.player; [p.kind, p.shirt] = looks(code(this.me.kind, this.me.shirt)); }
 
   /** room 1..8, or 0 = the fullest one that still has a place. */
   async join(room = 0) {
@@ -118,10 +121,10 @@ export class Online {
       await Promise.all([D.onDisconnect(mine).remove(), D.onDisconnect(lobby).remove()]);
       if (this.key !== key) return;
       this.last = this.state();
-      await Promise.all([D.set(mine, { n: this.me.name, l: `${this.me.kind}-${this.me.shirt}`, s: key, t: D.serverTimestamp(), p: this.last }), D.set(lobby, true)]);
+      await Promise.all([D.set(mine, { n: this.me.name, l: code(this.me.kind, this.me.shirt), s: key, t: D.serverTimestamp(), p: this.last }), D.set(lobby, true)]);
       this.sent = performance.now();
     };
-    this.dress();
+    this.dress(); this.g.keep('who', this.g.player.kind);
     await enter();
     this.on = true; this.up = true;
     let first = true;

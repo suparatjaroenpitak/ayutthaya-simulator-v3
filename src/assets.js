@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { prepare } from './grip.js';
 
-export const U = { uNight: { value: 0 }, uIn: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uMetal: { value: [] }, uRel: { value: [] }, uTile: { value: [] }, uPom: { value: 0 }, uWet: { value: 0 }, uDith: { value: -1 }, uAge: { value: 1 }, uNoise: { value: null } };
+export const U = { uNight: { value: 0 }, uIn: { value: 0 }, uTime: { value: 0 }, uC: { value: null }, uN: { value: null }, uBones: { value: null }, uP: { value: null }, uMetal: { value: [] }, uRel: { value: [] }, uTile: { value: [] }, uPom: { value: 0 }, uWet: { value: 0 }, uDith: { value: -1 }, uAge: { value: 1 }, uNoise: { value: null } };
 { const d = new Uint8Array(65536); let s = 7; for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; d[i] = s >> 16; } const t = U.uNoise.value = new THREE.DataTexture(d, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
 export const A = { layers: [], L: {}, models: {}, clips: {}, geo: {}, ultra: false };
 const base = import.meta.env?.BASE_URL ?? './';
@@ -49,7 +49,7 @@ async function get(p, kind, onBytes) {
   return d;
 }
 
-async function textureArray(names, suffix, srgb, onStep, N = 512, dir = 'tex', height = false) {
+async function textureArray(names, suffix, srgb, onStep, N = 512, dir = 'tex', height = false, sheet = false) {      // sheet: the pictures of the people, nothing repeats
   const data = new Uint8Array(N * N * 4 * names.length);
   const cv = document.createElement('canvas');
   cv.width = cv.height = N;
@@ -57,7 +57,7 @@ async function textureArray(names, suffix, srgb, onStep, N = 512, dir = 'tex', h
   const ims = await Promise.all(names.map((n) => get(`${dir}/${n}_${suffix}.webp`, 'blob', onStep).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))));
   const hs = height ? await Promise.all(names.map((n) => get(`${dir}/${n}_h.webp`, 'blob', onStep).then((b) => createImageBitmap(b)))) : null;
   ims.forEach((im, i) => {
-    cx.setTransform(1, 0, 0, -1, 0, N);              // v = 1 is the top of the picture
+    cx.setTransform(1, 0, 0, sheet ? 1 : -1, 0, sheet ? 0 : N);              // v = 1 is the top of the picture
     cx.clearRect(0, 0, N, N);
     cx.drawImage(im, 0, 0, N, N);
     im.close();
@@ -68,12 +68,12 @@ async function textureArray(names, suffix, srgb, onStep, N = 512, dir = 'tex', h
     data.set(d, i * N * N * 4);
     if (hs) { cx.drawImage(hs[i], 0, 0, N, N); hs[i].close(); const h = cx.getImageData(0, 0, N, N).data; for (let k = 0, o = i * N * N * 4 + 3; k < h.length; k += 4, o += 4) data[o] = h[k]; }   // height rides in alpha
   });
-  if (hs) {                                          // a small copy of the heights stays here for the modelled relief (fine.js); rows start at v = 0 like the texture
+  if (hs && !sheet) {                                // a small copy of the heights stays here for the modelled relief (fine.js); rows start at v = 0 like the texture
     const H = A.heights = new Uint8Array(names.length * 65536), k = N / 256;
     for (let i = 0; i < names.length; i++) for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) H[i * 65536 + y * 256 + x] = data[(i * N * N + y * k * N + x * k) * 4 + 3];
   }
   const t = new THREE.DataArrayTexture(data, N, N, names.length);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.wrapS = t.wrapT = sheet ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
@@ -83,6 +83,9 @@ async function textureArray(names, suffix, srgb, onStep, N = 512, dir = 'tex', h
   t.onUpdate = () => { t.image.data = null; };       // the GPU has it now
   return t;
 }
+
+/** The painted pictures of the sixteen people: colour, and in alpha the relief (of hair: how dense it is). */
+const portraits = (L, N, step) => textureArray(L.map((k) => 'p_' + k), 'c', true, step, N, N > 512 ? 'texu' : 'tex', true, true);
 
 /** part = [first vertex, vertices, first index, indices]: only this piece of the pack, for one model. keep: the arrays are read again later. */
 function packGeometry(info, buf, skinned, part, keep) {
@@ -145,6 +148,7 @@ function unpack(info, buf, skinned, only, part) {
     m.reach = Math.max(m.size?.[0] ?? 1, m.size?.[1] ?? 1) / 2;
     m.id = k;
     m.geo = Object.assign(m.lod.map((r) => (r[3] ? rangeGeometry(pack, [r]) : null)), m.geo?.h ? { h: m.geo.h } : {});
+    m.hold?.forEach((r, i) => { m.geo['x' + i] = rangeGeometry(pack, [r]); });         // what a person carries
     if (m.pane) m.geo.pane = rangeGeometry(pack, [m.pane]);          // clear glass
     if (m.in) m.geo.in = rangeGeometry(pack, [m.in]);                // furniture and stairs, drawn only near the building
     m.wait = false;
@@ -188,6 +192,8 @@ export async function loadAll(progress, small = false) {
       A.boneData = b.data;
       A.frames = info.frames;
       A.extra = info.extra;
+      A.people = Object.keys(info.models);
+      U.uP.value = await portraits(A.people, 512);
       const t = new THREE.DataTexture(A.boneData, b.width, b.height, THREE.RGBAFormat, THREE.FloatType);
       t.needsUpdate = true;
       U.uBones.value = t;
@@ -214,7 +220,7 @@ async function densePack(p, step) {
       if (split) await breathe(t);
       m.geo.h = rangeGeometry(pack, [e.lod[0]]); m.set = p;
       m.hd = { pack, chunks: e.chunks, lod: e.lod[0] };             // same chunk numbers as the base model
-      if (p === 'people') m.flat = true;
+      if (p === 'people') { m.flat = true; if (e.hold[0]) m.geo.xh = rangeGeometry(pack, [e.hold[0]]); }
     }
   }
 }
@@ -235,7 +241,7 @@ export async function sharper() {
 export async function dropUltra(keep) {
   if (!A.ultra) return [];
   A.ultra = false; A.texN = 0;
-  try { await sharper(); } catch (e) { A.ultra = true; throw e; }
+  try { await sharper(); const p = await portraits(A.people, 512); U.uP.value.dispose(); U.uP.value = p; } catch (e) { A.ultra = true; throw e; }
   const L = Object.values(A.models).filter((m) => m.set && !keep.includes(m.set));
   for (const m of L) { delete fine[m.set]; delete m.geo.h; delete m.geo.x; m.hd = m.set = undefined; }
   return L.map((m) => m.id);
@@ -244,11 +250,11 @@ export async function dropUltra(keep) {
 /** The ultra set: 1024 px textures with height, and the dense level of every model. About 60 MB, once. */
 export async function loadUltra(progress) {
   if (A.ultra) return;
-  const L = A.layers.map((l) => l.name), total = L.length * 3 + ALL.length * 2;
+  const L = A.layers.map((l) => l.name), total = (L.length * 3 + A.people.length * 2) + ALL.length * 2;
   let done = 0;
   const step = () => progress?.(++done / total);
-  const [c, n] = await Promise.all([textureArray(L, 'c', true, step, 1024, 'texu'), textureArray(L, 'n', false, step, 1024, 'texu', true), loadDense(ALL, step)]);
-  for (const [k, t] of [['uC', c], ['uN', n]]) { U[k].value.dispose(); U[k].value = t; }
+  const [c, n, p] = await Promise.all([textureArray(L, 'c', true, step, 1024, 'texu'), textureArray(L, 'n', false, step, 1024, 'texu', true), portraits(A.people, 1024, step), loadDense(ALL, step)]);
+  for (const [k, t] of [['uC', c], ['uN', n], ['uP', p]]) { U[k].value.dispose(); U[k].value = t; }
   U.uPom.value = 1;
   A.ultra = true;
 }
@@ -257,7 +263,7 @@ export async function loadUltra(progress) {
 const VHEAD = (skin) => /* glsl */`
 attribute vec3 aCol; attribute vec3 aLay; attribute float aAO;
 varying vec2 vUvA; varying vec3 vTint; varying float vAO; varying vec3 vWorld; flat varying float vLayer; flat varying float vFlag; flat varying float vSeed;
-${skin ? 'varying vec3 vBody; flat varying float vWound;' : ''}
+${skin ? 'varying vec3 vBody; flat varying float vWound; flat varying vec4 vPic; flat varying float vMean; flat varying float vSlot;' : ''}
 uniform float uTime; uniform float uLeaf;
 ${skin ? `attribute vec4 aBone; attribute vec4 aWeight; attribute vec4 iAnim; attribute vec3 iCs; uniform highp sampler2D uBones;
 mat4 boneAt(float b, float f){ int x = int(b + .5) * 3, y = int(f + .5); return mat4(texelFetch(uBones, ivec2(x, y), 0), texelFetch(uBones, ivec2(x + 1, y), 0), texelFetch(uBones, ivec2(x + 2, y), 0), vec4(0., 0., 0., 1.)); }
@@ -268,7 +274,8 @@ const SKIN = `mat4 skM = transpose(iAnim.z > .999 ? skinAt(iAnim.y) : iAnim.z < 
 const VPOS = (skin) => /* glsl */`
 #include <begin_vertex>
 vLayer = aLay.x; vFlag = mod(aLay.y, 8.); vAO = aAO; vUvA = uv; vTint = aCol * (aLay.y > 7.5 ? 4. : 1.);      // 8 = brighter than its texture
-${skin ? `vBody = position; vWound = iAnim.w; transformed = (skM * vec4(transformed, 1.)).xyz;
+${skin ? `vPic = vec4(mod(aLay.y, 16.), step(47.5, aLay.y), aCol.rg * 24.); vMean = aCol.b; vSlot = aLay.z; vFlag = 0.; vTint = vec3(1.);
+vBody = position; vWound = iAnim.w; transformed = (skM * vec4(transformed, 1.)).xyz;
 if (aLay.z > .5) vTint *= aLay.z < 1.5 ? iC1() : unpackCol(aLay.z < 2.5 ? iCs.x : aLay.z < 3.5 ? iCs.y : iCs.z);` : `
 #ifdef USE_INSTANCING_COLOR
 if (mod(vFlag, 2.) > .5) vTint *= instanceColor;
@@ -306,7 +313,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
   if (glass) { m.transparent = true; m.depthWrite = false; }
   if (depth) m.alphaTest = .4;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uIn: U.uIn, uRel: U.uRel, uTile: U.uTile, uPom: U.uPom, uDith: U.uDith, uWet: U.uWet, uTime: U.uTime, uAge: U.uAge, uNoise: U.uNoise, uBones: U.uBones, uLeaf: { value: skin ? 0 : 1 } });
+    Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uMetal: U.uMetal, uNight: U.uNight, uIn: U.uIn, uRel: U.uRel, uTile: U.uTile, uPom: U.uPom, uDith: U.uDith, uWet: U.uWet, uTime: U.uTime, uAge: U.uAge, uNoise: U.uNoise, uBones: U.uBones, uP: U.uP, uLeaf: { value: skin ? 0 : 1 } });
     s.defines = { ...(s.defines ?? {}), NL: A.layers.length };
     const D = `#define NL ${A.layers.length}\n`;
     let v = s.vertexShader.replace('#include <common>', '#include <common>\n' + VHEAD(skin)).replace('#include <begin_vertex>', leafRange(VPOS(skin)));
@@ -314,14 +321,15 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
       v = depth ? v.replace('#include <begin_vertex>', SKIN + '\n#include <begin_vertex>') : v.replace('#include <beginnormal_vertex>', SKIN + '\n#include <beginnormal_vertex>\nobjectNormal = mat3(skM) * objectNormal;');
     }
     s.vertexShader = v;
-    let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD + NOISE + '\nuniform float uAge, uTime;' + (skin ? '\nvarying vec3 vBody; flat varying float vWound;' : ''));
+    let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD + NOISE + '\nuniform float uAge, uTime;' + (skin ? '\nvarying vec3 vBody; flat varying float vWound; flat varying vec4 vPic; flat varying float vMean; flat varying float vSlot; uniform highp sampler2DArray uP;\nbool bald(float a){ return vPic.y > .5 && a < mix(.47, .36, clamp(log2(max(1., length(fwidth(vUvA)) * 1024.)) * .4, 0., 1.)); }' : ''));
     const isLeaf = '(' + ['Leaf', 'Palm', 'Grass', 'Flower', 'Blade'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
     if (depth) {
-      f = f.replace('#include <map_fragment>', `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < cut(vUvA)) discard;`);
+      f = f.replace('#include <map_fragment>', skin ? 'if (vPic.y > .5 && bald(texture(uP, vec3(vUvA, vPic.x)).a)) discard;' : `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < cut(vUvA)) discard;`);
     } else {
       f = f.replace('#include <color_fragment>', '').replace('#include <map_fragment>', /* glsl */`
         bool leaf = ${isLeaf}; float smoothF = 0.;
         vec2 uvA = vUvA, gx = dFdx(vUvA), gy = dFdy(vUvA);
+        ${skin ? 'vec4 pc = texture(uP, vec3(vUvA, vPic.x)); if (bald(pc.a)) discard; uvA *= vPic.zw; gx *= vPic.zw; gy *= vPic.zw;' : ''}
         float rel = uRel[int(vLayer + .5)] * uPom;
         if (rel > 0. && vViewPosition.z < 16.) {                    // relief mapping: walk the eye ray through the height map
           vec3 N0 = normalize(vNormal); if (!gl_FrontFacing) N0 = -N0;
@@ -338,7 +346,11 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
         bool gloss = vFlag > 3.5;                                      // polished car paint: no scratches, sharp reflections
         if (gloss) tc.rgb = vec3(.88);
         diffuseColor.rgb = tc.rgb * vTint;
-        ${skin ? `if (vWound > .02) {                                          // blood on the clothes, most of it on the chest
+        ${skin ? `{ float weave = tc.g / max(.03, textureLod(uC, vec3(.5, .5, vLayer), 10.).g), pl = dot(pc.rgb, vec3(.3, .6, .1));      // the picture of the person, the threads of the cloth on top
+          diffuseColor.rgb = pc.rgb * mix(1., clamp(weave, .5, 1.6), vPic.y > .5 ? 0. : .45);
+          if (min(vTint.r, min(vTint.g, vTint.b)) < .995) diffuseColor.rgb = vSlot > 2.5 ? diffuseColor.rgb * vTint : vTint * mix(vec3(pl), diffuseColor.rgb, .18) / max(vMean, .01);      // other clothes, the same folds
+        }
+        if (vWound > .02) {                                          // blood on the clothes, most of it on the chest
           vec2 bq = vBody.xy * 11. + vBody.z * 6., bi = floor(bq), bf = smoothstep(0., 1., fract(bq));
           float bn = mix(mix(h21(bi), h21(bi + vec2(1., 0.)), bf.x), mix(h21(bi + vec2(0., 1.)), h21(bi + 1.), bf.x), bf.y) + .3 * (1. - min(1., abs(vBody.y - 1.2) * 1.8 + abs(vBody.x) * 1.4));
           float bk = 1.06 - .5 * vWound; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15, .005, .004), .92 * smoothstep(bk, bk + .07, bn));
@@ -384,12 +396,16 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
           vec3 nonPerturbedNormal = normal;`)
         .replace('#include <normal_fragment_maps>', /* glsl */`
           if (!leaf) {
-            vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vUvA), s1 = dFdy(vUvA);
+            vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = gx, s1 = gy;
             vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
             vec3 T = q1p * s0.x + q0p * s1.x, Bt = q1p * s0.y + q0p * s1.y;
             float dt = max(dot(T, T), dot(Bt, Bt)), sc = dt == 0. ? 0. : inversesqrt(dt);
             vec2 nm = (tn.xy * 2. - 1.) * (gloss ? .06 : 1. + .25 * uPom) * (1. - wetK * mix(.55, .97, puddle)) * (1. - .9 * smoothF) * (1. - smoothstep(25., 90., vViewPosition.z));
             normal = normalize(T * sc * nm.x + Bt * sc * nm.y + normal * sqrt(max(.05, 1. - dot(nm, nm))));
+            ${skin ? `if (vPic.y < .5 && vViewPosition.z < 14.) {                  // seams, folds, pores and wrinkles of the picture
+              float dd = dot(q0, cross(q1, normal)); vec2 dh = vec2(dFdx(pc.a), dFdy(pc.a)) * .013 * smoothstep(14., 8., vViewPosition.z);
+              normal = normalize(abs(dd) * normal - sign(dd) * (dh.x * cross(q1, normal) + dh.y * cross(normal, q0)));
+            }` : ''}
           }`)
         .replace('#include <emissivemap_fragment>', /* glsl */`
           if (mod(floor(vFlag * .5), 2.) > .5) {
