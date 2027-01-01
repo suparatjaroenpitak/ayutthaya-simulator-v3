@@ -458,8 +458,9 @@ class Game {
     this.weather.draw(c);
     w.time(this.hour, p);
     w.begin(c); w.blood = this.set.blood;
-    for (const d of this.phys.damaged.values()) if (A.models[d.o.m].slots && d.left && Math.hypot(d.o.x - cx, d.o.z - cz) - A.models[d.o.m].reach < 24 * D) w.slots(d.o, c.position, D, d.L.filter((k) => d.alive[k.i]));
+    for (const d of this.phys.damaged.values()) if (A.models[d.o.m].slots && Math.hypot(d.o.x - cx, d.o.z - cz) - A.models[d.o.m].reach < 24 * D) w.slots(d.o, c.position, D, d.props);
     for (const d of this.phys.damaged.values()) if (A.models[d.o.m].doors && d.left) { const q = Math.hypot(d.o.x - cx, d.o.z - cz) - A.models[d.o.m].reach; if (q < 95 * D) this.doors.draw(d.o, Math.max(0, q), D); }
+    this.destroy.draw(w, c.position, D);
     for (const v of this.vehicles) { v.draw(w, cx, cz, D); if (v.driver && v.driver !== p) { v.seat(v.driver); v.driver.tick(dt); if (Math.hypot(v.x - cx, v.z - cz) < 80) v.driver.draw(w, cx, cz, D); } }
     for (const q of this.crowd.peds) q.draw(w, cx, cz, D);
     for (const q of this.police.men) q.draw(w, cx, cz, D);

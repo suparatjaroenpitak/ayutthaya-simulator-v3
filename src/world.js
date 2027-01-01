@@ -276,17 +276,29 @@ export class World {
     for (const [x, z, w, d, yaw, k] of M.paved) { const c = Math.cos(yaw), s = Math.sin(yaw), y = Y + .022 + hash2(x, z) * .008, P = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => { const u = a * w / 2, v = b * d / 2; return [x + u * c + v * s, y, z - u * s + v * c]; }); at(x, z).quad(P, [[0, 0], [w / 2.8, 0], [w / 2.8, d / 2.8], [0, d / 2.8]], k ? Co : hash2(x, z) < .5 ? Pv : A.L.GDirt, k ? [.92, .92, .92] : [1, 1, 1]); }
     this.roadMeshes = [...cells.values()].map((q) => { const m = q.mesh(this.mat); this.still.add(m); return m; });
     // power lines
-    const L = [], by = new Map();
+    const by = new Map(), S = this.spans = [];
     for (const o of M.items) if (o.m === 'powerpole') { if (!by.has(o.line)) by.set(o.line, []); by.get(o.line).push(o); }
-    for (const v of by.values()) for (let i = 1; i < v.length; i++) for (const k of [-1.2, -.6, .6, 1.2]) {
-      const a = v[i - 1], b = v[i], f = (o, t) => [o.x + Math.cos(o.yaw) * k, Y + 9.6, o.z - Math.sin(o.yaw) * k, t], A0 = f(a), B0 = f(b);
-      if (Math.hypot(a.x - b.x, a.z - b.z) > 95) continue;
-      for (let j = 0; j < 6; j++) for (const t of [j / 6, (j + 1) / 6]) L.push(lerp(A0[0], B0[0], t), A0[1] - 1.1 * 4 * t * (1 - t), lerp(A0[2], B0[2], t));
-    }
-    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(L, 3));
+    for (const v of by.values()) for (let i = 1; i < v.length; i++) if (Math.hypot(v[i - 1].x - v[i].x, v[i - 1].z - v[i].z) <= 95) S.push([v[i - 1], v[i]]);
+    const g = this.wire = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(S.length * 144), 3));
+    this.wires();
     const lm = new THREE.LineBasicMaterial({ color: 0x18191a, transparent: true, opacity: .8, depthWrite: false });
     lm.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying float vD;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvD = -mvPosition.z;'); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vD;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= 1. - smoothstep(40., 260., vD);'); };
     this.scene.add(new THREE.LineSegments(g, lm));
+  }
+
+  /** The cables between the power poles, or only those of one pole. Where a pole has been knocked over they hang down from the next one and lie on the ground. */
+  wires(only) {
+    const P = this.wire.attributes.position, L = P.array, Y = M.LAND;
+    this.spans.forEach(([a, b], n) => {
+      if (only && a !== only && b !== only) return;
+      let o = n * 144;
+      const len = Math.hypot(a.x - b.x, a.z - b.z), y = (t) => { if (!a.gone && !b.gone) return Y + 9.6 - 4.4 * t * (1 - t); const q = a.gone && b.gone ? 99 : (a.gone ? 1 - t : t) * len; return Y + .07 + 9.53 * Math.max(0, 1 - q / 5.5) ** 1.6; };
+      for (const k of [-1.2, -.6, .6, 1.2]) for (let j = 0; j < 6; j++) for (const i of [j, j + 1]) {
+        const t = a.gone === b.gone || (!a.gone && !b.gone) ? i / 6 : a.gone ? 1 - (i / 6) ** 2.2 : (i / 6) ** 2.2;        // more points where the cable bends
+        L[o++] = lerp(a.x + Math.cos(a.yaw) * k, b.x + Math.cos(b.yaw) * k, t); L[o++] = y(t); L[o++] = lerp(a.z - Math.sin(a.yaw) * k, b.z - Math.sin(b.yaw) * k, t);
+      }
+    });
+    P.needsUpdate = true;
   }
 
   // ---------------------------------------------------------------- items
@@ -499,17 +511,29 @@ export class World {
   /** Middle, size for the camera, size for the sun, width, height and reach of the things in a list. */
   sizes(L) { const S = new Float32Array(L.length * 8); L.forEach((o, i) => { const h = o.bh / 2; S.set([o.x, o.y + h, o.z, o.br * 1.42 + h + .5, o.br * 1.42 + h, o.br * 1.42, o.bh, A.models[o.m].reach * (o.s ?? 1)], i * 8); }); return S; }
 
-  /** The props that stand in a building. live = chunks that are left of it: what lost its floor or wall is gone. */
-  slots(o, c, D, live) {
-    const L = o.sl ??= A.models[o.m].slots.map(([m, x, y, z, yaw, s]) => {
+  /** Where the props of a building stand. */
+  stood(o) {
+    if (o.sl?.m === o.m && (o.sl.all || !A.hold)) return o.sl;
+    const L = o.sl = Object.assign( A.models[o.m].slots.map(([m, x, y, z, yaw, s]) => {
       const a = Math.cos(o.yaw), b = Math.sin(o.yaw), q = A.models[m], w = { m, x: o.x + x * a + z * b, y: o.y + y, z: o.z - x * b + z * a, yaw: o.yaw + yaw, s, p: [x, y, z], r: Math.hypot(...q.size) / 2 };
       w.mx = this.matrixOf(w); return w;
-    });
-    for (const w of L) {
+    }), { m: o.m, all: !!A.hold });
+    // the rods of lamps that hang from a high roof
+    const a = Math.cos(o.yaw), b = Math.sin(o.yaw);
+    for (const [x, y0, y1, z] of A.hold?.[o.m]?.g ?? []) { const h = y1 - y0, w = { m: 'leaf_iron', c: [.12, .11, .1], x: o.x + x * a + z * b, y: o.y + y0, z: o.z - x * b + z * a, r: h / 2 }; w.mx = [.03 * a, 0, -.03 * b, 0, 0, h / 2, 0, 0, .45 * b, 0, .45 * a, 0, w.x - .015 * a, w.y, w.z + .015 * b, 1]; L.push(w); }
+    return L;
+  }
+
+  /** The props that stand in a building. live = which of them still do. */
+  slots(o, c, D, live) {
+    const L = this.stood(o);
+    for (let i = 0; i < L.length; i++) {
+      const w = L[i];
+      if (live && !live[i]) continue;
       const q = Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z);
-      if (q > (9 + 17 * w.r) * D || !this.sees(w.x, w.y + w.r, w.z, w.r * 2 + 1.5) || (live && !live.some((k) => [0, 1, 2].every((i) => w.p[i] > k.b[i] - .3 && w.p[i] < k.b[i + 3] + .3)))) continue;
+      if (q > (9 + 17 * w.r) * D || !this.sees(w.x, w.y + w.r, w.z, w.r * 2 + 1.5)) continue;
       const g = A.models[w.m].geo;
-      this.soon(w.m, g.h && q < (2.5 + 4 * w.r) * Math.min(1, D) ? 'h' : q < (5 + 7 * w.r) * D ? 0 : this.lean || q < (7 + 12 * w.r) * D ? 1 : 2)?.push(w.mx);
+      this.soon(w.m, g.h && q < (2.5 + 4 * w.r) * Math.min(1, D) ? 'h' : q < (5 + 7 * w.r) * D ? 0 : this.lean || q < (7 + 12 * w.r) * D ? 1 : 2)?.push(w.mx, w.c);
       if (g.pane) this.soon(w.m, 'pane')?.push(w.mx);
     }
   }

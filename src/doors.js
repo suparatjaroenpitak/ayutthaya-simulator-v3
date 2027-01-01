@@ -40,12 +40,12 @@ export class Doors {
     if (!D.length) return NONE;
     const d = this.g.phys.damaged.get(o);
     if (!d && !(o.dr?.m === o.m)) return D.all ??= D.filter((q) => !q.start).map((q) => q.b);
-    const s = this.state(o), key = d ? d.left : -1;
+    const s = this.state(o), key = d ? d.rev : -1;
     if (!s.box || s.boxKey !== key) { s.box = D.filter((q) => !s.want[q.n] && this.stands(q, d)).map((q) => q.b); s.boxKey = key; }
     return s.box;
   }
 
-  stands(q, d) { return !d || d.L.some((c) => d.alive[c.i] && q.x > c.b[0] - .25 && q.x < c.b[3] + .25 && q.z > c.b[2] - .25 && q.z < c.b[5] + .25 && q.y + q.h + .1 > c.b[1] && q.y + q.h + .1 < c.b[4] + .1); }
+  stands(q, d) { return !d || !!d.doors[q.n]; }
 
   set(o, n, open, quiet) {
     const s = this.state(o);

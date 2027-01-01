@@ -52,7 +52,7 @@ export class Police {
         if (near < 1.8) close = true;
       } else { const c = m.car, ex = c.x - m.x, ez = c.z - m.z, e = Math.hypot(ex, ez); m.play('Run', 1.4); m.x += ex / e * 4.2 * dt; m.z += ez / e * 4.2 * dt; m.yaw = turn(m.yaw, Math.atan2(ex, ez), 9 * dt); if (e < 2.2 || !g.vehicles.includes(c)) { m.gone = true; if (c.cop) { c.driver = m; c.outT = 0; } } }
       { const h = g.phys.walls(m, .35, m.y + .5, m.y + 1.6); if (h?.door) g.doors.set(h.door.o, h.door.n, true); }
-      m.y = g.phys.floor(m.x, m.z, m.y, .5);
+      m.y = Math.max(g.phys.floor(m.x, m.z, m.y, .5), m.y - 8 * dt);
       for (const c of g.vehicles) if (Math.hypot(c.vx ?? 0, c.vz ?? 0) > 4 && Math.hypot(c.x - m.x, c.z - m.z) < 1.6) { m.downT = 9; m.play('Fall', 1.2); g.blood.hit(m, .7, { x: c.vx / 9, z: c.vz / 9 }); if (c === p.car) { g.crime(1, m.x, m.z); this.hurt(m, Math.hypot(c.vx, c.vz) * 5.5); } }
     }
     this.men = this.men.filter((m) => !m.gone && Math.hypot(m.x - p.x, m.z - p.z) < 200);

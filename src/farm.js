@@ -208,7 +208,7 @@ export class Farm {
 
   build(o, n) {
     const g = this.g, d = g.phys.damaged.get(o);
-    if (d) { g.scene.remove(d.mesh); g.phys.damaged.delete(o); }
+    if (d) g.destroy.forget(d);
     if (o.m === HOUSES[n].m) return;
     g.world.remove(o); o.m = HOUSES[n].m; g.world.insert(o);
   }

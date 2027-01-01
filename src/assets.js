@@ -191,6 +191,8 @@ export async function loadAll(progress, small = false, lean = false) {
     ...packs.map(async (p) => [p, await get(p + '.json', 'json', step), await get(p + '.pack', 'arrayBuffer', step)]), lean ? loadLean(step) : null,
   ]);
   ps.pop();
+  A.held = get('hold.json', 'json').then((h) => { A.hold = h; for (const k in h) for (const q of h[k].g ?? []) h[k].s.push([q[4], 1, q[5], 1]); return true; }, (e) => { console.warn(e); return false; });      // what holds what in a building: needed when one breaks
+  A.late = A.held;
   A.texN = N;
   U.uC.value = c;
   U.uN.value = n;

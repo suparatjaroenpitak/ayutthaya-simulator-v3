@@ -101,7 +101,7 @@ export class Jobs {
       }
     } else if (j.k === 'demo') {
       j.t -= dt;
-      const d = g.phys.damaged.get(j.o), f = d ? 1 - d.left / d.L.length : 0;
+      const d = g.phys.damaged.get(j.o), f = d ? 1 - d.frac : 0;
       j.f = f;
       if (f >= .7) { const n = 450 + j.total * 7 + Math.max(0, j.t) * 1.5; this.stats.demo++; this.stop(); this.earn(n, 'รื้อถอนสำเร็จ'); } else if (j.t < 0) { this.stop('หมดเวลางานรื้อถอน'); g.sound.bad(); }
     }

@@ -244,6 +244,36 @@ const T = {
     const h = await ev(() => { const o = game.M.items.find((q) => game.M.isHouse(q.m) && !game.phys.damaged.has(q)); let n = 0; const c = game.phys.boxes(o); void c; for (let i = 0; i < 8; i++) n += game.destroy.hit(o.x + Math.sin(o.yaw) * 4, 3.4, o.z + Math.cos(o.yaw) * 4, 1.3, 1.05); const t = game.M.items.find((q) => q.m === 'mango' && !q.gone); game.destroy.topple(t, 5, 0); run(2); game.destroy.repairAll(); return [n, t.gone, game.phys.damaged.size]; });
     ok(h[0] > 0 && !h[1] && h[2] === 0, 'hammer / tree / repair', h);
   },
+  /** Nothing stays in the air: every kind of building is broken in two ways, and what stands must have a way to the ground. */
+  async collapse({ ev }) {
+    const r = await ev(async () => {
+      await game.A.late; const g = game, M = g.M, A = g.A, D = g.destroy, out = { bad: [], kinds: 0, hover: [], full: 0 }, seen = {}; g.police.spawn = () => {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.crowd.peds.length = 0;
+      let s = 11; const R = () => (s = s * 16807 % 2147483647) / 2147483647, free = D.release; D.release = () => {};
+      const at = (o, c) => [o.x + c[0] * Math.cos(o.yaw) + c[2] * Math.sin(o.yaw), o.y + c[1], o.z - c[0] * Math.sin(o.yaw) + c[2] * Math.cos(o.yaw)];
+      const check = (d, m) => {
+        const H = A.hold[m], ok = new Set(d.L.filter((c) => c.g && d.alive[c.i]).map((c) => c.i)), q = [...ok]; for (let t = 0; t < q.length; t++) for (const [j] of d.L[q[t]].n) if (d.alive[j] && !ok.has(j)) { ok.add(j); q.push(j); }
+        const up = d.L.filter((c) => d.alive[c.i] && !ok.has(c.i)).length, top = (i) => { for (let n = 0; n < 9 && i < 0; n++) { if (!d.props[-1 - i]) return false; i = H.s[-1 - i].filter((_, k) => !(k & 1)).find((v) => v >= 0 ? d.alive[v] : d.props[-1 - v]) ?? -999999; } return i >= 0 && !!d.alive[i]; };
+        const props = H.s.filter((_, i) => d.props[i] && !top(-1 - i)).length, doors = H.d.filter((L, i) => d.doors[i] && !L.some((v, k) => !(k & 1) && d.alive[v])).length;
+        if (up || props || doors || (!d.left && (d.boxes.length || d.props.includes(1) || d.doors.includes(1)))) out.bad.push([m, up, props, doors, d.left]); if (!d.left) out.full++;
+      };
+      for (const o of M.items) { if (!A.hold[o.m] || seen[o.m]) continue; seen[o.m] = 1; out.kinds++;
+        for (const [rad, n] of [[1.1, 5], [4.6, 12]]) { const d = D.state(o); if (rad < 2 && (D.unsupported(d).length || D.crushed(d))) out.bad.push([o.m, 'falls by itself']);
+          for (let i = 0; i < n && d.left; i++) { const L = d.L.filter((c) => d.alive[c.i]); D.hit(...at(o, L[Math.floor(R() * L.length)].c), rad, 2.6); for (let k = 0; k < 30 && D.settle(d); k++); if (i === n - 1 || i === 1) check(d, o.m); }
+          D.forget(d); g.world.insert(o); } }
+      D.release = free;
+      // with real rubble: a house comes down, everything that fell lies on something, and the game loads it the same way
+      const o = M.items.find((q) => q.m === 'h05'), d = D.state(o); go(o.x + 25, o.z + 25); for (const u of [-.6, 0, .6]) D.hit(...at(o, [A.models.h05.max[0] * u, 1.3, A.models.h05.max[2] - .5]), 4.6, 2.6);
+      out.fell = D.bodies.length; out.props = D.bodies.filter((q) => q.prop).length; for (let i = 0; i < 270; i++) D.update(1 / 30, []);
+      for (const q of D.bodies) { if (!q.b) continue; let n = 0; D.rw.contactPairsWith(q.b.collider(0), () => n++); const v = q.b.linvel(); if (!n && Math.abs(v.y) < .3) out.hover.push([q.prop ?? 'part', q.at.y - M.LAND]); }
+      for (let i = 0; i < 1500; i++) D.update(1 / 20, []); out.later = D.bodies.length;
+      const S = JSON.parse(JSON.stringify(D.save())), was = [...d.alive, ...d.props].join(''); D.repairAll(); D.load(S); const e = g.phys.damaged.get(o); out.same = !!e && [...e.alive, ...e.props].join('') === was; D.repairAll();
+      const w = g.world.spans[5], Y = () => { const L = g.world.wire.attributes.position.array.slice(5 * 144, 6 * 144).filter((_, i) => i % 3 === 1); return [Math.min(...L), Math.max(...L)].map((v) => v - M.LAND); }, y0 = Y(); D.topple(w[0], 3, 0); const y1 = Y(); D.topple(w[1], 3, 0); const y2 = Y(); D.repairAll(); out.wire = [y0, y1, y2, Y()];
+      return out;
+    });
+    ok(r.kinds > 70 && !r.bad.length && r.full > 20, 'something hangs in the air', r);
+    ok(r.fell > 60 && r.props > 3 && !r.hover.length && r.later < 12 && r.same, 'rubble', r);
+    ok(r.wire[0][0] > 8 && r.wire[1][0] < .1 && r.wire[1][1] > 9 && r.wire[2][1] < .1 && r.wire[3][0] > 8, 'cables', r.wire);
+  },
   async life({ ev }) {
     const r = await ev(() => { const o = {}, p = game.player; const s = game.M.stalls[3]; go(s.x + Math.sin(s.yaw) * 2, s.z + Math.cos(s.yaw) * 2); game.crowd.maxCars = 0; p.food = 20; run(1); const a = game.jobs.action(); o.stall = a?.label; a?.run(); o.food = p.food; const m0 = p.money; const c = new game.Vehicle('tuktuk', 0, 0, 0); game.vehicles.push(c); const n = game.near(300, 400), q = game.M.along(n.e, n.s); c.x = q[0]; c.z = q[1]; p.enter(c); game.jobs.action().run(); for (let i = 0; i < 2; i++) { const k = game.jobs.mark; c.x = k.x; c.z = k.z; c.v = 0; run(.3); } o.taxi = p.money - m0; game.jobs.stop(); const f = game.jobs.shops[0]; go(f.x, f.z); run(.2); { const d = game.jobs.action(); if (d?.door) d.run(); } const b = game.jobs.action(); o.shop = b?.label; b?.run(); o.open = game.ui.isOpen; game.ui.close(); const l = game.M.lm.sanphet, seen = game.jobs.seen.size; go(l.x + 5, l.z + l.d / 2 - 3); run(.2); o.found = game.jobs.seen.size - seen; return o; });
     ok(r.stall?.includes('กิน') && r.food > 40 && r.taxi > 0 && r.shop && r.open && r.found === 1, 'life', r);

@@ -247,7 +247,7 @@ export class Gang {
     t.x += mx * v * dt; t.z += mz * v * dt;
     for (const o of this.thugs) if (o !== t && o.hp > 0) { const ax = t.x - o.x, az = t.z - o.z, a = Math.hypot(ax, az); if (a < .8 && a > .01) { t.x += ax / a * (.8 - a) * .5; t.z += az / a * (.8 - a) * .5; } }
     { const h = g.phys.walls(t, .34, t.y + .5, t.y + 1.6); if (h?.door) g.doors.set(h.door.o, h.door.n, true); }
-    t.y = g.phys.floor(t.x, t.z, t.y, .5);
+    t.y = Math.max(g.phys.floor(t.x, t.z, t.y, .5), t.y - 8 * dt);
   }
 
   update(dt) {

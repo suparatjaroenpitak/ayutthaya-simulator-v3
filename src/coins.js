@@ -70,6 +70,7 @@ export class Coins {
       this.o = o; this.list = this.place(o).filter((l) => !this.got.has(l.id));
       if (this.list.length && !this.told) { this.told = true; g.ui.toast(g.input.touch ? 'มีเหรียญทองในอาคาร เข้าไปใกล้แล้วกดปุ่ม ทำ' : 'มีเหรียญทองในอาคาร เข้าไปใกล้แล้วกด E'); }
     }
+    for (const l of this.drops) if (l.fall <= 0) l.y = Math.min(l.y, g.phys.floor(l.x, l.z, l.y + .05, .1));          // the floor under it may be gone
     if (!this.o) return;
     if (Math.hypot(this.o.x - p.x, this.o.z - p.z) > 60) { this.o = null; this.list = []; return; }
     for (const l of this.list) {
