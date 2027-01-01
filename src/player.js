@@ -102,16 +102,19 @@ export class Player extends Person {
       this.air = true;
       this.vy -= 13.5 * dt;
       this.y += this.vy * dt;
-      if (this.y <= h) { if (this.vy < -11) this.hurt((-this.vy - 11) * 7); this.y = h; this.vy = 0; this.air = false; }
+      if (this.y <= h) { if (this.vy < -3) g.sound.land(); if (this.vy < -11) this.hurt((-this.vy - 11) * 7); this.y = h; this.vy = 0; this.air = false; }
     } else { this.y = damp(this.y, h, 16, dt); this.vy = 0; }
     if (this.busy > 0 && ['Swing', 'Throw', 'Wai', 'Hoe', 'Plant', 'Water', 'Reap'].includes(this.clip)) return;
-    if (swim) this.play('Swim', .5 + this.speed * .4);
+    if (swim) { this.play('Swim', .5 + this.speed * .4); this.stepT = (this.stepT ?? 0) + dt * (.4 + this.speed); if (this.stepT > 1.6) { this.stepT = 0; g.sound.swim(); } }
     else if (this.air) { if (this.clip !== 'Jump') { this.play('Jump'); this.t = .8; } } else if (this.aiming) this.play(this.gunClip(this.gun), this.speed > .4 ? Math.max(.7, this.speed / (this.low ? 1.1 : 1.6)) : 1);
     else if (TOOLS[this.tool].id === 'launcher' && I.aim && this.speed < .4 && !this.low) this.play('Aim');
     else if (this.low) this.play(this.speed > .25 ? 'Creep' : 'Crouch', this.speed > .25 ? this.speed / 1.1 : 1);
-    else if (this.speed > 2) { this.play('Run', this.speed / 3.1); this.stepT = (this.stepT ?? 0) + dt * this.speed; if (this.stepT > 1.5) { this.stepT = 0; g.sound.step(); } } else if (this.speed > .25) this.play('Walk', this.speed / 1.35);
+    else if (this.speed > 2) { this.play('Run', this.speed / 3.1); this.stepT = (this.stepT ?? 0) + dt * this.speed; if (this.stepT > 1.5) { this.stepT = 0; this.foot(); } } else if (this.speed > .25) { this.play('Walk', this.speed / 1.35); this.stepT = (this.stepT ?? 0) + dt * this.speed; if (this.stepT > .72) { this.stepT = 0; this.foot(.55); } }
     else this.play('Idle');
   }
+
+  /** One step: a floor, a road or the ground. */
+  foot(v = 1) { const g = this.g; g.sound.step(g.hall || this.y > M.landY(this.x, this.z) + .35 ? 'floor' : M.sample(M.roadD, this.x, this.z) < 3 ? 'road' : M.groundMix(this.x, this.z)?.[0] > .5 ? 'grass' : 'road', v); }
 
   /** Touch screens: calmer steering at speed, and the vehicle stays in line with the road while nobody steers. turn: 1 = left */
   steerHelp(turn) {
@@ -149,7 +152,7 @@ export class Player extends Person {
     c.ai = null; c.cop = false; c.driver = this; c.keep = true; g.input.mode(true);
     this.car = c;
     this.air = false;
-    g.cam.yawV = 0;
+    g.cam.yawV = 0; g.sound.car(c, !c.boat);
     g.onEnter(c);
   }
 
@@ -165,7 +168,7 @@ export class Player extends Person {
       if (Math.hypot(a - p.x, b - p.z) < .3 || sd > 0) { this.x = p.x; this.z = p.z; break; }
     }
     this.y = c.boat ? Math.max(.3, M.landY(this.x, this.z)) : Math.max(c.y, M.landY(this.x, this.z)) + .05;
-    const v = Math.abs(c.v);
+    const v = Math.abs(c.v); g.sound.car(c, false);
     this.speed = 0; this.vy = 0;
     this.play('Idle');
     if (v > 7) this.fall(c.vx * .8, c.vz * .8, v * 1.5);
@@ -174,7 +177,7 @@ export class Player extends Person {
 
   fall(vx, vz, dmg) { this.vx = vx; this.vz = vz; this.yaw = Math.atan2(-vx, -vz); this.down = 2.6; this.play('Fall', 1.3); this.hurt(dmg); }
 
-  hurt(n) { this.hp = Math.max(0, this.hp - n); if (n > 1) { this.g.ui.flash(); this.g.blood.hit(this, n / 30); } }
+  hurt(n) { this.hp = Math.max(0, this.hp - n); if (n > 1) { this.g.sound.ouch(); this.g.ui.flash(); this.g.blood.hit(this, n / 30); } }
 
   /** Hit by a bullet or a stick: a vest takes most of a bullet. */
   shot(n, bullet = true) { if (bullet && this.armor > 0) { const k = Math.min(this.armor, n * .65); this.armor -= k; n -= k; } this.hurt(n); }
@@ -184,25 +187,25 @@ export class Player extends Person {
     const g = this.g, T = TOOLS[this.tool].id, yaw = g.cam.yaw, dir = g.cam.dir();
     if (this.gun) { if (this.has(this.tool)) fire(g, this, T); return; }
     if (T === 'fist' || T === 'hammer') {
-      this.yaw = yaw; this.busy = .85; this.play('Swing', 1.15); this.t = T === 'fist' ? .15 : 0;
+      this.yaw = yaw; this.busy = .85; g.after(.25, () => g.sound.swing(this)); this.play('Swing', 1.15); this.t = T === 'fist' ? .15 : 0;
       g.after(.42, () => {
         const x = this.x + Math.sin(yaw) * 1.25, z = this.z + Math.cos(yaw) * 1.25, y = this.y + 1.05 + clamp(dir.y, -.5, .7), h = T === 'hammer';
         for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < 1.1 && Math.abs(p.y - this.y) < 1.5) { { const was = p.dead; g.crowd.knock(p, Math.sin(yaw) * 4, Math.cos(yaw) * 4, h ? 55 : 24, true); if (was) continue; } g.sound.hit(p, .5); g.crime(p.cop ? 1.3 : .6, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
         if (g.gang.strike(x, z, 1.25, h ? 45 : 22, { x: Math.sin(yaw), z: Math.cos(yaw) })) g.sound.hit(this, .6);
         for (const c of g.vehicles) if (Math.hypot(c.x - x, c.z - z) < c.W * .5 + 1) { c.damage(g, h ? 16 : 2, x, z); if (h) g.crime(.25, x, z); }
         const o = g.phys.near?.(x, z), n = g.destroy.hit(x, y, z, h ? 1.1 : .5, h ? 1.05 : .12, null);
-        if (n || g.touchWall(x, y, z)) { g.sound.hit(this, h ? .8 : .3); if (h) { g.fx.dust(x, y, z, .8, 6); g.shake(.12, this); } }
+        if (n || g.touchWall(x, y, z)) { g.sound.hit(this, h ? .8 : .3, 'wall'); if (h) { g.fx.dust(x, y, z, .8, 6); g.shake(.12, this); } }
         if (h) for (const q of g.world.postsNear(x, z, .5)) if ((A.models[q.m].mass ?? 99) < 200) g.destroy.topple(q, Math.sin(yaw) * 5, Math.cos(yaw) * 5);
         void o;
       });
     } else if (this.ammo[T] <= 0) { g.ui.toast('กระสุนหมด ซื้อเพิ่มได้ที่โกดังหรือร้านสะดวกซื้อ'); this.busy = .5; } else if (T === 'bomb') {
-      this.yaw = yaw; this.busy = .95; this.play('Throw', 1.2); this.ammo.bomb--;
+      this.yaw = yaw; this.busy = .95; this.play('Throw', 1.2); this.ammo.bomb--; g.after(.45, () => g.sound.swing(this));
       g.after(.5, () => g.shoot('bomb', this.x + Math.sin(yaw) * .5, this.y + 1.7, this.z + Math.cos(yaw) * .5, dir.x * 13, dir.y * 13 + 4.6, dir.z * 13));
     } else {
       this.yaw = yaw; this.busy = 1.1; this.play('Aim'); this.ammo.launcher--;
       const o = [this.x - Math.cos(yaw) * .25 + Math.sin(yaw) * .7, this.y + 1.5, this.z + Math.sin(yaw) * .25 + Math.cos(yaw) * .7], a = g.cam.aim(), l = Math.hypot(a.x - o[0], a.y - o[1], a.z - o[2]) || 1;
       g.shoot('rocket', ...o, (a.x - o[0]) / l * 46, (a.y - o[1]) / l * 46, (a.z - o[2]) / l * 46);
-      g.sound.burst(2400, 300, .5, .5);
+      g.sound.launch(this);
     }
   }
 

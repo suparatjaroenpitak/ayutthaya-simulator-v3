@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Fine } from './fine.js';
 import { begin as handsFree } from './grip.js';
-import { A, Batch, NOISE, U, cityMaterial } from './assets.js';
+import { A, Batch, NOISE, U, cityMaterial, light } from './assets.js';
 import * as M from './map.js';
 import { clamp, hash2, lerp, noise2, smooth } from './util.js';
 
@@ -10,25 +10,28 @@ const HI = { tree: 1.25, building: 1.3, temple: 2, ruin: 1.6, plant: .8 };      
 const CS = 125, CN = 40;                                       // cells
 export const cellOf = (x, z) => clamp(Math.floor((z + 2500) / CS), 0, CN - 1) * CN + clamp(Math.floor((x + 2500) / CS), 0, CN - 1);
 const FAR = { crop: [22, 60, 170], tool: [18, 45, 80], building: [95, 300, 2600], temple: [190, 600, 4500], ruin: [150, 480, 4500], tree: [55, 170, 1150], plant: [40, 80, 130], pole: [70, 170, 420], prop: [50, 100, 190], small: [16, 30, 55], prop0: [120, 400, 900] };
+// phones: nearer changes of the level, the city beyond BLOCK metres in whole blocks, its end in the haze
+const LEAN = { crop: [14, 40, 110], tool: [9, 22, 40], building: [28, 70, 900], temple: [70, 220, 3000], ruin: [60, 180, 3000], tree: [30, 80, 900], plant: [20, 45, 90], pole: [25, 70, 240], prop: [14, 34, 90], small: [9, 18, 34], prop0: [60, 200, 700] }, BLOCK = 130, END = 900, KEEP = 230;
 
 const T16 = new Array(16), low = (m, k) => { for (let i = 0; i < 16; i++) T16[i] = m[i]; T16[4] *= k; T16[5] *= k; T16[6] *= k; return T16; };
 
 /** Collects quads in the vertex format of the city material. */
 class Quads {
-  constructor() { this.p = []; this.u = []; this.n = []; this.c = []; this.l = []; this.i = []; }
+  constructor() { this.p = []; this.u = []; this.n = []; this.c = []; this.l = []; this.i = []; this.j = []; }
 
   quad(P, uv, layer, tint = [1, 1, 1], nr = [0, 1, 0], flag = 0) {
     const o = this.p.length / 3;
     for (let k = 0; k < 4; k++) { this.p.push(...P[k]); this.u.push(...uv[k]); this.n.push(...nr); this.c.push(...tint); this.l.push(layer, flag, 0); }
     const [a, b, c] = [P[0], P[1], P[2]].map((v) => new THREE.Vector3(...v)), f = b.sub(a).cross(c.sub(a)).dot(new THREE.Vector3(...nr)) >= 0;
-    this.i.push(...(f ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2]));      // front faces look along nr
+    (layer === A.L.PaintedMetal || nr[1] !== 1 ? this.j : this.i).push(...(f ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2]));      // front faces look along nr
   }
 
   mesh(mat) {
     const g = new THREE.BufferGeometry(), f = (k, a, s, T = Float32Array) => g.setAttribute(k, new THREE.BufferAttribute(new T(a), s));
     f('position', this.p, 3); f('uv', this.u, 2); f('normal', this.n, 3); f('aCol', this.c, 3); f('aLay', this.l, 3);
     g.setAttribute('aAO', new THREE.BufferAttribute(new Float32Array(this.p.length / 3).fill(1), 1));
-    g.setIndex(this.i);
+    g.setIndex([...this.i, ...this.j]);                          // lines and kerbs last: far away they are left out
+    g.userData.n = this.i.length;
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
@@ -40,6 +43,8 @@ class Quads {
 export class World {
   constructor(scene, renderer) {
     this.scene = scene;
+    // thousands of things that never move themselves: their places are worked out once, not in every picture
+    this.still = new THREE.Group(); this.still.updateMatrixWorld = () => {}; scene.add(this.still);
     this.renderer = renderer;
     this.detail = 1;
     this.thrift = 1;                                            // < 1: the finer levels reach less far (pace.js)
@@ -50,6 +55,7 @@ export class World {
     this.clearMat = cityMaterial({ glass: true, clear: true });
     this.fine = new Fine(this);
     this.lush = false;                                          // the ultra lawn
+    this.lean = false; this.reachK = 1; this.blocks = 0;          // phones: see setLean()
     this.xr = 0;                                                // > 0: metres in which the finest level is drawn (fine.js)
     this.hi = 0;                                                // > 0: metres in which the ultra level is drawn
     this.depth = cityMaterial({ depth: true });
@@ -144,7 +150,7 @@ export class World {
     const rn = this.rain;
     if (rn > 0) for (const [k, v] of [['top', [.17, .20, .24]], ['hor', [.33, .36, .40]], ['glow', [0, 0, 0]]]) { const c = this.skyU[k].value, f = .12 + .88 * day; c.lerp(new THREE.Color(v[0] * f, v[1] * f, v[2] * f), rn * .92); }
     const mist = smooth(5, 6.2, h) * (1 - smooth(6.8, 9, h));
-    this.scene.fog.density = .00062 + .0014 * mist + .0024 * rn + .0004 * (1 - day);
+    this.scene.fog.density = (this.lean ? .00115 : .00062) + .0014 * mist + .0024 * rn + .0004 * (1 - day);
     this.scene.fog.color.copy(this.skyU.hor.value);
     const L = this.sun, night = sunY < -.06;
     L.color.setRGB(1, lerp(.58, .91, smooth(.05, .62, sunY)), lerp(.30, .76, smooth(.05, .62, sunY)));
@@ -165,7 +171,7 @@ export class World {
       this.envHour = h; this.envRain = rn;
       const p = this.dome.parent;
       this.envScene.add(this.dome);
-      const rt = this.pm.fromScene(this.envScene, 0, .1, 10);
+      const rt = this.pm.fromScene(this.envScene, 0, .1, 10, { size: this.lean ? 64 : 256 });
       p.add(this.dome);
       this.scene.environment = rt.texture;
       this.env?.dispose();
@@ -205,7 +211,7 @@ export class World {
     const S = 32, nc = (M.GN - 1) / S, H = M.heightField;
     this.chunks = [];
     const index = (st) => { const ix = []; for (let j = 0; j < S; j += st) for (let i = 0; i < S; i += st) { const o = j * (S + 1) + i, b = o + st, c = o + st * (S + 1), d = c + st; ix.push(o, c, b, b, c, d); } return new THREE.BufferAttribute(new Uint16Array(ix), 1); };
-    const ix = [index(1), index(2)];
+    const ix = [index(1), index(2), index(4)];
     for (let cj = 0; cj < nc; cj++) for (let ci = 0; ci < nc; ci++) {
       const n = (S + 1) ** 2, P = new Float32Array(n * 3), N = new Float32Array(n * 3), X = new Float32Array(n * 4);
       let o = 0;
@@ -226,7 +232,7 @@ export class World {
       q.receiveShadow = true;
       q.matrixAutoUpdate = false;
       q.userData.ix = ix;
-      this.scene.add(q);
+      this.still.add(q);
       this.chunks.push(q);
     }
   }
@@ -268,7 +274,7 @@ export class World {
     }
     for (const n of M.nodes) { const R = 7.6, q = at(n.x, n.z); for (let i = 0; i < 6; i++) { const f = (k) => { const a = k / 12 * Math.PI * 2; return [n.x + Math.cos(a) * R, Y + .045, n.z - Math.sin(a) * R]; }, P = [[n.x, Y + .045, n.z], f(2 * i), f(2 * i + 1), f(2 * i + 2)]; q.quad(P, P.map((p) => [p[0] / 4, p[2] / 4]), As); } }
     for (const [x, z, w, d, yaw, k] of M.paved) { const c = Math.cos(yaw), s = Math.sin(yaw), y = Y + .022 + hash2(x, z) * .008, P = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => { const u = a * w / 2, v = b * d / 2; return [x + u * c + v * s, y, z - u * s + v * c]; }); at(x, z).quad(P, [[0, 0], [w / 2.8, 0], [w / 2.8, d / 2.8], [0, d / 2.8]], k ? Co : hash2(x, z) < .5 ? Pv : A.L.GDirt, k ? [.92, .92, .92] : [1, 1, 1]); }
-    this.roadMeshes = [...cells.values()].map((q) => { const m = q.mesh(this.mat); this.scene.add(m); return m; });
+    this.roadMeshes = [...cells.values()].map((q) => { const m = q.mesh(this.mat); this.still.add(m); return m; });
     // power lines
     const L = [], by = new Map();
     for (const o of M.items) if (o.m === 'powerpole') { if (!by.has(o.line)) by.set(o.line, []); by.get(o.line).push(o); }
@@ -309,7 +315,7 @@ export class World {
     if (!c.t.has(o.m)) c.t.set(o.m, { list: [], M: null, C: null });
     const g = c.t.get(o.m);
     g.list.push(o);
-    g.M = g.S = null;
+    g.M = g.S = null; c.old = true;
     const m = A.models[o.m], z = o.s ?? 1;
     o.br = m.reach * z + (o.pitch ? m.max[1] * z : 0); o.bh = m.max[1] * z;      // how wide and how high
     this.cg?.clear();
@@ -319,8 +325,8 @@ export class World {
   add(o) { this.insert(o); this.solid[cellOf(o.x, o.z)].push(o); this.nb?.clear(); this.cg?.clear(); this.gc?.clear(); this.lc?.clear(); }
 
   remove(o) {
-    const g = this.cells[cellOf(o.x, o.z)].t.get(o.m), i = g ? g.list.indexOf(o) : -1;
-    if (i >= 0) { g.list.splice(i, 1); g.M = g.S = null; }
+    const c = this.cells[cellOf(o.x, o.z)], g = c.t.get(o.m), i = g ? g.list.indexOf(o) : -1;
+    if (i >= 0) { g.list.splice(i, 1); g.M = g.S = null; c.old = true; }
   }
 
   batch(m, l, only) {
@@ -329,7 +335,7 @@ export class World {
     if (A.models[m].wait) return null;                          // its geometry is still on the way
     if (l === 'x' && !A.models[m].geo.x) l = 'h';
     const k = m + l + (only ? '~' : '');
-    if (!(k in this.batches)) { const g = A.models[m].geo[l], pane = A.models[m].kind === 'glass' || l === 'pane'; this.batches[k] = g ? new Batch(this.scene, g, l === 'pane' ? this.clearMat : pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16, only }) : l === 'h' ? this.batch(m, 0, only) : null; }
+    if (!(k in this.batches)) { const g = (this.lean && l !== 'h' && l !== 'x' && light(A.models[m], l)) || A.models[m].geo[l], pane = A.models[m].kind === 'glass' || l === 'pane'; this.batches[k] = g ? new Batch(this.still, g, l === 'pane' ? this.clearMat : pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16, only }) : l === 'h' ? this.batch(m, 0, only) : null; }
     const b = this.batches[k];
     if (b) (A.models[m].bt ??= [{}, {}])[only ? 1 : 0][l] = b;                 // found again without putting names together
     return b;
@@ -348,7 +354,7 @@ export class World {
     return null;
   }
 
-  person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; if (l === 'xh' && !A.models[m].geo.xh) l = 'x0'; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.scene, A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1 && l !== 'x1', cap: 16 }); return this.batches[k]; }
+  person(m, l) { if (l === 'h' && !A.models[m].geo.h) l = 0; if (l === 'xh' && !A.models[m].geo.xh) l = 'x0'; const k = '#' + m + l; if (!(k in this.batches)) this.batches[k] = new Batch(this.still, (this.lean && l !== 'h' && l !== 'xh' && light(A.models[m], l)) || A.models[m].geo[l], this.skinMat, this.skinDepth, { skin: true, cast: l !== 1 && l !== 'x1', cap: 16 }); return this.batches[k]; }
 
   /** The dense level, or the finest one when the camera is close enough. */
   near1(m, d, k = 1) { return d < this.xr * k ? this.fine.level(m) : 'h'; }
@@ -356,9 +362,55 @@ export class World {
   /** Something small in a hand or on a wall, d metres away. */
   hand(m, d = 0) { const g = A.models[m].geo; return this.batch(m, this.hi && g.h && d < 7 ? this.near1(m, d) : d < (this.hi ? 12 : 2.6) ? 0 : d < 11 ? 1 : 2); }
 
+  /** Phones: the light set on or off. Every list of copies is made anew, and the blocks go. */
+  setLean(on) {
+    on = !!(on && A.lean);
+    if (!!this.lean === on) return;
+    this.lean = on; this.envHour = -99; this.ex = undefined;
+    for (const m in A.models) A.models[m].bt = undefined;
+    for (const k in this.batches) this.lose(k);
+    for (const c of this.cells) this.unblock(c);
+    for (const q of this.roadMeshes) { q.visible = true; q.geometry.setDrawRange(0, Infinity); }
+    for (const q of this.chunks) q.visible = true;
+  }
+
+  unblock(c) { if (!c.far) return; this.still.remove(c.far); c.far.geometry.dispose(); c.far = null; this.blocks--; }
+
+  /** All houses and trees of one cell, far away, as one piece that the graphics card keeps: nothing to sort and nothing to send in every picture. */
+  block(c) {
+    if (c.far && !c.old) return c.far;
+    if (this.make-- <= 0) return c.far ?? null;
+    this.unblock(c); c.old = false;
+    const L = A.lean, S = L.info.models, P = L.pos; let n = 0;
+    for (const [m, g] of c.t) n += (S[m]?.far?.[1] ?? 0) * g.list.length;
+    const pos = new Float32Array(n * 5), b = new Uint8Array(n * 12), s8 = new Int8Array(b.buffer);
+    let o = 0;
+    for (const [m, g] of c.t) {
+      const f = S[m]?.far; if (!f) continue;
+      for (const it of g.list) {
+        const t = it.mx, k = 1 / (Math.hypot(t[4], t[5], t[6]) || 1), q = it.c;
+        for (let v = f[0]; v < f[0] + f[1]; v++, o++) {
+          const a = v * 8, x = P[a], y = P[a + 1], z = P[a + 2], d = o * 5, e = v * 32 + 20, h = o * 12, nx = L.i8[e], ny = L.i8[e + 1], nz = L.i8[e + 2];
+          pos[d] = t[0] * x + t[4] * y + t[8] * z + t[12] - c.x; pos[d + 1] = t[1] * x + t[5] * y + t[9] * z + t[13]; pos[d + 2] = t[2] * x + t[6] * y + t[10] * z + t[14] - c.z; pos[d + 3] = P[a + 3]; pos[d + 4] = P[a + 4];
+          s8[h] = (t[0] * nx + t[4] * ny + t[8] * nz) * k * .98; s8[h + 1] = (t[1] * nx + t[5] * ny + t[9] * nz) * k * .98; s8[h + 2] = (t[2] * nx + t[6] * ny + t[10] * nz) * k * .98; s8[h + 3] = L.i8[e + 3];
+          const w = q && L.b[e + 9] & 1; for (let i = 0; i < 3; i++) b[h + 4 + i] = Math.min(255, L.b[e + 4 + i] * (w ? q[i] : 1));
+          b[h + 8] = L.b[e + 8]; b[h + 9] = L.b[e + 9]; b[h + 10] = L.b[e + 10];
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry(), I = new THREE.InterleavedBuffer(pos, 5), B = new THREE.InterleavedBuffer(b, 12), N = new THREE.InterleavedBuffer(s8, 12), A1 = (k, B, n, o, norm) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(B, n, o, norm));
+    for (const q of [I, B, N]) q.onUpload(function () { this.array = new this.array.constructor(0); });
+    A1('position', I, 3, 0); A1('uv', I, 2, 3); A1('normal', N, 3, 0, true); A1('aAO', N, 1, 3, true); A1('aCol', B, 3, 4, true); A1('aLay', B, 3, 8, false);
+    g.setDrawRange(0, n); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, c.top / 2, 0), CS * .9 + c.top);
+    const q = c.far = new THREE.Mesh(g, this.mat); q.position.set(c.x, 0, c.z); q.updateMatrix(); q.updateMatrixWorld(true); q.matrixAutoUpdate = false; q.frustumCulled = false; q.visible = false;
+    this.blocks = (this.blocks ?? 0) + 1;
+    this.still.add(q);
+    return q;
+  }
+
   forget(k) { for (const m in A.models) A.models[m].bt = undefined; for (const q of [k, k + '~']) this.lose(q); }
 
-  lose(k) { const b = this.batches[k]; if (b) { this.scene.remove(b.mesh); b.mesh.dispose(); b.mesh.geometry.dispose(); } delete this.batches[k]; }
+  lose(k) { const b = this.batches[k]; if (b) { this.still.remove(b.mesh); b.mesh.dispose(); b.mesh.geometry.dispose(); } delete this.batches[k]; }
 
   /** Can the camera see a ball here? */
   sees(x, y, z, r) {
@@ -384,17 +436,21 @@ export class World {
     handsFree();
     for (const k in this.batches) this.batches[k]?.begin();
     this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const cx = camera.position.x, cz = camera.position.z, D = this.detail, E = D * (D < .7 ? .55 : 1) * this.thrift, hi = this.hi * this.thrift;                  // phones change to the lighter levels sooner, but see as far
+    const cx = camera.position.x, cz = camera.position.z, D = this.detail, LE = this.lean, E = LE ? this.reachK * this.thrift : D * (D < .7 ? .55 : 1) * this.thrift, D2 = LE ? 1 : D, T = LE ? LEAN : FAR, hi = this.hi * this.thrift;                  // phones change to the lighter levels sooner, but see as far
     const P = this.pl ??= new Float64Array(24), cull = this.cull && !!this.sunL, L = this.sunL ?? { x: 0, y: 0, z: 0, rx: 0, rz: 0, ux: 0, uy: 0, uz: 0, cot: 0 }, SX = L.x, SY = L.y, SZ = L.z, RX = L.rx, RZ = L.rz, UX = L.ux, UY = L.uy, UZ = L.uz, CT = L.cot, SR = this.shR + 2, FR = this.shR * 1.45 + 4;
     this.fr.planes.forEach((p, i) => { P[i * 4] = p.normal.x; P[i * 4 + 1] = p.normal.y; P[i * 4 + 2] = p.normal.z; P[i * 4 + 3] = p.constant; });
-    this.seen = 0;
+    this.seen = 0; this.make = this.ex !== undefined && Math.hypot(cx - this.ex, cz - this.ez) < 30 ? 1 : 1e9;
     this.budget = this.ex !== undefined && Math.hypot(cx - this.ex, cz - this.ez) < 30 ? 3 : 1e9; this.ex = cx; this.ez = cz;      // after a jump everything at once
     for (const c of this.cells) {
       const d = Math.max(0, Math.hypot(Math.max(0, Math.abs(c.x - cx) - CS / 2), Math.max(0, Math.abs(c.z - cz) - CS / 2)));
+      if (LE && c.far) c.far.visible = false;
+      if (LE && this.make > 1e8 && d < END) this.block(c);       // after a jump all round, so that turning the head costs nothing
       if (d > 60 && !this.fr.intersectsBox(c.box)) continue;
+      const far = LE && d > BLOCK && d < END ? this.block(c) : null;
+      if (far) far.visible = true;
       for (const [m, g] of c.t) {
-        const F = FAR[A.models[m].kind], n = g.list.length;
-        if (!n || d > F[2] * D) continue;
+        const F = T[A.models[m].kind], n = g.list.length;
+        if (!n || d > F[2] * D2 || (far && A.lean.info.models[m]?.far)) continue;
         const k = d > F[1] * E ? (d > F[1] * E * 1.6 && A.models[m].geo[3] ? 3 : 2) : -1;
         if (k > 0) {
           const b = this.soon(m, k);
@@ -405,7 +461,7 @@ export class World {
           continue;
         }
         // this loop meets thousands of things in every picture: numbers lie in one list, nothing is created here
-        const Q = g.S ??= this.sizes(g.list), md = A.models[m], K = md.geo, hk = hi * (HI[md.kind] ?? 1), F0 = F[0] * E, F1 = F[1] * E, F2 = F[2] * D, inn = 9 + 13 * D, pan = 8 + 14 * D, slo = 24 * D;
+        const Q = g.S ??= this.sizes(g.list), md = A.models[m], K = md.geo, hk = hi * (HI[md.kind] ?? 1), F0 = F[0] * E, F1 = F[1] * E, F2 = F[2] * D2, inn = 9 + 13 * D, pan = 8 + 14 * D, slo = 24 * D;
         for (let i = 0, a = 0; i < n; i++, a += 8) {
           const x = Q[a], y = Q[a + 1], z = Q[a + 2], ex = x - cx, ez = z - cz, q = Math.sqrt(ex * ex + ez * ez);
           if (q > F2) continue;
@@ -424,7 +480,7 @@ export class World {
           const fine = l === 0 || l === 'h' || l === 'x';
           if (fine && !K.h && K.in && e < inn) this.soon(m, 'in')?.push(o.mx, o.c);
           if (K.pane && e < pan) this.soon(m, 'pane')?.push(o.mx, o.c);
-          if (md.doors && fine) this.doors?.draw(o, Math.max(0, e), D, !sun);
+          if (md.doors && fine && !md.wait) this.doors?.draw(o, Math.max(0, e), D, !sun);
           if (md.slots && e < slo) this.slots(o, camera.position, D);
           this.seen++;
         }
@@ -432,9 +488,13 @@ export class World {
     }
     this.grass(cx, cz, D);
     if (this.lush) this.lawn(cx, cz);
-    for (const q of this.chunks) { const s = q.geometry.boundingSphere, d = Math.hypot(s.center.x - cx, s.center.z - cz); q.geometry.setIndex(q.userData.ix[d < 520 ? 0 : 1]); }
+    for (const q of this.chunks) { const s = q.geometry.boundingSphere, d = Math.hypot(s.center.x - cx, s.center.z - cz); if (LE) { q.visible = d < 1500; q.geometry.setIndex(q.userData.ix[d < 170 ? 0 : d < 480 ? 1 : 2]); } else q.geometry.setIndex(q.userData.ix[d < 520 ? 0 : 1]); }
+    if (LE) { for (const q of this.roadMeshes) { const s = q.geometry.boundingSphere, d = Math.hypot(s.center.x - cx, s.center.z - cz) - s.radius; q.visible = d < 1000; q.geometry.setDrawRange(0, d < 45 ? Infinity : q.geometry.userData.n); } if (this.blocks > KEEP) this.sweep(cx, cz); }
     this.dome.position.copy(camera.position);
   }
+
+  /** The memory of a phone is small: blocks that are far away go. */
+  sweep(x, z) { this.cells.filter((c) => c.far).sort((a, b) => Math.hypot(b.x - x, b.z - z) - Math.hypot(a.x - x, a.z - z)).slice(0, 30).forEach((c) => this.unblock(c)); }
 
   /** Middle, size for the camera, size for the sun, width, height and reach of the things in a list. */
   sizes(L) { const S = new Float32Array(L.length * 8); L.forEach((o, i) => { const h = o.bh / 2; S.set([o.x, o.y + h, o.z, o.br * 1.42 + h + .5, o.br * 1.42 + h, o.br * 1.42, o.bh, A.models[o.m].reach * (o.s ?? 1)], i * 8); }); return S; }
@@ -449,13 +509,13 @@ export class World {
       const q = Math.hypot(w.x - c.x, w.y - c.y, w.z - c.z);
       if (q > (9 + 17 * w.r) * D || !this.sees(w.x, w.y + w.r, w.z, w.r * 2 + 1.5) || (live && !live.some((k) => [0, 1, 2].every((i) => w.p[i] > k.b[i] - .3 && w.p[i] < k.b[i + 3] + .3)))) continue;
       const g = A.models[w.m].geo;
-      this.soon(w.m, g.h && q < (2.5 + 4 * w.r) * Math.min(1, D) ? 'h' : q < (5 + 7 * w.r) * D ? 0 : q < (7 + 12 * w.r) * D ? 1 : 2)?.push(w.mx);
+      this.soon(w.m, g.h && q < (2.5 + 4 * w.r) * Math.min(1, D) ? 'h' : q < (5 + 7 * w.r) * D ? 0 : this.lean || q < (7 + 12 * w.r) * D ? 1 : 2)?.push(w.mx);
       if (g.pane) this.soon(w.m, 'pane')?.push(w.mx);
     }
   }
 
   grass(cx, cz, D) {
-    const R = this.lush ? 74 : Math.min(62, 46 * D), S = D < .9 ? 2.1 : 1.3, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
+    const R = this.lush ? 74 : Math.min(62, 46 * D), S = D < .9 || this.lean ? 2.1 : 1.3, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
     this.gc ??= new Map();
     if (this.gc.size > 24000 || this.gS !== S) { this.gc.clear(); this.gS = S; }
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {

@@ -300,7 +300,7 @@ const T = {
   },
   async save({ p, ev }) {
     const a = await ev(() => { const o = game.M.items.find((q) => q.m === 'store'); go(o.x + 25, o.z + 25); game.explode(o.x, 3, o.z, 1); game.player.money = 777; const d = game.phys.damaged.get(o); return [game.save(), d.left]; });
-    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]');
+    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]'); await p.click('[data-a=play]');
     const b = await ev(() => { const d = [...game.phys.damaged.values()][0]; return [game.player.money, d?.o.m, d?.left]; });
     ok(a[0] && b[0] === 777 && b[1] === 'store' && b[2] === a[1], 'save', [a, b]);
   },
@@ -364,13 +364,13 @@ const T = {
     ok(r.tilled >= 3 && r.reaped >= 6 && r.ripe && r.dry === 0 && r.rain && r.stall && r.drops && r.price, 'farm', r);
     await p.waitForTimeout(1200);
     await ev(() => { game.farm.debt = 777; game.save(); });
-    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]');
+    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]'); await p.click('[data-a=play]');
     const b = await ev(() => { game.render(1 / 40); return [game.farm.debt, game.farm.homeO.m, !!game.farm.standO, game.vehicles.filter((c) => c.own).map((c) => c.kind).sort().join(), game.farm.tiles[20].c]; });
     ok(b[0] === 777 && b[1] === 'thai' && b[2] && b[3] === 'harvester,motorbike,pickup,tractor,tuktuk' && b[4] === 'mango', 'farm save', b);
     // a save of version 1 (before the farm) keeps money and discoveries
     await ev(() => { const s = JSON.parse(localStorage['krungkao-save']); s.version = 1; delete s.farm; s.player.money = 4321; localStorage['krungkao-save'] = JSON.stringify(s); });
     await ev(() => { Object.defineProperty(document, 'hidden', { get: () => false }); });
-    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]');
+    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]'); await p.click('[data-a=play]');
     const c = await ev(() => [game.player.money, game.farm.debt, Math.hypot(game.player.x - game.jobs.home.x, game.player.z - game.jobs.home.z) < 9]);
     ok(c[0] === 4321 && c[1] === 20000 && c[2], 'old save', c);
   },
@@ -447,7 +447,7 @@ const T = {
     const t = await ev(() => { const g = game, G = g.gang, seen = new Set(), bad = []; Object.assign(G, { q: 4, on: true, prog: {}, thugs: [] }); for (let i = 0; i < 25; i++) { G.clear(); G.spawn(); for (const t of G.thugs) if (t.gun) { seen.add(t.arm); if (g.GUNS[t.arm]?.clip !== g.GUNS[t.gun].clip) bad.push(t.arm); } } const T = G.thugs.length; G.clear(); G.q = 0; G.on = false; return [seen.size, bad, T]; });
     ok(t[0] >= 3 && !t[1].length, 'gang guns', t);
     await ev(() => { game.player.ammo.m60 = 123; game.player.take(game.player.toolOf('m60')); game.save(); });
-    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]');
+    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]'); await p.click('[data-a=play]');
     const s = await ev(() => [game.player.gunId, game.player.ammo.m60, game.player.guns.nagant.own, game.player.toolOf('rifle')]); ok(s[0] === 'm60' && s[1] === 123 && s[2] && s[3] === 6, 'guns in the save', s);
   },
   /** Gun shop, licence, range, reloading, what a hit does, and a save from before the guns. */
@@ -464,7 +464,7 @@ const T = {
     });
     ok(r.label === 'ดูปืนและกระสุน' && r.locked && r.lic && r.buy && r.money === 30000 - 500 - 1500 - 600 - 4500 - 9000 - 900 && r.armor === 100, 'gun shop', r);
     ok(r.target && r.free && r.heat0 === 0 && ['fall', 'lie'].includes(r.ped) && r.heat >= 1 && r.mag >= 1 && r.car < 90 && r.rifle < 26 && r.full === 30 && r.tools.join() === '0,1,2' && r.aims === 'Rifle', 'shooting', r);
-    const load = async () => { await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]'); return ev(() => [game.player.guns.rifle.own, game.player.licence, Math.round(game.player.armor), game.player.ammo.bomb, game.player.ammo.pistol, game.gang.q]); };
+    const load = async () => { await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]'); await p.click('[data-a=play]'); return ev(() => [game.player.guns.rifle.own, game.player.licence, Math.round(game.player.armor), game.player.ammo.bomb, game.player.ammo.pistol, game.gang.q]); };
     const b = await load(); ok(b[0] && b[1] && b[2] === 100 && b[4] > 100, 'guns in the save', b);
     await ev(() => { const s = JSON.parse(localStorage['krungkao-save']); delete s.gang; for (const k of ['guns', 'licence', 'armor']) delete s.player[k]; s.player.ammo = { bomb: 3, launcher: 1 }; s.player.tool = 1; localStorage['krungkao-save'] = JSON.stringify(s); Object.defineProperty(document, 'hidden', { get: () => false }); });
     const c = await load(); ok(!c[0] && !c[1] && c[2] === 0 && c[3] === 3 && c[4] === 0 && c[5] === 0, 'save without guns', c);
@@ -513,7 +513,7 @@ const T = {
       const out = { q: G.q, log, hurt, debt: F.debt, cut: G.cut }; run(4); talk(); G.told = true; out.saved = g.save(); return out;
     }, [from, to]);
     const a = await play(0, 4); ok(a.q === 4 && !a.log.length && a.cut === 0, 'gang story, first half', a);
-    await ev(() => { Object.defineProperty(document, 'hidden', { get: () => false }); }); await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]');
+    await ev(() => { Object.defineProperty(document, 'hidden', { get: () => false }); }); await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]'); await p.click('[data-a=play]');
     await ev(() => { window.run = (s, inp = {}, cb) => { game.input.read = () => ({ x: 0, z: 0, ...inp }); for (let t = 0; t < s; t += 1 / 40) { game.step(1 / 40); if (cb?.()) break; } delete game.input.read; game.cam.update(1 / 40); }; window.go = (x, z, yaw = 0) => { const q = game.player; Object.assign(q, { down: 0, hp: 100, x, z, y: 2.3, yaw, vy: 0, speed: 0 }); game.cam.yaw = yaw; }; });
     const b = await play(4, 8); ok(b.q === 8 && !b.log.length && b.debt === 16000, 'gang story, second half', b);
     const c = await ev(() => { const g = game, G = g.gang, q = g.player, f = g.farm.folk.dao; go(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6); g.jobs.action().run(); let n = 0; while (g.ui.talking && n++ < 9) g.ui.nextTalk(); document.querySelector('#panel li button').click(); const S = G.site, o = {}; const s = G.spot(S.o, 0, 14); go(s.x, s.z); run(.3); o.n = G.thugs.length; const m = q.money; q.hp = 0; run(.1); o.lost = g.losing; o.keep = !!G.bounty; g.losing = false; q.hp = 100; for (const t of G.thugs) G.hit(t, 999, { x: 1, z: 0 }); o.pay = q.money - m; o.done = !G.bounty; return o; });
@@ -677,17 +677,58 @@ const T = {
     await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 });
     ok(await ev(() => game.player.kind) === 'climber', 'remembered');
   },
+  /** Recordings only: every sound the source asks for is there and can be heard, engines run only while somebody drives. */
+  async sounds({ p, ev }) {
+    const fs = require('node:fs'), src = path.join(__dirname, '../src'), code = fs.readdirSync(src).map((f) => fs.readFileSync(path.join(src, f), 'utf8')).join('\n'), I = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/assets/sfx.json'), 'utf8'));
+    ok(!/createOscillator|createBuffer\(|PeriodicWave/.test(code), 'something is synthesised');
+    const names = [...new Set([...code.matchAll(/\.play\('([a-z]+)'/g)].map((m) => m[1]))], no = names.filter((n) => !I.one[n]); ok(names.length > 35 && !no.length, 'sounds that do not exist', no);
+    await p.waitForFunction('game.sound.all', null, { timeout: 40000 });
+    const r = await ev(async () => { const s = game.sound, o = { quiet: [], late: [], state: s.c.state }; for (const k in s.buf) for (const q of Array.isArray(s.buf[k]) ? s.buf[k] : [{ b: s.buf[k], at: 0 }]) { const d = q.b.getChannelData(0); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); if (m < .05) o.quiet.push(k); if (q.at > .16) o.late.push([k, q.at]); if (k[0] === '~' && q.b.duration < .06 + s.idx.loop[k.slice(1)][2]) o.late.push(k); }
+      const a = s.c.createAnalyser(); a.fftSize = 8192; s.v.connect(a); const B = new Float32Array(8192), loud = async (f) => { f?.(); let m = 0; for (let i = 0; i < 8; i++) { await new Promise((q) => setTimeout(q, 60)); a.getFloatTimeDomainData(B); m = Math.max(m, Math.hypot(...B) / Math.sqrt(8192)); } return +m.toFixed(4); };
+      s.ear = game.player; const q = game.player, far = { x: q.x + 70, z: q.z }; o.none = await loud(); o.pistol = await loud(() => s.shot('pistol', q)); await loud(); await loud(); o.far = await loud(() => s.shot('pistol', far)); await loud(); await loud(); o.step = await loud(() => s.step('road'));
+      const v = new game.Vehicle('sedan', q.x + 3, q.z, 0); game.vehicles.push(v); q.enter(v); run(1, { z: 1 }); o.car = [!!s.beds.car, await loud()]; q.leave(); for (let i = 0; i < 30; i++) { run(.05); await new Promise((z) => setTimeout(z, 40)); } o.out = !!s.beds.car; s.mute(true); await loud(); await loud(); o.mute = await loud(); s.mute(false); return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(r));
+    ok(r.state === 'running' && !r.quiet.length && !r.late.length, 'recordings', r); ok(r.pistol > .03 && r.pistol > r.far * 2 && r.step > r.none * 1.05 && r.step < r.pistol && r.car[0] && r.car[1] > .01 && !r.out && r.mute < 1e-4, 'loudness', r);
+  },
+  /** Before every start somebody is chosen; the choice is kept, and the way back leads to the title. */
+  async pick({ p, ev }) {
+    const open = async () => { await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); }, now = () => ev(() => { game.render(.05); return [game.on, game.player.kind, document.querySelector('.name')?.textContent, document.querySelectorAll('.faces button').length, document.querySelector('#hud').classList.contains('hide')]; });
+    await p.reload(); await open(); await p.click('[data-a=new]'); const a = await now(); ok(!a[0] && a[1] === 'rider' && a[2] === 'หนุ่มส่งของ' && a[3] === 15 && a[4], 'shown before the game', a);
+    await p.click('[data-a=next]'); await p.keyboard.press('ArrowRight'); const b = await now(); ok(b[1] === 'auntie', 'next', b); await p.click('.faces [data-i="14"]'); await p.click('[data-a=next]'); await p.click('[data-a=prev]'); const c = await now(); ok(c[1] === 'grandma', 'a face, and round the end', c);
+    const t = await ev(() => game.pick.turn), e = await p.locator('#pick .stage').boundingBox(); await p.mouse.move(e.x + e.width / 2, 200); await p.mouse.down(); await p.mouse.move(e.x + e.width / 2 + 80, 200); await p.mouse.up(); ok(await ev(() => game.pick.turn) - t > .7, 'turns under the finger');
+    await p.click('[data-a=back]'); ok(!(await p.$('#pick')) && await p.isVisible('[data-a=new]'), 'back to the title'); await p.click('[data-a=net]'); await p.click('[data-a=play]'); ok(await p.isVisible('.netbox'), 'online comes after the choice'); await p.click('[data-n=x]'); ok(await p.isVisible('[data-a=new]'), 'title again');
+    await p.click('[data-a=new]'); await p.keyboard.press('Enter'); const d = await now(); ok(d[0] && d[1] === 'grandma' && !d[4] && await ev(() => !game.pick && !game.cam.c.view?.enabled && game.online.me.kind) === 14, 'starts with the chosen one', d);
+    await ev(() => game.save()); await p.reload(); await open(); await p.click('[data-a=go]'); ok((await now())[1] === 'grandma', 'remembered'); await p.click('[data-a=play]'); ok((await now())[0], 'goes on');
+  },
+  /** An English browser gets English everywhere; the language can be changed on the title and in the menu. */
+  async english({ p, ev }) {
+    const left = () => ev(() => { const T = /[\u0e01-\u0e3e\u0e40-\u0e7f]/, L = []; const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) if (T.test(w.currentNode.data) && !['ไทย', 'ภาษา / Language'].includes(w.currentNode.data.trim())) L.push(w.currentNode.data.slice(0, 60)); document.querySelectorAll('#ui *').forEach((e) => { for (const a of e.attributes) if (T.test(a.value)) L.push(a.name + a.value.slice(0, 50)); }); return [...new Set(L)]; });
+    const r = await ev(() => { const g = game, F = g.farm, G = g.gang, o = { bad: [] }, T = /[\u0e01-\u0e3e\u0e40-\u0e7f]/, see = (k) => { const s = document.querySelector('#ui').innerText.split('\n').filter((l) => T.test(l) && !/^(ไทย|ภาษา \/ Language)/.test(l.trim())); if (s.length) o.bad.push([k, ...s.slice(0, 3)]); };
+      while (g.ui.talking) g.ui.nextTalk(); g.gang.told = true; g.player.licence = true; G.licence = true; for (const [k, f] of Object.entries({ menu: () => g.ui.menu(), shop: () => G.shop(), mill: () => F.sellPanel('mill'), market: () => F.sellPanel('market'), home: () => F.homePanel(), board: () => F.boardPanel(), seed: () => F.seedPanel(), load: () => F.loadPanel(), bounty: () => G.bountyPanel(), bag: () => g.ui.bag() })) { f(); see(k); g.ui.close(); }
+      for (let j = 0; j < 15; j++) for (const on of [0, 1]) { F.q = j; F.on = !!on; F.prog = {}; G.q = j % 8; G.on = !!on; G.prog = {}; g.nav.t = 0; run(.05); g.ui.tm = 0; g.ui.update(.05); see('quest ' + j); } while (g.ui.talking) { see('talk'); g.ui.nextTalk(); } g.ui.menu(); o.menu = document.querySelector('#panel').innerText.slice(0, 400); g.ui.close(); return o; });
+    if (process.env.SHOW) console.log(r); ok(!r.bad.length, 'Thai left', r.bad.slice(0, 5)); ok(/Chapter 1\d? of 15|The story/.test(r.menu) || /Farm/.test(r.menu), 'menu', r.menu); const l = await left(); ok(!l.length, 'Thai on the page', l.slice(0, 6)); ok(await ev(() => document.documentElement.lang + document.title) === 'enAyutthaya Simulator', 'title');
+    await ev(() => { game.ui.menu(); }); await p.selectOption('[data-s=lang]', 'th'); await p.waitForFunction(() => window.game?.ready && document.documentElement.lang === 'th', null, { timeout: 60000 }); ok(await p.isVisible('text=เริ่มใหม่') && await p.textContent('h1') === 'กรุงเก่า', 'Thai again');
+    await p.click('[data-l=en]'); await p.waitForFunction(() => window.game?.ready && document.documentElement.lang === 'en', null, { timeout: 60000 }); ok(await p.textContent('h1') === 'Ayutthaya' && await p.isVisible('text=Continue'), 'English again, game kept');
+  },
+  /** A phone: 30 even pictures a second, and few enough triangles and calls that it can keep them. */
+  async phone30({ p, ev }) {
+    const r = await ev(async () => { const g = game, o = { cap: +g.set.cap, lean: g.world.lean, q: g.set.q, n: {} }, P = g.pace; await g.A.late; let n = 0, last = 0; const gaps = []; for (let i = 0; i <= 600; i++) { const t = i * 1000 / 60 + (i % 7) * .4; if (P.due(t, last)) { gaps.push(t - last); last = t; n++; } } o.shown = n / 10; o.gap = [Math.min(...gaps.slice(2)), Math.max(...gaps.slice(2))];
+      for (const [k, x, z, y] of [['town', 700, -188, 1], ['temple', g.M.lm.sanphet.x + 60, g.M.lm.sanphet.z + 60, 2.4], ['home', g.jobs.home.x + 5, g.jobs.home.z + 3, -2.2]]) { go(x, z, y); run(.4); for (let i = 0; i < 12; i++) g.render(.03); let c = 0, t = 0; for (let i = 0; i < 2; i++) { g.R.info.autoReset = false; g.R.info.reset(); g.render(.03); c = Math.max(c, g.R.info.render.calls); t = Math.max(t, g.R.info.render.triangles); g.R.info.autoReset = true; } o.n[k] = [c, t, g.world.blocks]; }
+      go(700, -188, 1); g.world.setLean(false); for (let i = 0; i < 6; i++) g.render(.03); g.R.info.autoReset = false; g.R.info.reset(); g.render(.03); o.full = g.R.info.render.triangles; g.R.info.autoReset = true; o.blocks = g.world.blocks; g.world.setLean(true); for (let i = 0; i < 6; i++) g.render(.03); o.again = g.world.blocks; return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(r));
+    ok(r.cap === 30 && r.lean && Math.abs(r.shown - 30) < 1 && r.gap[0] > 30 && r.gap[1] < 37, 'even 30', r); ok(Object.values(r.n).every(([c, t, b]) => c < 480 && t < 460000 && b > 40), 'light enough', r); ok(r.full > r.n.town[1] * 1.8 && !r.blocks && r.again > 0, 'the full set for strong devices', r);
+  },
 };
 
 async function one(n) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });      // one browser each: pages of one browser share the renderer
-  const t0 = Date.now(), ph = { phone: [844, 390], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], questbox: [800, 360], mobilefull: [392, 872] }[n], c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
+  const t0 = Date.now(), ph = { phone: [844, 390], phone30: [800, 360], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], questbox: [800, 360], mobilefull: [392, 872] }[n], locale = n === 'english' ? 'en-GB' : 'th-TH', c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true, locale } : { locale, viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   const ev = (f, a) => p.evaluate(f, a);
   try {
     if (n.startsWith('mobile')) await c.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 8 }); if (location.protocol.startsWith('http') && !localStorage.getItem('krungkao-settings')) localStorage.setItem('krungkao-settings', JSON.stringify({ q: 'ultra', rt: 'max', up: 'quality' })); });      // a phone that had the full ultra level
-    await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=new]');
+    await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=new]'); await p.click('[data-a=play]');
     await ev(() => { game.manual = true; window.run = (s, inp = {}, cb) => { game.input.read = () => ({ x: 0, z: 0, ...inp }); for (let t = 0; t < s; t += 1 / 40) { game.step(1 / 40); if (cb?.()) break; } delete game.input.read; game.render(1 / 40); }; window.go = (x, z, yaw = 0) => { const q = game.player; if (q.car) q.leave(); Object.assign(q, { down: 0, hp: 100, x, z, y: 2.3, yaw, vy: 0, speed: 0 }); game.cam.yaw = yaw; }; run(1); while (game.ui.talking) game.ui.nextTalk(); });
     await T[n]({ p, ev });
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `t_${n}.png`) }).catch(() => {});

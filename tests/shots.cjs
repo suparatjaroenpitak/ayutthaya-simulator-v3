@@ -12,7 +12,7 @@ const SHOTS = {                                                   // [x, y, z] o
   fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: W, height: H } }); p.on('pageerror', (e) => console.log('ERROR', e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 400)); });
-  await p.goto(`${process.env.GAME_URL ?? 'http://localhost:5173/'}?q=${q}`); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await p.evaluate(() => document.querySelector('[data-a=new]').click());
+  await p.goto(`${process.env.GAME_URL ?? 'http://localhost:5173/'}?q=${q}`); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await p.evaluate(() => { document.querySelector('[data-a=new]').click(); document.querySelector('[data-a=play]').click(); });
   await p.evaluate(async () => { const g = game; g.manual = true; while (g.loadingUltra || g.loadingDense) await new Promise((r) => setTimeout(r, 200)); g.crowd.update = () => {}; g.crowd.peds = []; g.vehicles.length = 0; document.getElementById('ui').style.visibility = 'hidden'; g.weather.update = () => {}; g.cam.update = () => {}; });
   for (const k of only ? only.split(',') : Object.keys(SHOTS)) {
     const r = await p.evaluate(async ([k, s]) => {

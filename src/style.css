@@ -85,3 +85,13 @@ kbd{font:700 .8em Sarabun,sans-serif;background:var(--paper);color:var(--ink);bo
 @media (max-width:760px){#load small{display:flex;flex-wrap:wrap;gap:10px}#load small button{margin:0;padding:12px 20px;font-size:18px}}
 
 .gi{position:absolute;left:0;top:50%;width:110px;height:50px;margin-top:-25px;background:url(/assets/arms.webp) 0 0/500% 700%}li>div:has(.gi){position:relative;padding-left:124px;min-height:50px}.touch #tools .on{pointer-events:auto;cursor:pointer}@media (max-width:520px){.gi{width:84px;height:38px;margin-top:-19px}li>div:has(.gi){padding-left:94px}}
+
+#pick{position:fixed;inset:0;display:grid;grid-template-columns:1fr min(46%,520px);pointer-events:auto;z-index:3}
+#pick .stage{position:relative;touch-action:none;cursor:grab}#pick .stage button{position:absolute;top:50%;translate:0 -50%;width:54px;height:72px;font-size:44px;line-height:1;background:var(--glass);color:#fff;border-radius:6px}#pick [data-a=prev]{left:max(12px,env(safe-area-inset-left))}#pick [data-a=next]{right:12px}
+#pick .side{display:flex;flex-direction:column;justify-content:center;gap:clamp(6px,2vh,18px);padding:12px max(22px,env(safe-area-inset-right)) 12px 22px;background:linear-gradient(90deg,transparent,rgba(29,23,18,.86) 16%)}
+#pick h2{margin:0 0 0 8%;font-size:clamp(20px,5vh,38px);color:var(--gold)}#pick .faces{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-left:8%;max-width:calc((100vh - 190px)*1.66);max-width:calc((100dvh - 190px)*1.66)}
+#pick .faces button{aspect-ratio:1;padding:0;border-radius:6px;background:var(--cast) calc(var(--x)*25%) calc(var(--y)*50%)/500% 300% #75644f;border:2px solid transparent}#pick .faces .on{border-color:var(--gold);background-color:#b98f4a}
+#pick .name{margin-left:8%;font-size:clamp(20px,5vh,34px);color:#fff}#pick .go{margin-left:8%;display:flex;gap:10px}#pick .go button{padding:clamp(9px,2vh,14px) 28px;font-size:19px;font-weight:700;border-radius:6px;background:var(--gold);color:var(--ink)}#pick .go .quiet{background:rgba(255,255,255,.2);color:#fff}
+@media (orientation:portrait){#pick{grid-template-columns:1fr;grid-template-rows:1fr auto}#pick .side{background:linear-gradient(transparent,rgba(29,23,18,.9) 12%);padding-top:30px}#pick .side>*{margin-left:0!important;max-width:none!important}}
+#load .lang{display:inline-flex;border:1px solid rgba(255,255,255,.45);border-radius:6px;overflow:hidden;vertical-align:middle}#load small .lang button{background:none;color:#fff;margin:0;border-radius:0;font-size:16px;padding:9px 16px}#load small .lang [aria-pressed]{background:#fff;color:var(--ink)}
+:lang(en) .touch #quest.more:after,html:lang(en) .touch #quest.more:after{content:'▾ scroll to read on'}html:lang(en) #load h1{font-size:clamp(44px,10vw,118px)}

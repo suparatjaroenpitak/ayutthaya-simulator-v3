@@ -1,4 +1,6 @@
 // Screen: status, maps, menus, touch controls.
+import { LANG, choose } from './lang.js';
+import { Pick } from './pick.js';
 import { CAST } from './people.js';
 import { FLEET } from './fleet.js';
 import * as M from './map.js';
@@ -41,7 +43,8 @@ export class Ui {
     this.q('#quest').addEventListener('scroll', () => this.scrollQuest(this.q('#quest')._v), { passive: true });
     this.q('#nav').onclick = (e) => { e.currentTarget.blur(); this.g.nav.next(); };
     this.q('#tools').onclick = () => { if (!g.paused && !g.player.car) this.bag(); };
-    this.q('#talk').onclick = () => this.nextTalk();
+    this.q('#talk').onclick = () => { g.sound.talk(); this.nextTalk(); };
+    document.addEventListener('click', (e) => { if (e.target.closest?.('button')) { g.sound.start(); g.sound.tap(); } }, true);
     this.q('#turn button').onclick = () => { g.keep('upright', true); screen.orientation?.unlock?.(); };
     if (touch) { this.q('#pad').classList.remove('hide'); this.q('#tbtn').classList.remove('hide'); document.body.classList.add('touch'); }
   }
@@ -51,8 +54,10 @@ export class Ui {
   title(hasSave) {
     const L = this.q('#load');
     L.classList.add('ready');
-    L.querySelector('small').innerHTML = `${hasSave ? '<button data-a="go">เล่นต่อ</button>' : ''}<button data-a="new">${hasSave ? 'เริ่มใหม่' : 'เริ่มเล่น'}</button><button data-a="net">เล่นออนไลน์</button>`;
-    L.onclick = (e) => { const a = e.target.dataset.a; if (!a) return; const start = (cont) => { L.remove(); this.q('#hud').classList.remove('hide'); this.g.begin(cont); }; if (a === 'net') this.g.online.panel(() => start(hasSave)); else start(a === 'go'); };
+    L.querySelector('small').innerHTML = `${hasSave ? '<button data-a="go">เล่นต่อ</button>' : ''}<button data-a="new">${hasSave ? 'เริ่มใหม่' : 'เริ่มเล่น'}</button><button data-a="net">เล่นออนไลน์</button><span class="lang" role="group" aria-label="Language"><button data-l="th" lang="th">ไทย</button><button data-l="en" lang="en">English</button></span>`;
+    L.querySelector(`[data-l=${LANG}]`).setAttribute('aria-pressed', 'true');
+    L.onclick = (e) => { const l = e.target.dataset.l, a = e.target.dataset.a; if (l && l !== LANG) choose(l); if (!a) return; const start = (cont) => { L.remove(); this.q('#hud').classList.remove('hide'); this.g.begin(cont); }, title = () => L.classList.remove('hide');
+      L.classList.add('hide'); new Pick(this.g, a === 'net' ? 'ต่อไป' : 'เข้าเกม', a === 'net' ? () => { title(); this.g.online.panel(() => start(hasSave)); } : () => start(a === 'go'), title); };
   }
 
   drawMap() {                                                     // whole map once, 1 px = 2.5 m
@@ -96,7 +101,7 @@ export class Ui {
     const g = this.g, p = g.player;
     this.tm = (this.tm ?? 0) - dt;
     this.tags();
-    if ((this.mt = (this.mt ?? 0) - dt) <= 0) { this.mt = touch ? .045 : .03; this.minimap(); }
+    if ((this.mt = (this.mt ?? 0) - dt) <= 0) { this.mt = touch ? .06 : .03; this.minimap(); }
     if (this.up !== g.upright) { this.up = g.upright; document.body.classList.toggle('turn', this.up); if (this.up) g.input.stop(); }
     if (this.tm > 0) return;
     this.tm = .1;
@@ -212,14 +217,14 @@ export class Ui {
   menu() {
     const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['คลิกขวา', 'เล็งปืน'], ['R', 'บรรจุกระสุน'], ['1–7 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'วิ่งอัตโนมัติ เลี้ยวด้วยเมาส์'], ['C', 'ย่อตัว / ลุก'], ['B', 'กระเป๋าอาวุธ'], ['G', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['N', 'เปลี่ยนเป้าหมาย / ปิดนำทาง'], ['X', 'เลิกงาน'], ['T', 'ทักทาย (ออนไลน์)']];
     const p = this.open(`<h2>เมนู</h2><div class="cols"><div><h3>ไร่นา</h3><p>${g.farm.quest ? `บทที่ ${g.farm.q + 1} จาก 15 · ${g.farm.quest.t}` : 'จบเนื้อเรื่องแล้ว ทำไร่ต่อได้ตามใจ'}</p><p>ฐานะ <b>${g.farm.rank}</b> · ทรัพย์สินสุทธิ ${baht(g.farm.wealth)} · หนี้ ${baht(g.farm.debt)}</p><h3>งานเสริมในเมือง</h3><p>ขึ้น<b>ตุ๊กตุ๊ก</b>แล้วกด E เพื่อรับผู้โดยสาร</p><p>ขึ้น<b>มอเตอร์ไซค์</b>แล้วกด E เพื่อส่งอาหาร</p><p>ขึ้น<b>รถบรรทุก</b> (ซื้อที่โกดัง) แล้วกด E เพื่อรับงานรื้อถอน</p><p>ค้นพบสถานที่ ${J.seen.size}/${M.landmarks.filter((l) => !l.farm).length} · พังไปแล้ว ${g.destroy.total.toLocaleString('th-TH')} ชิ้น</p>
-      </div><div><h3>ภาพ</h3><label>รายละเอียด <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option>${g.input.touch || g.set.q === 'mob' ? '<option value="mob">อัลตรามือถือ (โหลดเพิ่ม 5–50 MB)</option>' : ''}<option value="high">สูง${g.input.touch ? ' (หนัก)' : ''}</option><option value="ultra">${g.input.touch ? 'อัลตราเต็ม สำหรับคอม หนักมาก' : 'อัลตรา'} (โหลดเพิ่ม ~155 MB)</option></select></label><label>Ray tracing บนจอ <select data-s="rt"><option value="off">ปิด</option><option value="on">เปิด</option><option value="max">สูงสุด</option></select></label><label>อัปสเกลตามเวลา <select data-s="up"><option value="off">ปิด</option><option value="native">ความละเอียดเต็ม</option><option value="quality">คุณภาพ 67%</option><option value="balanced">สมดุล 58%</option><option value="performance">ลื่น 50%</option></select></label><label>แสดงเฟรมต่อวินาที <input data-s="fps" type="checkbox"></label><small>เกมคำนวณแสงสะท้อน เงา และการอัปสเกลเอง ใช้ได้กับการ์ดจอทุกยี่ห้อ ไม่ใช่ NVIDIA RTX / DLSS เพราะเบราว์เซอร์เรียกใช้สองอย่างนั้นไม่ได้</small>
+      </div><div><h3>ภาพ</h3><label>รายละเอียด <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option>${g.input.touch || g.set.q === 'mob' ? '<option value="mob">อัลตรามือถือ (โหลดเพิ่ม 5–50 MB)</option>' : ''}<option value="high">สูง${g.input.touch ? ' (หนัก)' : ''}</option><option value="ultra">${g.input.touch ? 'อัลตราเต็ม สำหรับคอม หนักมาก' : 'อัลตรา'} (โหลดเพิ่ม ~155 MB)</option></select></label><label>Ray tracing บนจอ <select data-s="rt"><option value="off">ไม่ใช้</option><option value="on">เปิด</option><option value="max">สูงสุด</option></select></label><label>อัปสเกลตามเวลา <select data-s="up"><option value="off">ไม่ใช้</option><option value="native">ความละเอียดเต็ม</option><option value="quality">คุณภาพ 67%</option><option value="balanced">สมดุล 58%</option><option value="performance">ลื่น 50%</option></select></label><label>เฟรมต่อวินาที <select data-s="cap"><option value="30">30 คงที่ (ไม่ร้อน ไม่กระตุก)</option><option value="60">ไม่เกิน 60</option><option value="0">ไม่จำกัด</option></select></label><label>แสดงเฟรมต่อวินาที <input data-s="fps" type="checkbox"></label><small>เกมคำนวณแสงสะท้อน เงา และการอัปสเกลเอง ใช้ได้กับการ์ดจอทุกยี่ห้อ ไม่ใช่ NVIDIA RTX / DLSS เพราะเบราว์เซอร์เรียกใช้สองอย่างนั้นไม่ได้</small>
       ${g.input.touch ? `<h3>ขับรถบนจอสัมผัส</h3><label>พวงมาลัย <select data-s="drv"><option value="wheel">แถบเลื่อน</option><option value="keys">ปุ่มซ้าย–ขวา</option></select></label><label>ช่วยประคองรถตามถนน <input data-s="hold" type="checkbox"></label><h3>หน้าจอ</h3><label>เล่นแนวตั้งได้ <input data-s="upright" type="checkbox"></label>` : ''}
-      <h3>ตั้งค่าอื่น</h3><label>ตัวละครของเรา <select data-s="who">${CAST.map(([k, t]) => `<option value="${k}" ${k === g.player.kind ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>ความไวกล้อง <input data-s="sens" type="range" min=".3" max="2.5" step=".1"></label><label>เสียง <input data-s="snd" type="checkbox"></label><label>แสดงเลือด <input data-s="blood" type="checkbox"></label></div>
+      <h3>ตั้งค่าอื่น</h3><label>ภาษา / Language <select data-s="lang"><option value="th" ${LANG === 'th' ? 'selected' : ''}>ไทย</option><option value="en" ${LANG === 'en' ? 'selected' : ''}>English</option></select></label><label>ตัวละครของเรา <select data-s="who">${CAST.map(([k, t]) => `<option value="${k}" ${k === g.player.kind ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>ความไวกล้อง <input data-s="sens" type="range" min=".3" max="2.5" step=".1"></label><label>เสียง <input data-s="snd" type="checkbox"></label><label>แสดงเลือด <input data-s="blood" type="checkbox"></label></div>
       <div class="keys"><h3>ปุ่มควบคุม</h3><table>${keys.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table></div></div>
       <button data-a="back">กลับเข้าเกม</button><button data-a="net">${g.online.on ? `ออนไลน์: เมือง ${g.online.room}` : 'เล่นออนไลน์'}</button><button data-a="save">บันทึกเกม</button><button data-a="fix">ซ่อมทุกอาคาร</button><button data-a="home">กลับบ้าน</button><button data-a="full">เต็มจอ</button>`);
     p.querySelector('.box').classList.add('menu');
-    const s = g.set, fill = () => { for (const k of ['q', 'rt', 'up']) p.querySelector(`[data-s=${k}]`).value = s[k]; }; fill(); p.querySelector('[data-s=fps]').checked = s.fps; p.querySelector('[data-s=sens]').value = s.sens; p.querySelector('[data-s=snd]').checked = s.snd; p.querySelector('[data-s=blood]').checked = s.blood; if (g.input.touch) { p.querySelector('[data-s=drv]').value = s.drv; p.querySelector('[data-s=hold]').checked = s.hold; p.querySelector('[data-s=upright]').checked = !!s.upright; }
-    p.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; if (k === 'who') { g.keep('who', e.target.value); g.player.kind = e.target.value; g.player.shirt = [1, 1, 1]; return; } s[k] = k === 'snd' || k === 'blood' || k === 'fps' || k === 'hold' || k === 'upright' ? e.target.checked : k === 'sens' ? +e.target.value : e.target.value; if (k === 'q') { Object.assign(s, LEVEL[s.q]); s.own = s.q === 'ultra'; fill(); } g.apply(); };
+    const s = g.set, fill = () => { for (const k of ['q', 'rt', 'up', 'cap']) p.querySelector(`[data-s=${k}]`).value = s[k]; }; fill(); p.querySelector('[data-s=fps]').checked = s.fps; p.querySelector('[data-s=sens]').value = s.sens; p.querySelector('[data-s=snd]').checked = s.snd; p.querySelector('[data-s=blood]').checked = s.blood; if (g.input.touch) { p.querySelector('[data-s=drv]').value = s.drv; p.querySelector('[data-s=hold]').checked = s.hold; p.querySelector('[data-s=upright]').checked = !!s.upright; }
+    p.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; if (k === 'lang') { if (g.on && !g.player.car && !g.police.stars) g.save(); choose(e.target.value); return; } if (k === 'who') { g.keep('who', e.target.value); g.player.kind = e.target.value; g.player.shirt = [1, 1, 1]; return; } s[k] = k === 'snd' || k === 'blood' || k === 'fps' || k === 'hold' || k === 'upright' ? e.target.checked : k === 'sens' ? +e.target.value : e.target.value; if (k === 'q') { Object.assign(s, LEVEL[s.q]); s.own = s.q === 'ultra'; fill(); } g.apply(); };
     p.onclick = (e) => { const a = e.target.dataset?.a; if (!a) return; if (a === 'net') { g.online.panel(); return; } if (a === 'save') { g.save(); this.toast('บันทึกแล้ว'); return; } if (a === 'fix') { g.destroy.repairAll(); this.toast('อาคารทุกหลังกลับมาเหมือนเดิม'); } if (a === 'home') g.goHome(); if (a === 'full') g.fullscreen(); this.close(); };
   }
 

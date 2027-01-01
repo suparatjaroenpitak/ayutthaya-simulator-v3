@@ -103,6 +103,7 @@ class Cam {
 
   update(dt) {
     const g = this.g, p = g.player, car = p.car;
+    if (g.pick) { g.pick.cam(this, dt); return; }
     this.idle += dt;
     const tch = g.input.touch;
     if (car && this.idle > (tch ? .6 : 1.1) && Math.abs(car.v) > 2) { this.yaw = wrap(this.yaw + wrap(car.yaw + (car.v < -1 ? Math.PI : 0) - this.yaw) * (1 - Math.exp(-(tch ? 4.2 : 2.6) * dt))); this.pitch = damp(this.pitch, .2, 2, dt); }
@@ -135,7 +136,8 @@ class Game {
     if (store.get(HEAVY)) { store.set(HEAVY, 0); if (this.coarse && this.set.q !== 'low' && this.set.q !== 'mid') { const n = this.set.q === 'mob' ? 'mid' : 'mob'; Object.assign(this.set, { q: n, own: false, ...LEVEL[n] }); this.news = `ครั้งก่อนเครื่องรับภาพระดับนั้นไม่ไหว จึงใช้ระดับ${NAMES[n]}แทน`; } }
     addEventListener('pagehide', () => store.set(HEAVY, 0));      // left on purpose; a browser that ran out of memory does not get here
     if (this.set.rt === undefined) Object.assign(this.set, LEVEL[this.set.q]);
-    this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } }, () => this.lighter());
+    this.set.cap ??= this.coarse ? 30 : 0;                      // phones: an even 30 pictures a second instead of 60 that are not reached; it also keeps them cool
+    this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } if (k === 'few') this.extras(); }, () => this.lighter());
     this.vehicles = []; this.shots = []; this.timers = []; this.time = 0; this.hour = 8.5; this.day = 1; this.heat = 0; this.on = false; this.paused = false;
   }
 
@@ -150,7 +152,7 @@ class Game {
 
   /** Phones and tablets: too slow with everything tried, so one level down. A level that the player picks again after that is left alone. */
   lighter() {
-    const s = this.set, q = s.q, post = s.rt !== 'off' || s.up !== 'off', n = q === 'ultra' || q === 'high' || (q === 'mob' && post) ? 'mob' : q === 'mob' || (q === 'mid' && post) ? 'mid' : null;
+    const s = this.set, q = s.q, post = s.rt !== 'off' || s.up !== 'off', n = q === 'ultra' || q === 'high' || (q === 'mob' && post) ? 'mob' : q === 'mob' || (q === 'mid' && post) ? 'mid' : q === 'mid' ? 'low' : null;
     if (!n || !this.coarse || this.kept[q] || this.loadingDense || this.loadingUltra) return;
     this.kept[q] = true;
     Object.assign(s, { q: n, own: false, ...LEVEL[n] });
@@ -168,21 +170,30 @@ class Game {
 
   apply() {
     store.set(SETKEY, this.set);
-    const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, mob: 2048, high: 3072, ultra: 4096 }[q];
-    if (this.coarse && q !== 'ultra' && A.ultra) this.drop(); else if (q === 'ultra' && !A.ultra) this.ultra(); else if (q !== 'low') this.dense(q);
+    const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, mob: 2048, high: 3072, ultra: 4096 }[q] * (this.coarse && q === 'mid' ? .75 : 1);
+    if (this.coarse && q !== 'ultra' && A.ultra) this.drop(); else if (q === 'ultra' && !A.ultra) this.ultra(); else if (q !== 'low' && !(this.coarse && q === 'mid')) this.dense(q);
+    this.world.reachK = { low: 1, mid: 1.15, mob: 1.35 }[q] ?? 1;
+    this.world.setLean(this.coarse && q !== 'high' && q !== 'ultra');
     const lush = this.world.lush = q === 'ultra' && A.ultra;
     this.world.hi = lush ? 38 : q === 'high' && this.denseOf === 'high' ? 24 : q === 'mob' && this.denseOf ? 20 : q === 'mid' && this.denseOf ? 12 : 0;      // metres
     this.world.xr = lush ? 13 : 0;
     if (!lush) this.world.fine.clear();
     U.uPom.value = lush ? 1 : 0; U.uAge.value = q === 'low' ? 0 : 1;
     this.world.detail = { low: .62, mid: 1, mob: 1, high: 1.45, ultra: 1.8 }[q];
-    this.world.setShadow({ low: 42, mid: 70, mob: 60, high: 95, ultra: 95 }[q]);
+    this.world.setShadow({ low: 42, mid: this.coarse ? 52 : 70, mob: 60, high: 95, ultra: 95 }[q]);
     if (sh.mapSize.x !== n) { sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; }
-    this.crowd.maxCars = { low: 12, mid: 24, mob: 16, high: 32, ultra: 36 }[q];
-    this.crowd.maxPeds = { low: 18, mid: 42, mob: 24, high: 60, ultra: 70 }[q];
     this.sound.mute(!this.set.snd);
-    this.pace.reset(); this.pace.heavy = this.coarse && !this.kept[q] && q !== 'low' && (q === 'ultra' || q === 'high' || this.set.rt !== 'off' || this.set.up !== 'off'); this.scale = this.world.thrift = 1;
+    this.pace.cap = +this.set.cap || 0; this.pace.reset(); this.extras(); this.pace.heavy = this.coarse && !this.kept[q] && q !== 'low' && (q === 'ultra' || q === 'high' || this.set.rt !== 'off' || this.set.up !== 'off'); this.scale = this.world.thrift = 1;
     this.size();
+  }
+
+  /** Crowds and shadows of the level; a phone that is still too slow goes without a part of them. */
+  extras() {
+    const q = this.set.q, few = this.pace.few, sun = this.world.sun;
+    this.crowd.maxCars = { low: 12, mid: this.coarse ? 16 : 24, mob: 16, high: 32, ultra: 36 }[q] - (few ? 5 : 0);
+    this.crowd.maxPeds = { low: 18, mid: this.coarse ? 24 : 42, mob: 24, high: 60, ultra: 70 }[q] - (few ? 7 : 0);
+    sun.shadow.intensity = few ? 0 : 1;                            // the light itself stays as it is: no shader is built anew
+    this.flat = !!few;
   }
 
   /** Fetch the ultra set once; the game goes on meanwhile. */
@@ -310,7 +321,7 @@ class Game {
   }
 
   debrisLanded(p, big, v) {
-    if (big > .7) this.sound.hit(p, clamp(big / 4, .1, .6));
+    if (big > .7) this.sound.hit(p, clamp(big / 4, .1, .6), 'wall');
     if (Math.hypot(p.x - this.player.x, p.z - this.player.z) < big * .8 + .3 && Math.abs(p.y - this.player.y) < 2 && !this.player.car && v.y < -3) { this.player.fall(0, 0, big * 9); }
     for (const q of this.crowd.peds) if (Math.hypot(p.x - q.x, p.z - q.z) < big * .8 + .3) this.crowd.knock(q, 0, 0);
   }
@@ -414,7 +425,7 @@ class Game {
     if ((this.saveT = (this.saveT ?? 45) - dt) < 0) { this.saveT = 45; if (!p.car && !this.police.stars) this.save(); }
     this.sound.ear = p;
     const cop = this.police.stars ? Math.max(0, ...this.police.cars.map((c) => this.sound.dist(c))) : 0;
-    this.sound.update(p.car, cop, this.time, this.weather.rain);
+    this.sound.update(p.car, cop, this.time, this.weather.rain, this, dt);
   }
 
   render(dt, real = dt) {
@@ -446,7 +457,7 @@ class Game {
     if (this.on) this.nav.update(dt);
     w.finish();
     this.fx.update(dt, lerp(1, .12, U.uNight.value), this.canvas.height / (2 * Math.tan(c.fov * Math.PI / 360)));
-    if (!this.post) { const m = this.R.shadowMap, half = this.set.q !== 'high' && this.set.q !== 'ultra'; m.autoUpdate = !half; m.needsUpdate = half && (this.odd = !this.odd); }      // light levels: shadows are drawn anew in every second picture
+    if (!this.post) { const m = this.R.shadowMap, half = this.set.q !== 'high' && this.set.q !== 'ultra'; m.autoUpdate = !half; m.needsUpdate = half && !this.flat && (this.odd = !this.odd); }      // light levels: shadows are drawn anew in every second picture
     if (this.post) this.post.render(this.scene, c, w.light); else this.R.render(this.scene, c);
     this.ui.update(dt);
   }
@@ -475,6 +486,7 @@ class Game {
     let last = performance.now();
     const f = (now) => {
       requestAnimationFrame(f);
+      if (!this.pace.due(now, last)) return;
       const raw = (now - last) / 1000;
       last = now;
       if (this.manual) return;
@@ -498,7 +510,7 @@ async function main() {
   // map.js needs the model sizes, so the packs come first
   const load = document.getElementById('ui');
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
-  try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low' || (g.set.q === 'mob' && MEM < 6)); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
+  try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low' || (g.set.q === 'mob' && MEM < 6), g.coarse); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
   const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga, Bl, Na] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js'), import('./blood.js'), import('./nav.js')]);
   M = g.M = map; g.A = A; g.GUNS = GUNS; g.solve = solve; g.fire = (k) => fire(g, g.player, k); g.trace = (o, d, far) => trace(g, o, d, far);
   await D.Destroy.init();

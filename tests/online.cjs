@@ -11,14 +11,14 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
   const sv = spawn(process.execPath, [path.join(__dirname, '../node_modules/vite/bin/vite.js'), 'preview', '--port', PORT, '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   const B = [], errs = []; let bad = 0;
   const open = async (o = {}) => {
-    const b = await chromium.launch({ args }), c = await b.newContext({ viewport: { width: 640, height: 400 }, ...o }), p = await c.newPage(); B.push(b);
+    const b = await chromium.launch({ args }), c = await b.newContext({ viewport: { width: 640, height: 400 }, locale: 'th-TH', ...o }), p = await c.newPage(); B.push(b);
     p.on('pageerror', (e) => errs.push(String(e.stack).slice(0, 300)));
     await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 });
     return p;
   };
   /** The emulator takes a made-up Google account. The real Google window is not part of this test. */
   const login = async (p, mail, name) => {
-    await p.click('[data-a=net]'); await p.waitForSelector('[data-n=in]:not([disabled])', { timeout: 20000 });
+    await p.click('[data-a=net]'); await p.click('[data-a=play]'); await p.waitForSelector('[data-n=in]:not([disabled])', { timeout: 20000 });
     await p.evaluate(([email, name]) => { const o = game.online; o.signIn = async () => { await o.U.signInWithCredential(o.auth, o.U.GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name }))); o.user = o.auth.currentUser; }; }, [mail, name]);
     await p.click('[data-n=in]'); await p.waitForSelector('[data-n=join]:not([disabled])', { timeout: 20000 });
   };
@@ -57,7 +57,7 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
     ok(junk, 'broken data does no harm');
     // second window with the same account, then leaving
     for (const p of [a, b]) await p.evaluate(() => { game.manual = true; });         // lighter while the third page loads
-    const a2 = await a.context().newPage(); await a2.goto(URL); await a2.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await a2.click('[data-a=net]'); await a2.waitForSelector('[data-n=join]:not([disabled])', { timeout: 20000 });
+    const a2 = await a.context().newPage(); await a2.goto(URL); await a2.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await a2.click('[data-a=net]'); await a2.click('[data-a=play]'); await a2.waitForSelector('[data-n=join]:not([disabled])', { timeout: 20000 });
     for (const p of [a, b]) await p.evaluate(() => { game.manual = false; }); ok(true, 'still signed in after opening the page again'); await enter(a2, 'สมชาย', 2);
     await a.waitForFunction('!game.online.on', null, { timeout: 10000 }); await b.waitForTimeout(1000);
     ok(await b.evaluate(() => game.online.others.size) === 1 && await a2.evaluate(() => game.online.on), 'a second window takes over from the first');

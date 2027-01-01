@@ -177,7 +177,7 @@ export class Vehicle {
   damage(g, n, x, z) {
     if (n < .8) return;
     this.hp = Math.max(0, this.hp - n);
-    g.sound?.hit(this, clamp(n / 14, .1, 1));
+    g.sound?.hit(this, clamp(n / 14, .1, 1), 'car');
     if (n > 3) g.fx?.sparks(x, this.y + .7, z, 6);
     if (this.driver === g.player) { g.shake?.(clamp(n / 30, 0, .5), this); if (n > 9) g.hurt?.((n - 9) * .8); }
     if (this.hp <= 0 && !this.dead) { this.dead = 3.2; }
@@ -331,7 +331,7 @@ export class Crowd {
     for (const p of this.peds) this.ped(p, dt);
   }
 
-  scare(p, x, z, t = 7) { if (p.state === 'fall' || p.state === 'lie' || p.dead || p.keep) return; p.state = 'flee'; p.wait = t; p.fx = p.x - x; p.fz = p.z - z; const l = Math.hypot(p.fx, p.fz) || 1; p.fx /= l; p.fz /= l; }
+  scare(p, x, z, t = 7) { if (p.state === 'fall' || p.state === 'lie' || p.dead || p.keep) return; if (p.state !== 'flee' && R() < .35) this.g.sound.scream(p); p.state = 'flee'; p.wait = t; p.fx = p.x - x; p.fz = p.z - z; const l = Math.hypot(p.fx, p.fz) || 1; p.fx /= l; p.fz /= l; }
 
   panic(x, z, r) { for (const p of this.peds) if (Math.hypot(p.x - x, p.z - z) < r) this.scare(p, x, z, 6 + R() * 5); }
 
@@ -341,7 +341,7 @@ export class Crowd {
     p.hp -= n;
     if (p.hp <= 0) { p.dead = true; p.gone = 25; if (mine) p.cop ? this.g.coins.spill(p) : this.g.reward(p); }
     if (p.state === 'fall' || p.state === 'lie') return;
-    p.state = 'fall'; p.keep = false; p.vx = vx; p.vz = vz; p.yaw = Math.atan2(-vx, -vz); p.play('Fall', 1.2); this.g.blood.hit(p, Math.hypot(vx, vz) / 9, { x: vx / 7, z: vz / 7 });
+    p.state = 'fall'; this.g.sound.scream(p); p.keep = false; p.vx = vx; p.vz = vz; p.yaw = Math.atan2(-vx, -vz); p.play('Fall', 1.2); this.g.blood.hit(p, Math.hypot(vx, vz) / 9, { x: vx / 7, z: vz / 7 });
   }
 
   ped(p, dt) {

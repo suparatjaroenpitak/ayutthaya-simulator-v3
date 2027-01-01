@@ -79,10 +79,10 @@ export class Farm {
 
   done(t, n, by = 'hand') {
     const g = this.g, fx = g.fx, R = () => Math.random() - .5;
-    if (n === 'till') { t.till = true; t.w = 0; t.f = 0; this.ev('till', 1); for (let i = 0; i < 7; i++) fx.add(t.x + R() * 1.6, M.LAND + .2, t.z + R() * 1.6, R() * 2, 1.4 + Math.random(), R() * 2, .16, .1, .5, .16, .10, .06, .9, 9); g.sound.dig?.(); }
-    if (n === 'plant') { t.c = this.seed; t.g = 0; this.seeds[t.c]--; this.ev('plant:' + t.c, 1); g.sound.soft?.(); if (!this.seeds[t.c]) g.ui.toast(`${CROPS[t.c].name}หมดแล้ว ซื้อพันธุ์เพิ่มที่โรงสี`); }
-    if (n === 'water') { t.w = 1; this.ev('water', 1); g.sound.splash?.(); for (let i = 0; i < 16; i++) fx.add(t.x + R() * 2.2, M.LAND + .9 + Math.random() * .3, t.z + R() * 2.2, 0, -.5, 0, .05, 0, .45, .7, .85, 1, .8, 6); }
-    if (n === 'fert') { t.f = 1; this.fert--; this.ev('fert', 1); g.sound.soft?.(); }
+    if (n === 'till') { t.till = true; t.w = 0; t.f = 0; this.ev('till', 1); for (let i = 0; i < 7; i++) fx.add(t.x + R() * 1.6, M.LAND + .2, t.z + R() * 1.6, R() * 2, 1.4 + Math.random(), R() * 2, .16, .1, .5, .16, .10, .06, .9, 9); g.sound.dig(); }
+    if (n === 'plant') { t.c = this.seed; t.g = 0; this.seeds[t.c]--; this.ev('plant:' + t.c, 1); g.sound.soft(); if (!this.seeds[t.c]) g.ui.toast(`${CROPS[t.c].name}หมดแล้ว ซื้อพันธุ์เพิ่มที่โรงสี`); }
+    if (n === 'water') { t.w = 1; this.ev('water', 1); g.sound.pour(); for (let i = 0; i < 16; i++) fx.add(t.x + R() * 2.2, M.LAND + .9 + Math.random() * .3, t.z + R() * 2.2, 0, -.5, 0, .05, 0, .45, .7, .85, 1, .8, 6); }
+    if (n === 'fert') { t.f = 1; this.fert--; this.ev('fert', 1); g.sound.soft(); }
     if (n === 'reap') {
       const c = CROPS[t.c], k = c.get + (t.f ? 1 : 0);
       this.store[c.good] += k; this.stats.harvest += k; this.ev('harvest:' + t.c, 1);
@@ -107,7 +107,7 @@ export class Farm {
     const cut = at === 'market' ? Math.round(got * g.gang.cut) : 0; got -= cut;
     if (!n) return 0;
     if (!c.cargo[k]) delete c.cargo[k];
-    g.player.money += got; this.stats.income += got; g.sound.coin(); g.ui.toast(`ขาย${GOODS[k].name} ${n} ${GOODS[k].unit} ได้ ${baht(got)}`);
+    g.player.money += got; this.stats.income += got; g.sound.cash(); g.ui.toast(`ขาย${GOODS[k].name} ${n} ${GOODS[k].unit} ได้ ${baht(got)}`);
     if (cut) g.ui.toast(`ถูกหักค่าคุ้มครอง ${baht(cut)}`);
     this.ev('sell:' + k, n);
     return got;
@@ -117,7 +117,7 @@ export class Farm {
     const g = this.g, c = this.cart();
     if (!c) { g.ui.toast('เอารถมาจอดหน้ายุ้งก่อน'); return; }
     c.cargo ??= {};
-    const cap = FLEET[c.kind]?.cap, mv = (k, n) => { n = n > 0 ? Math.min(n, this.store[k], cap - sum(c.cargo)) : Math.max(n, -(c.cargo[k] ?? 0)); if (!n) { if (sum(c.cargo) >= cap) g.ui.toast('รถเต็มแล้ว'); return; } this.store[k] -= n; c.cargo[k] = (c.cargo[k] ?? 0) + n; if (!c.cargo[k]) delete c.cargo[k]; if (n > 0) this.ev('load', n); g.sound.soft?.(); };
+    const cap = FLEET[c.kind]?.cap, mv = (k, n) => { n = n > 0 ? Math.min(n, this.store[k], cap - sum(c.cargo)) : Math.max(n, -(c.cargo[k] ?? 0)); if (!n) { if (sum(c.cargo) >= cap) g.ui.toast('รถเต็มแล้ว'); return; } this.store[k] -= n; c.cargo[k] = (c.cargo[k] ?? 0) + n; if (!c.cargo[k]) delete c.cargo[k]; if (n > 0) this.ev('load', n); g.sound.soft(); };
     g.ui.list(() => ({ h: 'ยุ้งข้าว', sub: `บนรถ ${sum(c.cargo)}/${cap} · ราคาที่เห็นคือราคาดีที่สุดวันนี้`, rows: Object.keys(GOODS).filter((k) => this.store[k] || c.cargo[k]).map((k) => ({ t: GOODS[k].name, d: `ในยุ้ง ${this.store[k]} · บนรถ ${c.cargo[k] ?? 0} · ${baht(Math.max(this.price(k, 'mill'), this.price(k, 'market')))}`, b: [['ลง', () => mv(k, -5), !c.cargo[k]], ['ขึ้น 5', () => mv(k, 5), !this.store[k]], ['ขึ้นหมด', () => mv(k, 999), !this.store[k]]] })), none: 'ยุ้งว่างอยู่ เก็บเกี่ยวก่อนแล้วค่อยกลับมา' }));
   }
 

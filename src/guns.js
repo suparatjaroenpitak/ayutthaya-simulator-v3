@@ -63,8 +63,8 @@ function land(g, h, e, d, G) {
   const { kind, q } = h;
   if (kind === 'folk') { g.ui.toast(`${q.name}เป็นคนสำคัญในเรื่อง ยิงไม่ได้`); return; }
   const fall = clamp(1.15 - h.t / G.far * .6, .35, 1);
-  if (kind === 'wall') { g.fx.dust(e.x - d.x * .1, e.y - d.y * .1, e.z - d.z * .1, .28, 2); g.fx.sparks(e.x - d.x * .05, e.y, e.z - d.z * .05, 2); return; }
-  if (kind === 'car') { q.idle = 0; q.damage(g, G.dmg * .16 * fall, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 4); if (q.driver && q.ai && !q.cop) g.crime(.25, e.x, e.z); if (q.cop) g.police.fired(q, G.dmg * fall, d, e.y - q.y); return; }
+  if (kind === 'wall') { g.sound.play('stone', { p: e, v: .3, gap: .07 }); g.fx.dust(e.x - d.x * .1, e.y - d.y * .1, e.z - d.z * .1, .28, 2); g.fx.sparks(e.x - d.x * .05, e.y, e.z - d.z * .05, 2); return; }
+  if (kind === 'car') { g.sound.play('metal', { p: e, v: .5, gap: .07 }); q.idle = 0; q.damage(g, G.dmg * .16 * fall, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 4); if (q.driver && q.ai && !q.cop) g.crime(.25, e.x, e.z); if (q.cop) g.police.fired(q, G.dmg * fall, d, e.y - q.y); return; }
   if (kind === 'target' || !g.blood.on) g.fx.add(e.x, e.y, e.z, 0, .3, 0, .16, .5, .35, .62, .58, .52, .5); else if (kind !== 'cop') g.blood.hit(q, G.dmg / 90, d, e);      // a puff of dust, or a wound
   if (kind === 'target') { g.gang.knockTarget(q); return; }
   g.sound.hit(q, .35);
@@ -117,7 +117,7 @@ export function reload(g, p, id) {
   if (!G || p.reloadT > 0 || p.guns[id].mag >= G.mag) return;
   if (p.ammo[id] <= 0) { if (p.guns[id].mag <= 0) g.ui.toast('กระสุนหมด ซื้อเพิ่มได้ที่ร้านปืนลุงชาติ'); return; }
   p.reloadT = G.load; p.loading = id;
-  g.sound.click(); g.after(G.load * .7, () => g.sound.click());
+  g.sound.reload(G.sort, G.load, p);
 }
 
 /** Somebody of the gang shoots at the player. acc 0..1 */

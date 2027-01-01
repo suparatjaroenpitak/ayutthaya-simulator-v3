@@ -1,5 +1,6 @@
 // Online mode: Google sign-in and other players in the same city. Shared: where players are, what they drive, short phrases.
 // Not shared: farms, money, traffic, destroyed buildings. The Firebase code is fetched only when the online panel is opened.
+import { LANG } from './lang.js';
 import { A } from './assets.js';
 import { Person, Vehicle } from './actors.js';
 import CONFIG from './online.config.js';
@@ -83,7 +84,7 @@ export class Online {
       const app = a.initializeApp(LOCAL ? { apiKey: 'demo', authDomain: 'demo-ayutthaya.firebaseapp.com', projectId: 'demo-ayutthaya', databaseURL: 'http://127.0.0.1:9000?ns=demo-ayutthaya-default-rtdb' } : CONFIG);
       this.U = u; this.D = d; this.auth = u.getAuth(app); this.db = d.getDatabase(app);
       if (LOCAL) u.connectAuthEmulator(this.auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-      this.auth.languageCode = 'th';
+      this.auth.languageCode = LANG;
       await this.auth.authStateReady();
       this.user = this.auth.currentUser;
       u.onAuthStateChanged(this.auth, (v) => { this.user = v; if (!v && this.on) this.leave(); });

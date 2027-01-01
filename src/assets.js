@@ -35,7 +35,7 @@ uniform sampler2D uNoise;
 float vn(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uNoise, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }      // one read instead of four hashes
 float clouds(vec2 p, float t){ return mix(.58, 1.06, smoothstep(.30, .56, vn(p * .0062 + t * vec2(.012, .007)))); }`;
 const VER = typeof __ASSETS__ === 'undefined' ? {} : __ASSETS__;      // code of the content of every file, see vite.config: files of two versions never mix
-const url = (p) => base + 'assets/' + p + (VER[p] ? '?v=' + VER[p] : '');
+export const url = (p) => base + 'assets/' + p + (VER[p] ? '?v=' + VER[p] : '');
 
 async function get(p, kind, onBytes) {
   const r = await fetch(url(p));
@@ -48,6 +48,8 @@ async function get(p, kind, onBytes) {
   onBytes?.(p);
   return d;
 }
+
+export const text = (p) => get(p, 'text'), bytes = (p) => get(p, 'arrayBuffer');
 
 async function textureArray(names, suffix, srgb, onStep, N = 512, dir = 'tex', height = false, sheet = false) {      // sheet: the pictures of the people, nothing repeats
   const data = new Uint8Array(N * N * 4 * names.length);
@@ -164,17 +166,31 @@ async function later(p, info) {
   return false;
 }
 
-export async function loadAll(progress, small = false) {
+/** The light set of phones (tools/lean.mjs): fewer triangles on the same points, and the far level from which whole blocks are made. */
+async function loadLean(step) {
+  const info = await get('lean.json', 'json', step), buf = await get('lean.pack', 'arrayBuffer', step), nv = info.vertices;
+  A.lean = { info, ix: new Uint16Array(buf, nv * 32, info.indices), pos: new Float32Array(buf, 0, nv * 8), b: new Uint8Array(buf, 0, nv * 32), i8: new Int8Array(buf, 0, nv * 32) };
+}
+
+/** Geometry of a model in the light set, or null where the normal one is light enough. */
+export function light(m, l) {
+  const q = A.lean?.info.models[m.id], e = q && (l === 'in' ? q.in : l[0] === 'x' ? q.hold?.[l[1]] : q.lod[l]);
+  if (!e) return null;
+  return rangeGeometry({ at: m.pack.at, idx: A.lean.ix, v: m.pack.v, i: 0 }, [[e[2], 0, e[0], e[1]]]);
+}
+
+export async function loadAll(progress, small = false, lean = false) {
   const L = await get('layers.json', 'json');
   A.layers = L;
   L.forEach((l, i) => { A.L[l.name] = i; });
   let done = 0;
-  const N = small ? 256 : 512, total = L.length * 2 + packs.length * 2 + LATE.length + 1;
+  const N = small ? 256 : 512, total = L.length * 2 + packs.length * 2 + LATE.length + 1 + (lean ? 2 : 0);
   const step = () => progress?.(++done / total);
   const [c, n, clips, ...ps] = await Promise.all([
     textureArray(L.map((l) => l.name), 'c', true, step, N), textureArray(L.map((l) => l.name), 'n', false, step, N), get('clips.pack', 'arrayBuffer', step),
-    ...packs.map(async (p) => [p, await get(p + '.json', 'json', step), await get(p + '.pack', 'arrayBuffer', step)]),
+    ...packs.map(async (p) => [p, await get(p + '.json', 'json', step), await get(p + '.pack', 'arrayBuffer', step)]), lean ? loadLean(step) : null,
   ]);
+  ps.pop();
   A.texN = N;
   U.uC.value = c;
   U.uN.value = n;
