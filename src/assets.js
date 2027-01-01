@@ -135,6 +135,7 @@ export function rangeGeometry(pack, ranges, bounds) {
 
 const packs = ['buildings', 'props', 'things', 'trees', 'vehicles', 'farm', 'people'];
 const LATE = ['arms', 'houses'];                                  // the thirty guns and the fifty houses: their list at the start, their geometry while the menu is open
+const WOODK = 3;                                 // the grain of the wood texture is that much finer than its tile says
 export const REL = { RuinBrick: .035, BrickNew: .018, Paving: .012, OldStucco: .014, Concrete: .005, Soil: .06, Wood: .008, PaintedWood: .005, Bark: .035, Straw: .02, RoofTile: .025, Asphalt: .008 };
 
 /** Which piece of a pack belongs to which model: they follow each other. */
@@ -203,7 +204,7 @@ export async function loadAll(progress, small = false, lean = false) {
   for (const p of LATE) { const info = await get(p + '.json', 'json', step); for (const k in info.models) { const m = A.models[k] = info.models[k]; m.reach = Math.max(m.size[0], m.size[1]) / 2; m.id = k; m.geo = {}; m.wait = true; } A.late = Promise.all([A.late ?? true, later(p, info)]).then((r) => r.every(Boolean)); }
   U.uMetal.value = L.map((l) => l.metal);
   U.uRel.value = L.map((l) => REL[l.name] ?? 0);
-  U.uTile.value = L.map((l) => l.tile);
+  U.uTile.value = L.map((l) => l.name === 'Wood' ? l.tile / WOODK : l.tile);
   for (const [p, info, buf] of ps) {
     unpack(info, buf, p === 'people');
     if (p === 'people') {
@@ -305,6 +306,7 @@ const chunk = (k, L) => L.reduce((t, [a, b]) => { if (typeof a === 'string' ? !t
 export function lighten(s) {
   s.uniforms.uTopL = LITE.top; s.uniforms.uHorL = LITE.hor; s.uniforms.uEnvL = LITE.env;
   s.fragmentShader = s.fragmentShader
+    .replace('c2 = vn(vWorld.zy * 2.3 + 5.);', 'c2 = .5;')
     .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + LBODY)
     .replace('#include <lights_physical_fragment>', `PhysicalMaterial material; material.diffuseColor = diffuseColor.rgb; material.diffuseContribution = diffuseColor.rgb * (1. - metalnessFactor); material.metalness = metalnessFactor;
       material.roughness = max(roughnessFactor, .045); material.specularColor = vec3(.04); material.specularColorBlended = mix(vec3(.04), diffuseColor.rgb, metalnessFactor); material.specularF90 = 1.;`)
@@ -328,7 +330,7 @@ mat4 skinAt(float f){ return boneAt(aBone.x, f) * aWeight.x + boneAt(aBone.y, f)
 const SKIN = `mat4 skM = transpose(iAnim.z > .999 ? skinAt(iAnim.y) : iAnim.z < .001 ? skinAt(iAnim.x) : skinAt(iAnim.x) * (1. - iAnim.z) + skinAt(iAnim.y) * iAnim.z);`;
 const VPOS = (skin) => /* glsl */`
 #include <begin_vertex>
-vLayer = aLay.x; vFlag = mod(aLay.y, 8.); vAO = aAO; vUvA = uv; vTint = aCol * (aLay.y > 7.5 ? 4. : 1.);      // 8 = brighter than its texture
+vLayer = aLay.x; vFlag = mod(aLay.y, 8.); vAO = aAO; vUvA = uv * (abs(aLay.x - ${A.L.Wood}.) < .5 ? ${WOODK}. : 1.); vTint = aCol * (aLay.y > 7.5 ? 4. : 1.);      // 8 = brighter than its texture
 ${skin ? `vPic = vec4(mod(aLay.y, 16.), step(47.5, aLay.y), aCol.rg * 24.); vMean = aCol.b; vSlot = aLay.z; vFlag = 0.; vTint = vec3(1.);
 vBody = position; vWound = iAnim.w; transformed = (skM * vec4(transformed, 1.)).xyz;
 if (aLay.z > .5) vTint *= aLay.z < 1.5 ? iC1() : unpackCol(aLay.z < 2.5 ? iCs.x : aLay.z < 3.5 ? iCs.y : iCs.z);` : `
@@ -440,9 +442,19 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
           } else if (uIn > 0. && abs(vLayer - ${A.L.PaintedWood}.) < .5 && abs(wNor.y) < .5) {        // board walls indoors: paler, or the whole room turns orange
             float gi = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(gi), diffuseColor.rgb, .62) * mix(1., .30 / max(gi, .06), .45), .8 * uIn);
           } else if (abs(vLayer - ${A.L.Asphalt}.) < .5) {                                // worn, dusty and patched road
+            if (wNor.y > .9 && vViewPosition.z < 70.) {                                 // wheel tracks, mended holes, cracks, covers: u runs across the road, v along it, 4 m a unit
+              vec2 rq = vUvA * 4.; float near = 1. - smoothstep(35., 70., vViewPosition.z), lane = (fract(abs(rq.x) / 3.3) - .5) * 3.3, tr = exp(-pow((abs(lane) - .78) / .30, 2.)), wob = vn(rq * vec2(.9, .12));
+              diffuseColor.rgb *= 1. - .30 * near * tr * (.45 + .8 * wob); tn.z = mix(tn.z, tn.z * .8, tr * near * .6);
+              vec2 pc2 = vec2(rq.x / 2.3 + 40., rq.y / 7.5), pi2 = floor(pc2), pf2 = abs(fract(pc2 + .012 * vn(rq * 5.)) - .5); float mend = step(.80, h21(pi2)) * smoothstep(.47, .462, pf2.x) * smoothstep(.43, .427, pf2.y);
+              diffuseColor.rgb *= 1. - .30 * mend * near;
+              float nc = vViewPosition.z < 26. ? 1. - smoothstep(14., 26., vViewPosition.z) : 0.;
+              if (nc > 0.) { float rd = abs(vn(rq * .85 + 3.) - .5) + .30 * abs(vn(rq * 3.7) - .5), cr = (1. - smoothstep(.012, .040, rd)) * smoothstep(.38, .56, vn(rq * .21 + 17.)) * (1. - mend); diffuseColor.rgb *= 1. - .68 * cr * nc; }
+              vec2 mc = vec2(abs(rq.x) - 1.7, mod(rq.y, 46.) - 23.); float mr = length(mc); if (mr < .42 && h21(vec2(floor(rq.y / 46.), step(0., rq.x))) > .45) { float ring = smoothstep(.42, .40, mr), bar = step(.5, fract(mc.x * 9.)) * step(.5, fract(mc.y * 9.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .08, .075) * (.8 + .5 * bar * step(mr, .34)) * (1. - .5 * step(.345, mr) * step(mr, .36)), ring * near); tn.z = mix(tn.z, .5, ring); }
+            }
             float n1 = vn(vWorld.xz * .13), n2 = vn(vWorld.xz * .9 + 5.); diffuseColor.rgb *= mix(1.3, 1.22 + .75 * n1 * n1 + .22 * (n2 - .5), far); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.21, .185, .15), .28 * smoothstep(.5, .9, n1) * far);
           } else if (abs(vLayer - ${A.L.Paving}.) < .5) diffuseColor.rgb *= mix(1., .74 + .42 * vn(vWorld.xz * .55), out1);
         }
+        if (leaf && abs(vLayer - ${A.L.Grass}.) > .5 && abs(vLayer - ${A.L.Blade}.) > .5) { float cl = vn(vWorld.xz * .9 + vWorld.y * 1.7), c2 = vn(vWorld.zy * 2.3 + 5.); diffuseColor.rgb *= mix(vec3(.80, .90, .78), vec3(1.16, 1.07, .84), vSeed) * (.62 + .42 * cl + .30 * c2); }      // no two trees alike, clumps of leaves in the crown
         if (abs(vLayer - ${A.L.Blade}.) < .5) diffuseColor.rgb *= mix(vec3(1.22, 1.02, .66), vec3(.72, .84, .66), vn(vWorld.xz * .06)) * (.82 + .3 * vn(vWorld.xz * .7));`}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(gloss ? .13 : tn.z, mix(.38, .05, puddle), wetK * .95), .05, 1.); roughnessFactor = mix(roughnessFactor, .42, smoothF);')
         .replace('#include <metalnessmap_fragment>', `float metalnessFactor = uMetal[int(vLayer + .5)]; ${skin ? '' : 'if (pane && uIn < .5) { metalnessFactor = .45; roughnessFactor = .09; }'}`)
@@ -485,7 +497,8 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
           reflectedLight.directDiffuse *= mix(clouds(vWorld.xz, uTime), 1., uNight);
           if (leaf) reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * .075 * pow(max(0., dot(normalize(-vViewPosition), directionalLights[0].direction)), 3.) * aoV;   // the sun shines through leaves
           #endif
-          if (leaf) reflectedLight.indirectDiffuse += diffuseColor.rgb * .12 * (1. - uNight);`);
+          if (leaf) reflectedLight.indirectDiffuse += diffuseColor.rgb * .12 * (1. - uNight);
+          ${skin ? '#if NUM_DIR_LIGHTS > 0\n if (vPic.y > .5) { float nl = dot(normal, directionalLights[0].direction); reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(.085, .028, .014) * (max(0., (nl + .45) / 1.45) - max(0., nl)) * aoV; }\n#endif' : ''}`);
       // car windows: dark tint, but reflections stay at full strength
       if (glass) f = f.replace('#include <opaque_fragment>', /* glsl */`
           vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float gF = pow(1. - clamp(abs(dot(normalize(vViewPosition), normal)), 0., 1.), 3.), g0 = ${clear ? '.05 + .30 * gF' : '.42'}, gA = clamp(g0 + max(sp.r, max(sp.g, sp.b)), g0, .97);
@@ -500,7 +513,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
       cut(/float puddle = [^;]*;/, 'float puddle = 0.; if (uWet > .01) puddle = smoothstep(.50, .82, .62 * vn(vWorld.xz * .23 + 9.) + .30 * vn(vWorld.xz * .9) + .15);');
     }
     s.fragmentShader = f;
-    if (LITE.on && !depth) lighten(s);
+    if (!depth) { A.farLight?.(s, 'vWorld'); if (LITE.on) lighten(s); }
   };
   m.customProgramCacheKey = () => `city-${skin}-${depth}-${glass}-${clear}-${solid}-${LITE.on}`;
   return m;

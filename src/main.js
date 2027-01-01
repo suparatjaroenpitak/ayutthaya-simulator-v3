@@ -183,6 +183,7 @@ class Game {
     if (this.world.xr) this.world.fine.mode(lush); else this.world.fine.clear();
     U.uPom.value = lush ? 1 : 0; U.uAge.value = q === 'low' ? 0 : 1;
     this.world.detail = { low: .62, mid: 1, mob: 1, high: 1.45, ultra: 1.8 }[q];
+    this.world.far.size(...({ low: [300, 1024], mid: this.coarse ? [340, 1024] : [420, 2048], mob: [380, 1024] }[q] ?? [480, 2048]));
     this.world.setShadow({ low: 42, mid: this.coarse ? 52 : 70, mob: 60, high: 95, ultra: 95 }[q]);
     if (sh.mapSize.x !== n) { sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; }
     this.sound.mute(!this.set.snd);
@@ -498,7 +499,7 @@ class Game {
       this.lampT = 12;
       const p = this.player, L = night > .3 ? [...this.world.postsNear(p.x, p.z, 45)].filter((o) => o.m === 'lamp').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)) : [];
       if (U.uIn.value > 0) this.lampT = 0;
-      this.street.forEach((q, i) => { const o = L[i]; q.intensity = o ? 85 * night : 0; if (o) q.position.set(o.x + Math.sin(o.yaw) * 1.5, M.LAND + 6, o.z + Math.cos(o.yaw) * 1.5); });
+      this.street.forEach((q, i) => { const o = L[i]; q.intensity = o ? 45 * night : 0; if (o) q.position.set(o.x + Math.sin(o.yaw) * 1.5, M.LAND + 6, o.z + Math.cos(o.yaw) * 1.5); });
       if (U.uIn.value > 0 && this.street[0]) { const q = this.street[0]; q.intensity = 16 * U.uIn.value; q.position.set(p.x + Math.sin(this.cam.yaw) * .8, p.y + 2.35, p.z + Math.cos(this.cam.yaw) * .8); }
     }
     const l = this.lampL, c = this.player.car, n = U.uNight.value;
@@ -530,7 +531,7 @@ async function main() {
   const g = window.game = new Game();
   let R;
   try { R = g.R = new THREE.WebGLRenderer({ canvas: g.canvas, antialias: g.set.q !== 'low', powerPreference: 'high-performance' }); } catch { document.getElementById('ui').innerHTML = '<div id="load"><h1>เปิดเกมไม่ได้</h1><p>เบราว์เซอร์นี้ไม่รองรับ WebGL 2 ลองใช้ Chrome, Edge หรือ Safari รุ่นใหม่</p></div>'; return; }
-  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
+  R.toneMapping = THREE.CustomToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
   // map.js needs the model sizes, so the packs come first
   const load = document.getElementById('ui');
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';

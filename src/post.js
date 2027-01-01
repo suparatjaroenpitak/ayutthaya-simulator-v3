@@ -161,7 +161,6 @@ void main(){
     vec3 hi = mn / max(4. * mx, vec3(1e-3)), lo = (1. - mx) / min(4. * mn - 4., vec3(-1e-3)); vec3 l = max(-hi, lo); float k = clamp(max(l.r, max(l.g, l.b)), -.1875, 0.) * uSharp;
     e = clamp((e + k * (b + d + f + h)) / (1. + 4. * k), 0., 1.);
   }
-  e = mix(vec3(dot(e, vec3(.21, .72, .07))), e, 1.12); e = clamp(mix(e, e * e * (3. - 2. * e), .22), 0., 1.);
   vec2 v = vUv - .5; e *= 1. - dot(v, v) * .28;
   gl_FragColor = sRGBTransferOETF(vec4(e, 1.));
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + mod(uFrame, 64.) * 5.6, vec2(.06711056, .00583715)))) - .5) / 255.;

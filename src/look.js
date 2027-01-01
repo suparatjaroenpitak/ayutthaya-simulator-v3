@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { A, U, loadAll } from './assets.js';
 const q = Object.fromEntries(new URLSearchParams(location.search)), f = (k, d) => (k in q ? +q[k] : d);
 const t0 = performance.now(), R = new THREE.WebGLRenderer({ canvas: document.querySelector('canvas'), antialias: true });
-R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.setSize(innerWidth, innerHeight, false);
+R.toneMapping = THREE.CustomToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.setSize(innerWidth, innerHeight, false);
 await loadAll();
 const t1 = performance.now(), { World } = await import('./world.js'), M = await import('./map.js');
 const t2 = performance.now(), s = new THREE.Scene(), w = new World(s, R), c = new THREE.PerspectiveCamera(f('fov', 60), innerWidth / innerHeight, .25, 5000);

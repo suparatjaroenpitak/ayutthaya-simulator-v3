@@ -791,15 +791,16 @@ def broadleaf(P, name, h, trunk, crowns, tint="", mat="Leaf", dens=1.0, card=1.5
             o += ultra.crown(globals(), c, r, round(a * dens * 10), card * .46, mat, tint, (.02 * h, 0, top * .9), trunk)
         P.add(name, o, "tree")
         return
+    low = [geo.sweep([(0, 0, -.3), (.05 * h * .3, 0, top * .5), (0, 0, top)], trunk, 5, "Bark", taper=lambda t: 1.35 - .6 * t)]
     bk.append(geo.sweep([(0, 0, -.3), (.05 * h * .3, 0, top * .5), (0, 0, top)], trunk, 8, "Bark", taper=lambda t: 1.35 - .6 * t))
     for c, r in crowns:
         c = np.array(c) * h
         r = np.array(r) * h
         bk.append(geo.sweep([(0, 0, top * .8), tuple(np.array([0, 0, top]) * .5 + c * .5 - [0, 0, r[2] * .3]), tuple(c)], trunk * .5, 6, "Bark", taper=lambda t: 1 - .75 * t))
+        low.append(geo.sweep([(0, 0, top * .8), tuple(c)], trunk * .5, 3, "Bark", taper=lambda t: 1 - .75 * t))      # boughs also from afar
         a = float(r[0] * r[1] + r[0] * r[2] * 2)
-        for i, (n, s) in enumerate(((1.5, 1), (.55, 1.6), (.16, 2.9))):
+        for i, (n, s) in enumerate(((1.5, 1), (1.0, 1.22), (.42, 1.85))):        # fewer and larger, but the same leaf area and outline: the crown keeps its gaps
             lv[i].append(cards(c, r, max(2, round(a * dens * n)), card * s, mat, tint))
-    low = [geo.sweep([(0, 0, -.3), (0, 0, h * .6)], trunk, 4, "Bark", taper=lambda t: 1.2 - .6 * t)]
     P.add(name, bk + lv[0], "tree", lods=[low + lv[1], low + lv[2]], radius=trunk * 1.2, mass=700, **k)
 
 

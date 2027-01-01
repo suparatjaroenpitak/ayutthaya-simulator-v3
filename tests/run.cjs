@@ -828,6 +828,22 @@ const T = {
     ok(r.save === 3 && r.load[0] === 2 && r.old === 0 && r.bad === 0, 'its colour is saved', r); ok(r.wheels === 3 && r.w && r.speed > 6 && r.foot > .2, 'it drives', r); ok(r.city[0] && !r.city[1], 'the city keeps the old one', r.city);
     ok(/หัวกบ/.test(r.job) && r.on, 'taxi', r.job); ok(r.seats.join() === '0,1,2,3,4,0' && r.friend[0] === 'huakob' && r.friend[1], 'online', r);
   },
+  /** Shadows beyond the near map, and the light of lamps and shops: there, seen, kept up to date, and free while nothing changes. */
+  async light({ ev }) {
+    const r = await ev(async () => { const g = game, W = g.world, F = W.far, o = {}, q = g.player, gl = g.R.getContext(), many = (n) => { for (let i = 0; i < n; i++) g.render(.03); }; while (g.ui.talking) g.ui.nextTalk(); await g.A.late; g.crowd.maxCars = g.crowd.maxPeds = 0;
+      const pic = () => { g.render(0); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; }, sum = (a, b) => { let n = 0, s = 0; for (let i = 0; i < a.length; i += 4) { const e = a[i] - b[i]; if (Math.abs(e) > 12) n++; s += e; } return [n / a.length * 4, s / a.length * 4]; };
+      go(700, -188, 1); g.hour = 9; run(.1); many(3); let u; g.scene.traverse((x) => { const p = x.material && !u && g.R.properties.get(x.material).uniforms; if (p?.uFarOn) u = p; }); o.on = u.uFarOn.value;
+      const c = g.cam.c, up = g.cam.update, step = (n, m) => { let k = 0; while (k < m && F.draws === n) { F.update(g.R, q, F.job?.at.d ?? F.at.d); k++; } return k; }; g.cam.update = () => { c.position.set(q.x, 45, q.z); c.lookAt(q.x + 90, 0, q.z + 60); c.updateMatrixWorld(); }; many(3); while (F.job) step(F.draws, 99); F.miss = 0;
+      let n = F.draws; for (let i = 0; i < 20; i++) F.update(g.R, q, F.at.d); o.still = F.draws - n; const a = pic(); u.uFarOn.value = 0; const b = pic(); u.uFarOn.value = 1; o.shade = sum(b, a);
+      n = F.draws; q.x += F.R * .2; o.moved = [step(n, 60), F.draws - n, Math.abs(F.at.x - q.x) < 1]; F.miss = 0;
+      const t = W.cells.flatMap((x) => [...(x.t.get('shop4')?.list ?? [])])[0]; n = F.draws; W.remove(t); await new Promise((r) => setTimeout(r, 700)); step(n, 60); o.gone = F.draws - n; W.insert(t);
+      o.day = u.uLampK.value; g.hour = 21; g.step(.03); many(3); o.night = u.uLampK.value; const d = W.lamps.d; o.lit = d.filter((x, i) => i % 4 === 0 && x > 40).length / d.length * 4;
+      const l = pic(), K = W.lamps, up2 = K.update; K.update = () => {}; const v = u.uLampK.value; u.uLampK.value = 0; const dark = pic(); u.uLampK.value = v; K.update = up2; o.lamp = sum(l, dark);
+      const L = [...W.postsNear(q.x, q.z, 90)].find((x) => x.m === 'lamp'), T = () => d.reduce((s, x) => s + x, 0), s0 = T(); L.gone = true; W.remove(L); g.render(.03); o.out = s0 - T(); L.gone = false; W.insert(L); g.cam.update = up; return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(r));
+    ok(r.on === 1 && r.shade[0] > .004 && r.shade[1] > 0, 'far shadows are seen', r); ok(!r.still && r.moved[0] > 1 && r.moved[0] < 40 && r.moved[1] === 1 && r.moved[2], 'drawn only after a walk, in small parts', r); ok(r.gone > 0, 'a fallen house takes its shadow along', r);
+    ok(r.day === 0 && r.night > 1 && r.lit > .02 && r.lit < .7 && r.lamp[0] > .02 && r.lamp[1] > 0 && r.out > 50, 'lamps and shops light the street', r);
+  },
   async phone30({ p, ev }) {
     const r = await ev(async () => { const g = game, o = { cap: +g.set.cap, lean: g.world.lean, q: g.set.q, n: {} }, P = g.pace; await g.A.late; let n = 0, last = 0; const gaps = []; for (let i = 0; i <= 600; i++) { const t = i * 1000 / 60 + (i % 7) * .4; if (P.due(t, last)) { gaps.push(t - last); last = t; n++; } } o.shown = n / 10; o.gap = [Math.min(...gaps.slice(2)), Math.max(...gaps.slice(2))];
       for (const [k, x, z, y] of [['town', 700, -188, 1], ['temple', g.M.lm.sanphet.x + 60, g.M.lm.sanphet.z + 60, 2.4], ['home', g.jobs.home.x + 5, g.jobs.home.z + 3, -2.2]]) { go(x, z, y); run(.4); for (let i = 0; i < 12; i++) g.render(.03); let c = 0, t = 0; for (let i = 0; i < 2; i++) { g.R.info.autoReset = false; g.R.info.reset(); g.render(.03); c = Math.max(c, g.R.info.render.calls); t = Math.max(t, g.R.info.render.triangles); g.R.info.autoReset = true; } o.n[k] = [c, t, g.world.blocks]; }

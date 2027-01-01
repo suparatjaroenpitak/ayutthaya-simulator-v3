@@ -234,15 +234,63 @@ def sign(r):
     return a, np.dstack([np.zeros((N, N, 2)), np.ones((N, N))]), np.full((N, N), .45), None
 
 
+def scatter(r, base, h, n, draw):
+    """Draw n small things from above on a repeating ground, at 2x; draw(d, e, x, y, t): d = colours, e = heights, t = 0 (deepest) .. 1 (topmost)."""
+    M = 2 * N
+    im = Image.fromarray((np.clip(base, 0, 1) * 255).astype(np.uint8)).resize((M, M), Image.BICUBIC)
+    hm = Image.fromarray((np.clip(h, 0, 1) * 255).astype(np.uint8)).resize((M, M), Image.BICUBIC)
+    d, e, pad = ImageDraw.Draw(im), ImageDraw.Draw(hm), M // 16
+    for i in range(n):
+        x, y, st = r.uniform(0, M), r.uniform(0, M), r.bit_generator.state
+        for ox in (0, M, -M):
+            for oy in (0, M, -M):
+                if -pad < x + ox < M + pad and -pad < y + oy < M + pad:
+                    r.bit_generator.state = st                                # the same thing again over the edge: no seam
+                    draw(d, e, x + ox, y + oy, i / n)
+    return [np.asarray(q.resize((N, N), Image.LANCZOS), np.float32) / 255 for q in (im, hm)]
+
+
+def straw_line(d, e, x, y, L, w, a, bend, c, z):
+    p = [(x + math.cos(a + bend * t) * L * t, y + math.sin(a + bend * t) * L * t) for t in (0, .35, .7, 1)]
+    d.line(p[:3], c, w, "curve")
+    d.line(p[2:], c, max(1, w - 1))
+    e.line(p, z, w)
+
+
 def ggrass(r):
-    a, b, c = noise(r, 2.2), noise(r, 1.0, 10), noise(r, .5, 40)
-    base = mix(mix([.20, .27, .10], [.38, .42, .17], a), [.44, .38, .22], np.clip(b * 2.4 - 1.5, 0, 1) * .7) * (.62 + .7 * c[..., None])
-    return pack(base, c * .03 + b * .03, .95 + 0 * a, 4.0)
+    """Turf from above: blades lying over each other on dark soil, dry ones between, some bare patches (skill threejs-procedural-vegetation)."""
+    a, b, c = noise(r, 2.2), noise(r, 1.6, 4), noise(r, .6, 30)
+    dens = np.clip(b * 1.7 - .25, 0, 1)
+    k = 2 * N / 1024
+    def blade(d, e, x, y, t):
+        q = dens[int(y / 2) % N, int(x / 2) % N]
+        L, w, an, bend = r.uniform(18, 42) * k, max(1, round(r.uniform(1.6, 3.2) * k)), r.uniform(0, 6.28), r.uniform(-1, 1)
+        g, dry, skip = (.70 + .36 * t) * r.uniform(.85, 1.12), r.uniform() < .16, r.uniform()
+        if skip > .35 + .75 * q:
+            return
+        col = (168, 152, 92) if dry else [(108, 134, 54), (122, 142, 64), (92, 122, 48), (138, 148, 76)][int(r.integers(4))]
+        straw_line(d, e, x, y, L, w, an, bend, tuple(int(min(255, v * g)) for v in col), int(60 + 180 * t))
+    base = mix([.25, .27, .12], [.33, .33, .16], a) * (.7 + .5 * c[..., None])
+    im, h = scatter(r, base, c * .2, 26000, blade)
+    return pack(im, h * .035, .93 + 0 * a, 5.0)
 
 
 def gdirt(r):
-    a, c = noise(r, 2), noise(r, .8, 14)
-    return pack(mix([.42, .32, .22], [.58, .47, .34], a) * (.75 + .45 * c[..., None]), c * .03, .95 + 0 * a, 4.0)
+    """Dry ground: crumbs, pebbles and bits of straw."""
+    a, c, f = noise(r, 2), noise(r, 1.1, 10), noise(r, .4, 60)
+    k = 2 * N / 1024
+    def bit(d, e, x, y, t):
+        if r.uniform() < .22:
+            g = r.uniform(.75, 1.1)
+            straw_line(d, e, x, y, r.uniform(10, 34) * k, max(1, round(1.6 * k)), r.uniform(0, 6.28), r.uniform(-.6, .6), tuple(int(v * g) for v in (176, 152, 104)), 170)
+            return
+        q, g, s = r.exponential(1.6) * k + 1, r.uniform(.72, 1.18), r.uniform(.6, 1)
+        col = tuple(int(min(255, v * g)) for v in [(138, 116, 90), (150, 134, 112), (122, 98, 74)][int(r.integers(3))])
+        d.ellipse([x - q, y - q * s + 1, x + q, y + q * s + 1.5 * k], tuple(int(v * .5) for v in col))
+        d.ellipse([x - q, y - q * s, x + q, y + q * s], col)
+        e.ellipse([x - q, y - q * s, x + q, y + q * s], int(min(255, 150 + 16 * q / k)))
+    im, h = scatter(r, mix([.40, .31, .215], [.56, .455, .33], a) * (.70 + .35 * c[..., None] + .22 * f[..., None]), .25 + .3 * c, 9000, bit)
+    return pack(im, h * .03, .95 + 0 * a, 5.0)
 
 
 def gpaddy(r):

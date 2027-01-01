@@ -4,6 +4,7 @@ import { Fine } from './fine.js';
 import { begin as handsFree } from './grip.js';
 import { A, Batch, LITE, NOISE, U, cityMaterial, light, lighten } from './assets.js';
 import * as M from './map.js';
+import { FarShadow, LampMap, farLight } from './light.js';
 import { clamp, hash2, lerp, noise2, smooth } from './util.js';
 
 const HI = { tree: 1.25, building: 1.3, temple: 2, ruin: 1.6, plant: .8 };           // ultra level: farther for the big things
@@ -45,7 +46,7 @@ class Quads {
 
 export class World {
   constructor(scene, renderer) {
-    this.scene = scene;
+    this.scene = scene; A.farLight = farLight;
     // thousands of things that never move themselves: their places are worked out once, not in every picture
     this.still = new THREE.Group(); this.still.updateMatrixWorld = () => {}; scene.add(this.still);
     this.renderer = renderer;
@@ -69,6 +70,7 @@ export class World {
     this.ground();
     this.roads();
     this.items();
+    this.far = new FarShadow(this); this.lamps = new LampMap(this);
   }
 
   // ---------------------------------------------------------------- sky, light, water
@@ -84,10 +86,13 @@ export class World {
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
         float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * n(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
         void main(){ vec3 v = normalize(d); float y = max(v.y, 0.), sd = max(dot(v, sun), 0.);
-          vec3 c = mix(hor, top, pow(y, .48)); c += glow * (pow(sd, 6.) * .35 + pow(sd, 60.) * .6);
+          vec3 c = mix(hor, top, pow(y, .48)) + vec3(-.05, .16, -.10) * max(0., hor.r - hor.b) * y * (1. - y) * 3.;      // orange to blue goes through pale gold, not through purple
+          c += glow * (pow(sd, 6.) * .35 + pow(sd, 60.) * .6);
           c += vec3(1., .93, .8) * smoothstep(.99955, .9998, sd) * 9. * (1. - night);
-          if (v.y > .02) { vec2 q = v.xz / (v.y + .12) * 1.25 + uTime * .004; float k = smoothstep(.50, .82, fbm(q)) * smoothstep(.02, .22, v.y);
-            vec3 cc = mix(hor * 1.08 + glow * .35, vec3(1.) * (.12 + 1.05 * (1. - night)), .55) * (.80 + .35 * fbm(q * 2.4 + 3.)); c = mix(c, cc, k * .85); }
+          if (v.y > .02) { vec2 q = v.xz / (v.y + .12) * 1.25 + uTime * .004; float f0 = fbm(q), k = smoothstep(.47, .80, f0) * smoothstep(.02, .22, v.y);
+            vec2 tow = normalize(sun.xz / (max(sun.y, 0.) + .12) * 1.25 + uTime * .004 - q + 1e-4) * .16; float f1 = fbm(q + tow), lit = clamp(.5 + (f0 - f1) * 3.4, 0., 1.), thin = 1. - smoothstep(.2, .9, k);      // less cloud towards the sun: this side is lit
+            vec3 cs = mix(hor * .62 + top * .22, vec3(.03, .035, .05), night), cl = mix(vec3(1.18, 1.13, 1.05) * (.35 + .75 * clamp(sun.y * 3., 0., 1.)) + glow * .8, vec3(.16, .18, .24), night);
+            vec3 cc = mix(cs, cl, lit * .85 + .15 * thin) + glow * pow(sd, 10.) * thin * 1.3; c = mix(c, cc, k * .93); }
           if (night > .3) { vec2 g0 = v.xz / (v.y + .3) * 210., g = floor(g0); c += step(.9955, h(g)) * h(g + 3.) * 1.3 * smoothstep(.34, .08, length(fract(g0) - .5)) * smoothstep(.05, .3, v.y) * (night - .3); float md = dot(v, normalize(vec3(-sun.x, max(.35, -sun.y), -sun.z))); c += vec3(.95, .96, 1.) * smoothstep(.9994, .9996, md) * night; }
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
@@ -129,6 +134,7 @@ export class World {
           diffuseColor.rgb = mix(vec3(.20, .165, .085), vec3(.030, .050, .038), smoothstep(.02, .75, dp)) * (.8 + .4 * wn(vW.xz * .02));
           float lap = wn(vW.xz * 1.3 + uTime * vec2(.25, .1)) + .6 * wn(vW.xz * 4.1 - uTime * .3); float foam = smoothstep(.10, .0, dp + .035 * sin(uTime * .8 + vW.x * .2)) * smoothstep(.75, 1.15, lap);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .54, .48), foam * .55);`);
+      farLight(sh, 'vW');
       if (LITE.on) { sh.fragmentShader = sh.fragmentShader.replace(' + wn(p * 2.1 + uTime * .7) * .16; }', '; }').replace('float lap = wn(vW.xz * 1.3 + uTime * vec2(.25, .1)) + .6 * wn(vW.xz * 4.1 - uTime * .3);', 'float lap = dp > .2 ? 0. : wn(vW.xz * 1.3 + uTime * vec2(.25, .1)) + .6 * wn(vW.xz * 4.1 - uTime * .3);'); lighten(sh); }
     };
     this.water = new THREE.Mesh(new THREE.PlaneGeometry(5600, 5600).rotateX(-Math.PI / 2), w);
@@ -149,8 +155,8 @@ export class World {
     const dir = this.skyU.sun.value.set(Math.cos(a) * .92, sunY, .36).normalize();
     U.uNight.value = 1 - day;
     const mix = (o, n, d, k) => o.setRGB(lerp(lerp(n[0], d[0], day), k[0], dusk), lerp(lerp(n[1], d[1], day), k[1], dusk), lerp(lerp(n[2], d[2], day), k[2], dusk));
-    mix(this.skyU.top.value, [.006, .011, .032], [.085, .235, .60], [.075, .150, .34]);
-    mix(this.skyU.hor.value, [.022, .030, .058], [.50, .62, .74], [.84, .47, .23]);
+    mix(this.skyU.top.value, [.006, .011, .032], [.085, .235, .60], [.080, .190, .36]);
+    mix(this.skyU.hor.value, [.022, .030, .058], [.50, .62, .74], [.86, .55, .30]);
     mix(this.skyU.glow.value, [0, 0, 0], [.55, .50, .40], [1.1, .48, .15]);
     const rn = this.rain;
     if (rn > 0) for (const [k, v] of [['top', [.17, .20, .24]], ['hor', [.33, .36, .40]], ['glow', [0, 0, 0]]]) { const c = this.skyU[k].value, f = .12 + .88 * day; c.lerp(new THREE.Color(v[0] * f, v[1] * f, v[2] * f), rn * .92); }
@@ -169,6 +175,7 @@ export class World {
     const tx = this.shR * 2 / L.shadow.mapSize.x, fx = Math.round(focus.x / tx) * tx, fz = Math.round(focus.z / tx) * tx;
     L.target.position.set(fx, focus.y, fz);
     L.position.set(fx, focus.y, fz).addScaledVector(d, 200);
+    this.far.update(this.renderer, focus, d); this.lamps.update(focus, U.uNight.value);
     this.hemi.color.setRGB(lerp(.34, .70, day), lerp(.42, .83, day), lerp(.66, 1, day));
     const up = 1 + 1.3 * U.uIn.value; this.hemi.groundColor.setRGB(lerp(.24, .46, day) * up, lerp(.22, .41, day) * up, lerp(.24, .33, day) * up);
     this.hemi.intensity = lerp(1.15, .74, day) * (1 + 1.1 * U.uIn.value);
@@ -202,17 +209,18 @@ export class World {
         .replace('#include <map_fragment>', `
         vec2 q = vW.xz; float cam = length(vViewPosition);
         vec4 mx = vMix * (.6 + .8 * vec4(wn(q * .9), wn(q * .9 + 9.), .5, wn(q * .5 + 4.))); mx = pow(max(mx, 0.), vec4(1.6)); mx /= max(.001, dot(mx, vec4(1.)));
-        vec3 g = texture(uC, vec3(q / 5., ${K[0]}.)).rgb; g = mix(g, texture(uC, vec3(q / 23., ${K[0]}.)).rgb, .45) * mix(vec3(1.12, 1.08, .9), vec3(.82, .95, .8), wn(q * .012));
+        vec3 g = texture(uC, vec3(q / 2.9, ${K[0]}.)).rgb; g = mix(g, texture(uC, vec3(q / 23., ${K[0]}.)).rgb, .45) * mix(vec3(1.12, 1.08, .9), vec3(.82, .95, .8), wn(q * .012));
         vec2 cellp = q / 74., ci = floor(cellp), cf = abs(fract(cellp) - .5); float hue = hh(ci);
         vec3 pd = texture(uC, vec3((hue > .5 ? q.yx : q) / 5., ${K[2]}.)).rgb * mix(vec3(.72, .92, .7), vec3(1.45, 1.2, .72), smoothstep(.35, .9, hue));
         float bund = smoothstep(.482, .492, max(cf.x, cf.y)); pd = mix(pd, g * .9, bund);
-        vec3 c = g * mx.x + texture(uC, vec3(q / 5., ${K[1]}.)).rgb * mx.y + pd * mx.z + texture(uC, vec3(q / 2.4, ${K[3]}.)).rgb * mx.w;
+        vec3 c = g * mx.x + texture(uC, vec3(q / 3.3, ${K[1]}.)).rgb * mx.y + pd * mx.z + texture(uC, vec3(q / 2.4, ${K[3]}.)).rgb * mx.w;
         c *= .82 + .36 * wn(q * .05); if (vW.y < 1.) c = mix(c, vec3(.20, .17, .11), smoothstep(1.1, -.4, vW.y) * .8);
-        float dry = wn(q * .031 + 3.), tuft = wn(q * .42); c = mix(c, c * vec3(1.42, 1.18, .74), mx.x * smoothstep(.42, .8, dry) * .75); c *= mix(1., .74 + .5 * tuft, (mx.x + mx.y * .5) * (1. - smoothstep(60., 220., cam)));
+        float dry = wn(q * .031 + 3.), tuft = wn(q * .42); c = mix(c, c * vec3(1.26, 1.10, .78), mx.x * smoothstep(.42, .8, dry) * .75); c *= mix(1., .74 + .5 * tuft, (mx.x + mx.y * .5) * (1. - smoothstep(60., 220., cam)));
         diffuseColor.rgb = c;`)
         .replace('#include <normal_fragment_maps>', `float nk = 1. - smoothstep(18., 60., length(vViewPosition));
-          if (nk > 0.) { float ly = mx.w > .5 ? ${K[3]}. : mx.y > .5 ? ${K[1]}. : ${K[0]}.; vec2 gn = texture(uN, vec3(vW.xz / (mx.w > .5 ? 2.4 : 5.), ly)).xy * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(gn.x, 0., gn.y, 0.)).xyz * 1.15 * nk); }`)
+          if (nk > 0.) { float ly = mx.w > .5 ? ${K[3]}. : mx.y > .5 ? ${K[1]}. : ${K[0]}.; vec2 gn = texture(uN, vec3(vW.xz / (mx.w > .5 ? 2.4 : mx.y > .5 ? 3.3 : 2.9), ly)).xy * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(gn.x, 0., gn.y, 0.)).xyz * (mx.x > .5 ? .30 : .75) * nk); }`)
         .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= mix(clouds(vW.xz, uTime), 1., uNight);');
+      farLight(s, 'vW');
       if (LITE.on) lighten(s);
     };
     const S = 32, nc = (M.GN - 1) / S, H = M.heightField;
@@ -334,6 +342,7 @@ export class World {
     if (!c.t.has(o.m)) c.t.set(o.m, { list: [], M: null, C: null });
     const g = c.t.get(o.m);
     g.list.push(o);
+    if (this.far && A.models[o.m].size[2] > 4.5) this.far.miss = performance.now() + 600;
     g.M = g.S = null; c.old = true;
     const m = A.models[o.m], z = o.s ?? 1;
     o.br = m.reach * z + (o.pitch ? m.max[1] * z : 0); o.bh = m.max[1] * z;      // how wide and how high
@@ -346,6 +355,7 @@ export class World {
   remove(o) {
     const c = this.cells[cellOf(o.x, o.z)], g = c.t.get(o.m), i = g ? g.list.indexOf(o) : -1;
     if (i >= 0) { g.list.splice(i, 1); g.M = g.S = null; c.old = true; }
+    if (o.m === 'lamp') this.lamps.at = null; else if (A.models[o.m].size[2] > 4.5) this.far.miss = performance.now() + 600;      // its far shadow and its light go with it
   }
 
   batch(m, l, only) {
@@ -547,7 +557,7 @@ export class World {
   }
 
   grass(cx, cz, D) {
-    const R = this.lush ? 74 : Math.min(62, 46 * D), S = D < .9 || this.lean ? 2.1 : 1.3, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
+    const R = this.lush ? 74 : Math.min(62, 46 * D), S = D < .9 || this.lean ? 2.1 : D > 1.3 ? 1.05 : 1.3, i0 = Math.floor((cx - R) / S), i1 = Math.floor((cx + R) / S), j0 = Math.floor((cz - R) / S), j1 = Math.floor((cz + R) / S);
     this.gc ??= new Map();
     if (this.gc.size > 24000 || this.gS !== S) { this.gc.clear(); this.gS = S; }
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -559,7 +569,7 @@ export class World {
         if (w > -1.6 && w < 3.4 && S < 2 && noise2(x / 11, z / 11) > .42 && M.sample(M.roadD, x, z) > 5 && this.openGround(x, z)) { const s = 1.1 + .9 * hash2(j, i), a = hash2(i + 5, j) * 6.28, c = Math.cos(a) * s * .7, t = Math.sin(a) * s * .7; g = { f: 1, m: [c, 0, -t, 0, 0, s, 0, 0, t, 0, c, 0, x, M.landY(x, z) - .05, z, 1], x, z }; } else      // reeds along the bank
         if (w > 3 && M.sample(M.roadD, x, z) > 4.2 && !M.farmBed(x, z) && !(Math.abs(x - M.yard.x) < 22.8 && Math.abs(z - M.yard.z) < 12.8)) {
           const mx = M.groundMix(x, z), f = mx[2] > .5;
-          if (hash2(i, j + 77) < (f ? 1 : mx[0] * (S > 2 ? .35 + .9 * noise2(x / 9, z / 9) : .16 + 1.3 * smooth(.26, .64, noise2(x / 7, z / 7)))) && this.openGround(x, z)) { const s = f ? .95 + .4 * hash2(j, i) : S > 2 ? .45 + .7 * hash2(j, i) : .30 + .55 * hash2(j, i) ** 2 + .35 * noise2(x / 7, z / 7), a = hash2(i + 5, j) * 6.28, c = Math.cos(a) * s, t = Math.sin(a) * s; g = { f, m: [c, 0, -t, 0, 0, s, 0, 0, t, 0, c, 0, x, M.landY(x, z) - .05, z, 1], x, z }; }
+          if (hash2(i, j + 77) < (f ? 1 : mx[0] * (S > 2 ? .35 + .9 * noise2(x / 9, z / 9) : (D > 1.3 ? .30 : .16) + 1.3 * smooth(.26, .64, noise2(x / 7, z / 7)))) && this.openGround(x, z)) { const s = f ? .95 + .4 * hash2(j, i) : S > 2 ? .45 + .7 * hash2(j, i) : .30 + .55 * hash2(j, i) ** 2 + .35 * noise2(x / 7, z / 7), a = hash2(i + 5, j) * 6.28, c = Math.cos(a) * s, t = Math.sin(a) * s; g = { f, m: [c, 0, -t, 0, 0, s, 0, 0, t, 0, c, 0, x, M.landY(x, z) - .05, z, 1], x, z }; }
         }
         this.gc.set(k, g);
       }
