@@ -174,6 +174,18 @@ def stool(c="d9482b"):
     return [S("redstool")]
 
 
+def dining():
+    """Table of an eatery with a stool at each end. Its back stands at the wall, the cook serves from the front (-Y); only the sauces stand on it, so that there is room for the food."""
+    top = tag(table(.9, .75, .74, "PaintedMetal#e9ecec", "Steel"), top=False)
+    sauce = soft([geo.cylinder(.035, .15, 9, 0, 1, c).move(x, .29, .74) for x, c in ((0, "Plastic#e8b52c"), (.1, "Plastic#c9302c"), (-.1, "Clay#f0ece0"))])
+    return [top[0], sauce[0], *top[1:], *sauce[1:], *[g.move(s * .64, 0, 0) for s in (-1, 1) for g in stool()]]
+
+
+def stove():
+    """The kitchen of an eatery: the cook stands in front of it."""
+    return kitchen(1.7)
+
+
 def bed(w=1.5, c="4f7fb0", post=False):
     o = [B(0, 0, .12, w, 2, .2, "Wood"), B(0, -.02, .32, w - .06, 1.92, .18, "Fabric#f2efe6"), B(0, -.35, .47, w - .02, 1.3, .06, f"Fabric#{c}").nocol(), B(0, 1.0, 0, w, .06, .95, "Wood")]
     o += soft([B(s * w / 4, .72, .5, w / 2 - .12, .36, .11, "Fabric#ffffff", .03) for s in ((-1, 1) if w > 1.2 else (0,))] + [B(a * (w / 2 - .06), b * .92, 0, .08, .08, .14, "Wood") for a in (-1, 1) for b in (-1, 1)])

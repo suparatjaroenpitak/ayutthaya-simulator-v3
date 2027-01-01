@@ -347,7 +347,7 @@ def furnish(th, R, z, h, free, low, seed):
          "hut": [(it.bed(1.1, c), 1.15, 2.06, 0), (it.table(.8, .5, .4), .8, .5, 0), (it.jar(.5), .45, .45, 0)],
          "barn": [(it.sacks(2, 2, 3), 1.7, 1.2, 1), (it.sacks(3, 1, 4), 2.5, .62, 1), (it.shelf(1.6, 1.6, 2, .5, 3, "Wood"), 1.6, .52, 1), (it.sacks(2, 1, 2), 1.7, .62, 0)],
          "goods": [(it.shelf(1.8, 1.8, seed % 8), 1.8, .4, 1), (it.counter(1.5), 1.6, .65, 0), (it.shelf(1.6, 1.8, 3), 1.6, .4, 1), (it.glasscase(1.3, 1), 1.3, .52, 0), (it.fridge(.8, True), .8, .75, 1)],
-         "food": [(it.kitchen(1.7), 1.7, .62, 0), (it.table(.9, .75, .74), .9, .75, 0), (it.fridge(.8, True), .8, .75, 1), (it.table(.9, .75, .74), .9, .75, 0)],
+         "food": [(it.stove(), 1.7, .62, 0), (it.dining(), 1.76, .8, 0), (it.fridge(.8, True), .8, .75, 1), (it.dining(), 1.76, .8, 0)],
          "terrace": [], "none": []}[th]
     taken, out = [], []
     hit = lambda a, b, e=0.: a[0] < b[1] + e and a[1] > b[0] - e and a[2] < b[3] + e and a[3] > b[2] - e  # noqa: E731

@@ -11,6 +11,18 @@ const ok = (c, m, v = '') => { if (!c) throw new Error(`${m} ${JSON.stringify(v)
 const played = async (p, s) => { const t = await p.evaluate(() => game.time); await p.waitForFunction((x) => game.time > x, t + s, { timeout: 40000 }); };
 
 const TOWN = -1831353277;                                                  // checksum of the old part of the map
+/** In the page: order, be served, eat and get up at every cart ('stall') or in every restaurant ('room'), only with the action button. */
+const eatAt = (what) => { const g = game, E = g.eat, q = g.player, bad = [], M = g.M, kinds = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; let n = 0; const step = (t) => { for (let i = 0; i < t / .1; i++) { g.time += .1; E.update(.1); g.crowd.update(.1); q.update(.1, { x: 0, z: 0 }); } };
+  const L = E.places.filter((p) => !!p.stall === (what === 'stall'));
+  for (const P of L) { const o = P.o, no = (w) => bad.push([P.i ?? P.u, o.m, Math.round(o.x), Math.round(o.z), w]); if (P.stall && !o.set) { no('no table'); continue; } q.sit = null; E.meal = null; E.guests = []; q.food = 10; q.money = 500; q.hp = 100; q.down = 0; g.crowd.peds.length = 0; for (const p of E.places) p.man = null;
+    if (P.stall) for (const k of [o.set.table, ...o.set.stools, o]) if (M.sample(M.roadD, k.x, k.z) < .5) no('on the road');
+    E.plan(P); const S0 = P.seats[0]; if (P.seats.length < 2) { no('seats ' + P.seats.length); continue; }
+    if (P.stall) go(o.x + Math.sin(o.yaw) * 1.5, o.z + Math.cos(o.yaw) * 1.5, o.yaw); else go(S0.path.at(-1).x, S0.path.at(-1).z, o.yaw); q.y = P.y + .05; E.t = 0; E.near = [P]; g.crowd.t = 0; step(.4); for (let i = 0; i < 20 && !E.man(P); i++) step(.1);
+    const a = E.action(); if (!a?.label.startsWith('สั่งอาหาร')) { no('no order ' + a?.label); continue; } a.run(); const b = document.querySelector('#panel .row button, #panel button'); if (!g.ui.isOpen || !b) { no('no menu'); continue; } b.click(); if (g.ui.isOpen) g.ui.close(); if (!E.meal) { no('not ordered'); continue; } if (!q.sit?.place) no('no seat');
+    const T = [E.action()?.label]; let reach = 9; for (let i = 0; i < 400 && E.meal?.state !== 'done' && E.meal; i++) { step(.1); const l = E.action()?.label, m = E.meal; if (l !== T.at(-1)) T.push(l); if (m?.state === 'ready') { reach = Math.hypot(m.man.x - m.s?.bowl.x, m.man.z - m.s?.bowl.z); E.action().run(); } }
+    if (q.food < 30 || T.length < 5 || !T.some((l) => /^กิน/.test(l)) || !(reach < 1.1)) no('not eaten ' + T.join() + ' ' + reach); E.rise(); if (q.sit || Math.abs(q.y - P.y) > .5) no('stuck'); n++; kinds[o.m] = (kinds[o.m] ?? 0) + 1; }
+  return { n, all: L.length, bad, kinds }; };
+
 const T = {
   async walk({ p, ev }) {
     await ev(() => { game.manual = false; });
@@ -44,15 +56,15 @@ const T = {
   async meal({ ev }) {
     await ev(() => { const g = game; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; g.crowd.vendors.clear(); });
     const r = await ev(() => { const g = game, E = g.eat, q = g.player, out = [], D2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-      const L = [E.places.find((P) => P.stall && P.kind === 'noodle' && P.o.set), E.places.find((P) => P.stall && P.kind === 'roti' && P.o.set), ...['shop3', 'shopwood', 'shop4'].map((m) => E.places.find((P) => P.o.m === m))];
+      const L = [E.places.find((P) => P.stall && P.kind === 'noodle' && P.o.set), E.places.find((P) => P.stall && P.kind === 'roti' && P.o.set), ...['shop3', 'shopwood', 'shop4', 'h37'].map((m) => E.places.find((P) => P.o.m === m))];
       for (const P of L) { if (!P) { out.push(null); continue; }
-        const o = P.o, c = Math.cos(o.yaw), s = Math.sin(o.yaw), u = P.stall ? 0 : P.u - .2, v = P.stall ? 1.5 : 2.9; go(o.x + u * c + v * s, o.z - u * s + v * c, o.yaw); q.y = (P.stall ? o.y : o.y + .16) + .05; E.t = 0; run(.7); g.crowd.warm = false; for (let i = 0; i < 60 && !E.man(P); i++) run(.1);
+        const o = P.o, c = Math.cos(o.yaw), s = Math.sin(o.yaw), u = P.stall ? 0 : P.u - .2, v = P.stall ? 1.5 : 2.9, h = P.house && E.plan(P).seats[0].path.at(-1); go(h ? h.x : o.x + u * c + v * s, h ? h.z : o.z - u * s + v * c, o.yaw); q.y = E.plan(P).y + .05; E.t = 0; run(.7); g.crowd.warm = false; for (let i = 0; i < 60 && !E.man(P); i++) run(.1);
         q.money = 500; q.food = 20; const a = g.jobs.action(), e = { m: o.m, label: a?.label, seats: E.plan(P).seats.length, seen: [], clips: new Set() }; out.push(e); if (!a) continue;
         a.run(); const b = [...document.querySelectorAll('#panel button')].find((x) => x.dataset.b); e.open = g.ui.isOpen; b?.click(); e.paid = 500 - q.money; e.closed = !g.ui.isOpen; e.sat = !!q.sit; const M1 = E.man(P); e.near = 9;
         for (let i = 0; i < 500 && E.meal && E.meal.state !== 'done'; i++) { g.step(.1); const st = E.meal?.state; if (st === 'ready') { const a = E.action(); e.eat = a.label; a.run(); } if (st && e.seen.at(-1) !== st) { if (st === 'eat') e.reach = D2(M1, E.meal.s?.bowl ?? q); e.seen.push(st); } e.clips.add(M1.clip); e.pc = q.clip; if (i % 60 === 9) g.render(.01); }
         e.clips = [...e.clips]; e.food = q.food; e.end = g.jobs.action()?.label; run(6); e.back = D2(M1, P.cook) < .1 && M1.state === 'work'; g.key('KeyE'); if (g.ui.isOpen) g.ui.close(); const at = { x: q.x, z: q.z }; run(.5, { z: 1 }); run(.2); e.up = !q.sit; e.free = D2(q, at) > .3; }
       return out; });
-    for (const e of r) ok(e && /^สั่งอาหาร/.test(e.label) && e.seats >= 3 && e.open && e.closed && e.paid >= 35 && e.sat && e.seen.join() === 'cook,bring,ready,eat,done' && /^กิน/.test(e.eat) && ['Cook', 'Carry', 'Serve', 'Walk'].every((c) => e.clips.includes(c)) && e.reach < 1.05 && e.food > 40 && e.back && e.up && e.free, 'served', e);
+    for (const e of r) ok(e && /^สั่งอาหาร/.test(e.label) && e.seats >= (e.m === 'h37' ? 2 : 3) && e.open && e.closed && e.paid >= 35 && e.sat && e.seen.join() === 'cook,bring,ready,eat,done' && /^กิน/.test(e.eat) && ['Cook', 'Carry', 'Serve', 'Walk'].every((c) => e.clips.includes(c)) && e.reach < 1.05 && e.food > 40 && e.back && e.up && e.free, 'served', e);
   },
   async chairs({ ev }) {
     await ev(() => { const g = game; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; g.crowd.vendors.clear(); });
@@ -70,14 +82,11 @@ const T = {
   },
   /** Every food cart of the town: a table with stools, and with nothing but the action button from ordering to the last bite. */
   async stalls({ ev }) {
-    const r = await ev(() => { const g = game, E = g.eat, q = g.player, bad = [], M = g.M; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; let n = 0; const step = (t) => { for (let i = 0; i < t / .1; i++) { g.time += .1; E.update(.1); g.crowd.update(.1); q.update(.1, { x: 0, z: 0 }); } };
-      for (const P of E.places.filter((p) => p.stall)) { const o = P.o, no = (w) => bad.push([P.i, o.m, w]); if (!o.set) { no('no table'); continue; } q.sit = null; E.meal = null; E.guests = []; q.food = 10; q.money = 500; q.hp = 100; q.down = 0;
-        for (const k of [o.set.table, ...o.set.stools, o]) if (M.sample(M.roadD, k.x, k.z) < .5) no('on the road');
-        go(o.x + Math.sin(o.yaw) * 1.5, o.z + Math.cos(o.yaw) * 1.5, o.yaw); q.y = o.y + .05; E.t = 0; E.near = [P]; g.crowd.t = 0; step(.4); for (let i = 0; i < 20 && !E.man(P); i++) step(.1);
-        const a = E.action(); if (!a?.label.startsWith('สั่งอาหาร')) { no('no order ' + a?.label); continue; } a.run(); const b = document.querySelector('#panel .row button, #panel button'); if (!g.ui.isOpen || !b) { no('no menu'); continue; } b.click(); if (g.ui.isOpen) g.ui.close(); if (!E.meal) { no('not ordered'); continue; } if (!q.sit?.place) no('no seat');
-        const L = [E.action()?.label]; for (let i = 0; i < 300 && E.meal?.state !== 'done' && E.meal; i++) { step(.1); const l = E.action()?.label; if (l !== L.at(-1)) L.push(l); if (E.meal?.state === 'ready') E.action().run(); } const w = L.map((l) => l.slice(0, 4)).join('|');
-        if (q.food < 30 || L.length < 5 || !L.some((l) => /^กิน/.test(l))) no('not eaten ' + L.join()); E.rise(); if (q.sit || Math.abs(q.y - o.y) > .5) no('stuck'); n++; void w; } return { n, all: M.stalls.length, bad }; });
-    ok(r.n === r.all && r.n > 110 && !r.bad.length, 'every cart serves at its table', [r.n, r.all, r.bad.slice(0, 12)]);
+    const r = await ev(eatAt, 'stall'); ok(r.n === r.all && r.n > 110 && !r.bad.length, 'every cart serves at its table', [r.n, r.all, r.bad.slice(0, 12)]);
+  },
+  /** The same in every restaurant of the town: shop-houses and houses with an eatery. */
+  async eateries({ ev }) {
+    const r = await ev(eatAt, 'room'); ok(r.n === r.all && !r.bad.length && ['h31', 'h35', 'h37', 'h39', 'shop3', 'shop4', 'shopwood'].every((m) => r.kinds[m]), 'every restaurant serves at its table', [r.n, r.all, r.kinds, r.bad.slice(0, 12)]);
   },
   async beds({ ev }) {
     const c = await ev(() => { const g = game, E = g.eat, q = g.player, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; g.crowd.vendors.clear();

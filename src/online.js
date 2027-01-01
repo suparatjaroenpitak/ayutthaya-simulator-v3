@@ -37,13 +37,13 @@ class Other {
 
   look(v) { [this.man.kind, this.man.shirt] = looks(v); }
 
-  /** p = "x,z,y,yaw,clip,rate" or "x,z,y,yaw,=kind,speed,steer,colour". Nothing in it is trusted. */
+  /** p = "x,z,y,yaw,clip,rate", with ",0,dish:state" behind it while there is a meal (see told in eat.js), or "x,z,y,yaw,=kind,speed,steer,colour". Nothing in it is trusted. */
   add(p, now) {
     if (typeof p !== 'string') return;
     const a = p.split(','), [x, z, y, yaw] = a.map(Number);
     if (![x, z, y, yaw].every(Number.isFinite)) return;
     const s = { t: now, x: clamp(x, -2500, 2500), z: clamp(z, -2500, 2500), y: clamp(y, -5, 120), yaw: wrap(yaw), v: clamp(+a[5] || 0, -80, 80), st: clamp(+a[6] || 0, -1, 1) }, k = String(a[4]);
-    if (k[0] === '=') { if (!Object.hasOwn(FLEET, k.slice(1)) || !A.models[k.slice(1)]) return; s.car = k.slice(1); s.c = clamp(parseInt(a[7], 36) || 0, 0, 0xffffff); } else s.clip = Object.hasOwn(A.clips, k) ? k : 'Idle';
+    if (k[0] === '=') { if (!Object.hasOwn(FLEET, k.slice(1)) || !A.models[k.slice(1)]) return; s.car = k.slice(1); s.c = clamp(parseInt(a[7], 36) || 0, 0, 0xffffff); } else { s.clip = Object.hasOwn(A.clips, k) ? k : 'Idle'; if (/^[a-zA-Z]{2,8}:[cbred]$/.test(a[7] ?? '')) s.e = a[7]; }
     const l = this.q[this.q.length - 1];
     if (l && (Math.hypot(l.x - s.x, l.z - s.z) > 60 || l.car !== s.car)) this.q = [];      // moved far away or changed vehicle: no sliding
     else if (l && now - l.t > CALM * 1.5) this.q.push({ ...l, t: now - SEND });            // stood still until now
@@ -73,7 +73,7 @@ class Other {
       if (m.clip === man.clip && BLOW.test(m.clip) && m.v !== man.rate) { man.t = 0; man.last = man.clip; }                                // the same blow once more
       man.play(m.clip, m.v || 1);
     }
-    this.man.tick(dt);
+    this.man.tick(dt); this.e = m.car ? '' : m.e ?? '';
     this.x = x; this.z = z; this.y = y;
   }
 }
@@ -304,7 +304,7 @@ export class Online {
 
   state() {
     const p = this.g.player, c = p.car, o = c ?? p, r = (v, k = 10) => Math.round(v * k) / k, a = [r(o.x), r(o.z), r(o.y, 20), r(wrap(o.yaw), 50)];
-    if (c) a.push('=' + c.kind, r(c.v), r(c.steer, 20), c.c.reduce((n, v) => n * 256 + Math.round(Math.sqrt(clamp(v, 0, 1)) * 255), 0).toString(36)); else a.push(p.clip, r(p.rate));
+    if (c) a.push('=' + c.kind, r(c.v), r(c.steer, 20), c.c.reduce((n, v) => n * 256 + Math.round(Math.sqrt(clamp(v, 0, 1)) * 255), 0).toString(36)); else { a.push(p.clip, r(p.rate)); const e = this.g.eat?.told; if (e) a.push(0, e); }
     return a.join(',');
   }
 

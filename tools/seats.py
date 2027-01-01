@@ -1,6 +1,7 @@
 """Where people can sit and lie in the buildings: chairs, sofas, benches and beds that are part of the furniture mesh.
 Builds the base geometry again with the same dice, finds those pieces in it and writes public/assets/seats.json:
 {model: [[kind, x, y, z, yaw, width, height], ...]} in the axes of the game, y = floor under the piece, yaw = the way a sitter faces.
+Eateries: `dining` is a table with a stool at each end, `stove` the kitchen; both face the side where the cook stands, see eat.js.
 In a bed the head lies at the end behind (-yaw). Props that stand on their own (stools, rattan chairs) are in `slots` already.
 python tools/seats.py            after every change of furniture in interiors.py, housekit.py, houses.py or make_world.py"""
 import json
@@ -13,7 +14,7 @@ import interiors as it  # noqa: E402
 import paths  # noqa: E402
 from pack import Pack, flat  # noqa: E402
 
-KINDS = {"chair": (it, 1, .42), "sofa": (it, 1, .08), "pew": (it, 1, .4), "bed": (it, 3, .12), "lounge": (housekit, 2, .12)}      # which part is the back (or the headboard); underside of the first part
+KINDS = {"chair": (it, 1, .42), "sofa": (it, 1, .08), "pew": (it, 1, .4), "bed": (it, 3, .12), "lounge": (housekit, 2, .12), "dining": (it, 1, .7), "stove": (it, 7, 0)}      # which part is the back (or the headboard); underside of the first part
 
 
 def mark(kind, mod, back, low):

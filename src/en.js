@@ -832,6 +832,7 @@ export default {
   "เข้าห้อง": "Join",
   "ร้านโรตีสายไหม": "Roti Sai Mai Shop",
   "ร้านกาแฟโบราณ": "Old-style Coffee Shop",
+  "ร้านอาหารตามสั่ง": "Cook-to-order Restaurant",
   "สั่งอาหาร": "Order food",
   "สั่งอาหาร · {0}": "Order food · {0}",
   "ลุกขึ้น": "Get up",
