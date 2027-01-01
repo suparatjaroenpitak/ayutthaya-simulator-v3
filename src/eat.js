@@ -1,11 +1,12 @@
-// Food stalls and restaurants: order, pay, sit down, the cook makes it and brings it to the table, and the player eats it. And every stool, chair and bench can be sat on.
+// Food stalls and restaurants: order, pay, sit down, the cook makes it and brings it to the table, and the player eats it. And every stool, chair, sofa and bench can be sat on,
+// every bed and sofa can be lain on.
 import { A } from './assets.js';
 import { Person, turn } from './actors.js';
 import * as M from './map.js';
 import { vary } from './people.js';
 import { clamp, lerp, mat, wrap } from './util.js';
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), KINDS = ['man', 'man_cap', 'woman', 'woman_skirt'], ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 // m = what stands on the table, left = what is left of it, tool = what it is eaten with; food, energy and hp are what it is good for
 const NOODLES = { m: 'noodles', left: 'bowl_left', tool: 'chopsticks' }, RICE = { m: 'ricedish', left: 'plate_left', tool: 'spoon' }, ROTI = { m: 'roti', left: 'plate_left', tool: 'rotiroll' };
 const DISH = {
@@ -18,6 +19,8 @@ const KIND = { noodle: { n: 'ร้านก๋วยเตี๋ยวเรื
 const UNITS = { shop3: [[-6, 'noodle'], [2, 'roti']], shopwood: [[-6, 'noodle'], [2, 'roti']], shop4: [[2, 'cafe']] };
 // h = height of the seat; at = places on it [right, forward]; back = it has a front
 const SEAT = { redstool: { h: .449 }, woodstool: { h: .452 }, stump: { h: .45 }, bench: { h: .45, back: true, at: [[-.45, .04], [.45, .04]] }, rattanchair: { h: .43, back: true, at: [[0, .05]] }, campchair: { h: .42, back: true, at: [[0, .03]] } };
+// the same for furniture that is part of a building (A.seats): f = how far in front of the middle people sit
+const FIX = { chair: { f: .03 }, pew: { f: .05 }, sofa: { f: .0 }, lounge: { f: .0 } };
 const SAT = .45, BITES = 4, BITE = 2.4, TABLE = .74;
 const world = (o, x, z) => { const c = Math.cos(o.yaw), s = Math.sin(o.yaw); return { x: o.x + x * c + z * s, z: o.z - x * s + z * c }; };
 const joint = (p, b, x = 0, y = 0, z = 0) => { const J = A.joints[b], q = [...ONE]; q[12] = J[0] + x; q[13] = J[1] + y; q[14] = J[2] + z; const m = p.held(b, q); return [m[12], m[13], m[14]]; };
@@ -31,7 +34,7 @@ function along(a, b) {
 
 export class Eat {
   constructor(g) {
-    this.g = g; this.meal = null; this.t = 0; this.menus = KIND;
+    this.g = g; this.meal = null; this.t = 0; this.menus = KIND; this.guests = [];
     this.places = M.stalls.map((o, i) => ({ o, i, stall: true, kind: o.m === 'cart0' ? 'noodle' : 'roti' }));
     for (const o of M.items) for (const [u, kind] of UNITS[o.m] ?? []) this.places.push({ o, u, kind });
   }
@@ -73,7 +76,7 @@ export class Eat {
     return null;
   }
 
-  taken(s) { const L = this.g.online.others; if (L) for (const o of L.values()) if (o.man && o.in && dist(o.man, s) < .35 && Math.abs(o.man.y - s.y) < 1) return true; return false; }
+  taken(s) { if (this.guests.some((q) => q.state === 'rest' && dist(q.seat, s) < .35 && Math.abs(q.seat.y - s.y) < .6)) return true; const L = this.g.online.others; if (L) for (const o of L.values()) if (o.man && o.in && dist(o.man, s) < .35 && Math.abs(o.man.y - s.y) < 1) return true; return false; }
 
   free(P) { const p = this.g.player; return this.plan(P).seats.filter((s) => s.alive() && !this.taken(s)).sort((a, b) => dist(a, p) - dist(b, p))[0]; }
 
@@ -89,9 +92,32 @@ export class Eat {
         if (d < m && !this.taken(s) && g.coins.reach(p, { ...w, y: q.y + .3 }, 1.2)) { m = d; b = s; }
       }
     }
+    // chairs, sofas and beds that belong to the building
+    if (p.y > -1) for (const h of g.world.close(p.x, p.z)) if (A.seats[h.m] && !h.gone && !g.phys.damaged.has(h)) for (const s of this.fixed(h)) {
+      if (Math.abs(s.y - p.y) > .6) continue;
+      const c = Math.cos(s.by), n = Math.sin(s.by), dx = p.x - s.bx, dz = p.z - s.bz, u = Math.abs(dx * c - dz * n), v = Math.abs(dx * n + dz * c);
+      const d = Math.hypot(Math.max(0, u - s.w / 2), Math.max(0, v - (s.lie ? 1 : s.bed ? .4 : .22))) + .3 + dist(s, p) * .05;            // the edge counts: a bed is big
+      if (d < m && !this.taken(s) && g.coins.reach(p, { x: s.x, z: s.z, y: s.y + s.h + .15 }, 2)) { m = d; b = s; }
+    }
     // at the table of a stall people face the food
     if (b) for (const P of this.near ?? []) for (const s of this.plan(P).seats) if (dist(s, b) < .2 && Math.abs(s.y - b.y) < .4) return s;
     return b;
+  }
+
+  /** Places on the furniture that is part of a building. */
+  fixed(o) {
+    if (o.fix?.m === o.m) return o.fix.L;
+    const L = [], alive = () => !o.gone && !this.g.phys.damaged.has(o);
+    for (const [k, x, y, z, yaw, w, h] of A.seats[o.m] ?? []) {
+      const at = world(o, x, z), q = { ...at, yaw: o.yaw + yaw }, base = { y: o.y + y, h, yaw: q.yaw, alive, bx: at.x, bz: at.z, by: q.yaw, w };
+      if (k === 'bed') for (const a of w > 1.2 ? [-w / 4, w / 4] : [0]) L.push({ ...base, ...world(q, a, .02), lie: 'Rest' });
+      else {
+        // on a sofa for two or more there is room to lie, the head on one arm
+        const n = k === 'chair' ? 1 : Math.max(1, Math.floor((w - .3) / .62)), bed = (k === 'sofa' || k === 'lounge') && w > 1.55 ? { ...base, ...world(q, w / 2 - .8, .0), yaw: q.yaw - Math.PI / 2, lie: 'Lounge' } : null;
+        for (let i = 0; i < n; i++) L.push({ ...base, ...world(q, (i - (n - 1) / 2) * .62, FIX[k].f), bed });
+      }
+    }
+    o.fix = { m: o.m, L }; return L;
   }
 
   action() {
@@ -100,6 +126,7 @@ export class Eat {
     if (p.sit) {
       const P = p.sit.place;
       if (!this.meal && P && this.whole(P) && this.man(P)) return { label: 'สั่งอาหาร', run: () => this.menu(P) };
+      if (!this.meal && p.sit.bed && !p.sit.lie && !this.taken(p.sit.bed)) return { label: 'นอนบนโซฟา', run: () => this.lie(p.sit.bed) };
       return { label: this.meal ? ({ cook: 'รออาหาร · ลุกขึ้น', bring: 'อาหารกำลังมา · ลุกขึ้น', eat: 'กำลังกิน · ลุกขึ้น' })[this.meal.state] ?? 'ลุกขึ้น' : 'ลุกขึ้น', run: () => this.rise() };
     }
     if (this.meal) return null;
@@ -109,7 +136,7 @@ export class Eat {
   }
 
   /** Only when there is nothing more important to do here. */
-  rest() { const p = this.g.player; if (p.car || p.down > 0 || p.sit || p.swimming || p.air) return null; const s = this.chair(p); return s && { label: 'นั่ง', run: () => this.sit(s) }; }
+  rest() { const p = this.g.player; if (p.car || p.down > 0 || p.sit || p.swimming || p.air) return null; const s = this.chair(p); return s && { label: s.lie ? 'นอนบนเตียง' : 'นั่ง', run: () => this.sit(s) }; }
 
   menu(P) {
     const g = this.g, p = g.player, K = KIND[P.kind], s = p.sit ?? this.free(P);
@@ -135,6 +162,9 @@ export class Eat {
     p.sit = { ...s, from: { x: p.x, y: p.y, z: p.z, yaw: p.yaw }, in: 0 }; p.speed = 0; p.busy = .2; p.reloadT = 0; p.prop = null; this.moved = 0;
   }
 
+  /** From sitting on a sofa to lying on it. */
+  lie(b) { const p = this.g.player, f = p.sit.from; p.sit = { ...b, from: { x: p.x, y: p.y, z: p.z, yaw: p.yaw }, up0: f, in: 0 }; this.moved = 0; }
+
   /** Get up: beside the chair, where there is room. */
   rise() {
     const g = this.g, p = g.player, s = p.sit, m = this.meal;
@@ -142,6 +172,7 @@ export class Eat {
     p.sit = null; p.busy = 0;
     if (m) { if (m.state === 'cook' || m.state === 'bring') this.refund('ยกเลิกแล้ว ได้เงินคืน'); else { if (m.state === 'eat') g.ui.toast('ลุกก่อนกินหมด'); this.meal = null; } }
     if (s.up || dist(p, s) > 1) return;
+    if (s.lie) { Object.assign(p, s.up0 ?? s.from); return; }                       // where the player came from there is room
     const fits = (q) => { const w = { ...q }; g.phys.walls(w, .34, s.y + .5, s.y + 1.7); if (dist(w, q) > .04 || Math.abs(g.phys.floor(q.x, q.z, s.y + .1, .5) - s.y) > .35) return false; for (const o of g.world.postsNear(q.x, q.z, .26)) { void o; return false; } return true; };
     for (const r of [.6, .8]) for (const a of s.place ? [Math.PI, 2.2, -2.2, 1.57, -1.57] : [0, .7, -.7, 1.57, -1.57, Math.PI]) { const q = { x: s.x + Math.sin(s.yaw + a) * r, z: s.z + Math.cos(s.yaw + a) * r }; if (fits(q)) { p.x = q.x; p.z = q.z; p.y = s.y; return; } }
     Object.assign(p, { x: s.from.x, y: s.from.y, z: s.from.z });
@@ -157,11 +188,11 @@ export class Eat {
     p.busy = .2; p.speed = 0; p.air = false; p.vy = 0;
     const eating = this.meal?.state === 'eat';
     if (s.in < 1) {
-      s.in = Math.min(1, s.in + dt / .55); const u = s.in * s.in * (3 - 2 * s.in);
+      s.in = Math.min(1, s.in + dt / (s.lie ? .9 : .55)); const u = s.in * s.in * (3 - 2 * s.in);
       p.x = lerp(s.from.x, s.x, u); p.z = lerp(s.from.z, s.z, u); p.yaw = s.from.yaw + wrap(s.yaw - s.from.yaw) * u; p.y = lerp(s.from.y, this.seatY(s, T), u);
     } else { p.x = s.x; p.z = s.z; p.yaw = s.yaw; p.y = this.seatY(s, T); }
-    p.play(s.up ? 'EatUp' : eating ? 'Eat' : 'Sit');
-    p.energy = Math.min(100, p.energy + dt * .5); p.stamina = clamp(p.stamina + 12 * dt, 0, 100);
+    p.play(s.lie ? (s.in < .4 && !s.up0 ? 'Sit' : s.lie) : s.up ? 'EatUp' : eating ? 'Eat' : 'Sit');
+    p.energy = Math.min(100, p.energy + dt * (s.lie ? 2 : .5)); if (s.lie && s.in >= 1) p.hp = Math.min(100, p.hp + dt * .7); p.stamina = clamp(p.stamina + 12 * dt, 0, 100);
     // moving gets up, but not by accident from a meal that has been paid for
     this.moved = Math.hypot(I.x, I.z) > .35 ? this.moved + dt : 0;
     const busy = this.meal && this.meal.state !== 'done';
@@ -170,7 +201,7 @@ export class Eat {
     return !!p.sit;
   }
 
-  seatY(s, T) { return s.up ? s.y : s.y + s.h - SAT * T; }
+  seatY(s, T) { return s.lie ? s.y + s.h : s.up ? s.y : s.y + s.h - SAT * T; }
 
   update(dt) {
     const g = this.g, p = g.player;
@@ -186,6 +217,7 @@ export class Eat {
       for (const P of this.places) if (P.man && dist(P.cook, p) > 70) { const m = P.man; g.crowd.peds = g.crowd.peds.filter((q) => q !== m); P.man = null; }
     }
     for (const P of this.near ?? []) { const q = P.stall ? g.crowd.vendors.get(P.i) : P.man; if (q?.state === 'serve') this.serve(P, q, dt); }
+    if (this.t === .5) this.visit();
     const m = this.meal; if (!m) return;
     if (m.state === 'cook' || m.state === 'bring') {
       if (m.man.state !== 'serve' || m.man.dead) { this.refund('คนขายหนีไปแล้ว ได้เงินคืน'); return; }
@@ -196,6 +228,22 @@ export class Eat {
       while (m.n < n) { m.n++; const d = m.d, a = 1 / BITES; p.food = Math.min(100, p.food + d.food * a); p.energy = Math.min(100, p.energy + d.energy * a); p.hp = Math.min(100, p.hp + d.hp * a); if (m.n % 2) g.sound.eat(); }
       if (m.t >= BITES * BITE) { m.state = 'done'; m.t = 0; g.sound.good(); g.ui.toast(`${m.d.n}หมดแล้ว อิ่มขึ้น ${m.d.food}`); if (p.sit?.up) this.rise(); if (!m.s) this.meal = null; }
     } else if (m.state === 'done' && ((m.t += dt) > 25 || !p.sit)) this.meal = null;
+  }
+
+  /** Other people sit too: guests of the food places, and some of the benches in the street. */
+  visit() {
+    const g = this.g, p = g.player, C = g.crowd, most = Math.min(5, Math.floor(C.maxPeds / 7));
+    this.guests = this.guests.filter((q) => {
+      if (q.state === 'rest' && !q.dead && dist(q, p) < 62 && q.seat.alive() && C.peds.includes(q)) return true;
+      q.keep = false; if (q.state === 'rest' && !q.dead) { if (dist(q, p) < 62) C.scare(q, p.x, p.z); else C.peds = C.peds.filter((o) => o !== q); } return false;
+    });
+    if (this.guests.length >= most) return;
+    const add = (s, pose) => {
+      if (this.guests.length >= most || dist(s, p) < 14 || dist(s, p) > 48 || !s.alive() || this.taken(s)) return;
+      const q = vary(new Person(KINDS[Math.floor(Math.random() * KINDS.length)], s.x, s.z, s.yaw)); Object.assign(q, { state: 'rest', seat: s, pose, y: this.seatY(s, q.tall), t: Math.random() * 3 }); C.peds.push(q); this.guests.push(q);
+    };
+    for (const P of this.near) if (this.whole(P) && this.man(P)) { const L = this.plan(P).seats; if (L.length > 1 && (P.o.x * 7 | 0) % 3) add(L[L.length - 1], 'Eat'); }
+    for (const o of g.world.postsNear(p.x, p.z, 48)) if (o.m === 'bench' && ((o.x * 13 + o.z * 7) | 0) % 2) { const [a, f] = SEAT.bench.at[(o.x | 0) & 1]; add({ ...world(o, a, f), y: o.y, h: SEAT.bench.h, yaw: o.yaw, alive: () => !o.gone }, 'Sit'); }
   }
 
   /** The cook: makes it, carries it to the table, puts it down, goes back. */
@@ -248,6 +296,7 @@ export class Eat {
       }
       if (m.state === 'eat' && p.sit && (p.clip === 'Eat' || p.clip === 'EatUp')) this.tools(w, p, m.d, m.s?.bowl);
     }
+    for (const q of this.guests) if (q.state === 'rest' && q.pose === 'Eat' && q.seat.bowl && dist(q, p) < 30) { const b = q.seat.bowl, K = KIND[q.seat.place.kind], d = DISH[K.L[0]]; put(d.m, b.x, b.y, b.z, q.seat.yaw); this.tools(w, q, d, b); }
     // friends who eat: what they have ordered is not told, so it is noodles
     if (g.net) for (const o of g.online.others.values()) if (o.man && o.in && !o.car && (o.man.clip === 'Eat' || o.man.clip === 'EatUp') && dist(o.man, p) < 30) {
       const q = o.man, b = { x: q.x + Math.sin(q.yaw) * .45, z: q.z + Math.cos(q.yaw) * .45, y: q.y + TABLE - SAT + SAT * q.tall };

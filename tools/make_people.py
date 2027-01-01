@@ -195,6 +195,29 @@ def table():
     O = dict(r=(-.24, -.52, .98), l=(.24, -.52, .98), lean=20, nod=12, y=.04, z=-.02)
     E = dict(r=(-.26, -.06, .84), l=(.26, -.06, .84), lean=0, nod=0, y=0, z=-.006)
     k1, k2 = dict(C, r=(-.14, -.44, 1.34), l=(.18, -.36, 1.10), nod=14, lean=6), dict(C, r=(-.14, -.46, 1.16), l=(.18, -.36, 1.10), nod=18, lean=9)
+
+    def lying(up, thigh, calf, foot, l, r, z):
+        """On the back, hips at the origin, head away from the front. l, r = places of the wrists, up = how far the shoulders are raised."""
+        fr, n = [], 4 * anim.FPS
+        for i in range(n):
+            b = math.sin(2 * math.pi * i / n)                              # breath
+            p, mv = {k: v for k, v in idle[0][0].items() if "thigh" not in k and "calf" not in k and "foot" not in k}, np.array([0, 0, z - sk.J["pelvis"][2]])
+            p["pelvis"] = rig.rot(X, -90 + up * .3)
+            for k, f in (("spine_02", .3), ("spine_03", .25), ("spine_04", .15)):
+                p[k] = rig.rot(X, up * f + (.8 * b if k == "spine_03" else 0))
+            p["neck_01"], p["head"] = rig.rot(X, 8 + up * .3), rig.rot(X, 6)
+            for s, g in (("l", 1), ("r", -1)):
+                e = 9 if s == "l" and thigh else 0                         # the knees are not exactly alike
+                p[f"thigh_{s}"], p[f"calf_{s}"], p[f"foot_{s}"] = rig.rot(Y, -g * 4) @ rig.rot(X, thigh - up * .3 + e), rig.rot(X, calf - e * 1.5), rig.rot(X, foot + e * .5)
+            for s, t, g in (("l", l, 1), ("r", r, -1)):
+                H = sk.fk(p, mv)[f"upperarm_{s}"][1]
+                U, W = anim.limb(sk, f"upperarm_{s}", f"lowerarm_{s}", f"hand_{s}", H, np.array(t, float) + (0, 0, .006 * b), (g, .1, -.25), (0, 1, 0))
+                anim.set_global(sk, p, mv, f"upperarm_{s}", U)
+                anim.set_global(sk, p, mv, f"lowerarm_{s}", W)
+                p[f"hand_{s}"] = np.eye(3)
+            fr.append((p, mv))
+        return {"frames": fr + [fr[0]], "loop": True, "speed": 0, "planted": False}
+
     return {
         "Sit": act([(0, S), (1.5, {**S, "lean": 4.5, "nod": 2}), (3, S)], True, True),
         "Eat": act([(0, dip), (.3, {**dip, "r": (-.16, -.35, .89)}), (.55, dip), (1.0, bite), (1.3, bite), (1.9, dip), (2.4, dip)], True, True),
@@ -203,6 +226,8 @@ def table():
         "Hold": act([(0, C), (1, {**C, "lean": 3}), (2, C)], True),
         "Carry": {"frames": [posed(p, mv, {**C, "z": 0}, False) for p, mv in walk], "loop": True, "speed": 1.35, "planted": True},
         "Serve": act([(0, C), (.45, D), (.6, D), (.75, O), (1.15, E)], False),
+        "Rest": lying(0, 0, 3, 34, (.06, .16, .26), (-.33, .02, .09), .125),
+        "Lounge": lying(26, -62, 116, 30, (.09, .15, .29), (-.09, .20, .30), .13),
     }
 
 

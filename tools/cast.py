@@ -575,7 +575,7 @@ def rider():
     R = rotm("Z", -48) @ rotm("Y", -6)
     fn = rigid(w_torso, (0, 0, .96))
     b.add(Part(box(c, (.190, .072, .165), .030, R, .012), (36, 12), can, fn, "Fabric", 0, 1.1, low=.5, far=.34))
-    b.add(Part(lambda u, v: (np.stack([(u - .5) * .200 * (1 - .12 * (2 * v - 1) ** 4 * (v > .5)), -.045 - .010 * np.sin(v * PI) + .035 * step(.14, 0, v), .088 - .105 * v + .018 * (2 * u - 1) ** 2 * v], -1)) @ R.T + c, (18, 12), can, fn, "Fabric", 0, 1.1, wrap=False, hint=R @ np.array([0, -1, .2]), low=.5, far=.34))
+    b.add(Part(lambda u, v, c=c: (np.stack([(u - .5) * .200 * (1 - .12 * (2 * v - 1) ** 4 * (v > .5)), -.045 - .010 * np.sin(v * PI) + .035 * step(.14, 0, v), .088 - .105 * v + .018 * (2 * u - 1) ** 2 * v], -1)) @ R.T + c, (18, 12), can, fn, "Fabric", 0, 1.1, wrap=False, hint=R @ np.array([0, -1, .2]), low=.5, far=.34))
     b.add(Part(box(c + R @ np.array([0, -.056, -.030]), (.022, .006, .034), .003, R), (10, 4), plain("#3b3226"), fn, "Leather", 0, 1., lv=1))
     b.add(Part(sweep([(-.085, -.145, .955), (-.083, -.158, .935), (-.088, -.152, .915), (-.090, -.142, .935)], .0018, closed=True), (6, 20), plain("#b9bcbe"), w_hips, "Steel", 0, .8, lv=1), *[Part(box((-.085 + x, -.152, .895), (.010, .0025, .034), .002, rotm("Y", a)), (10, 3), plain("#b0a070" if a else "#b9bcbe"), w_hips, "Steel", 0, 1., lv=1) for x, a in ((-.008, 14), (.006, -10), (0, 0))])
     # scarf

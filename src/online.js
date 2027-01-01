@@ -7,6 +7,7 @@ import CONFIG from './online.config.js';
 import { FLEET } from './fleet.js';
 import { CAST } from './people.js';
 import { BLOW } from './player.js';
+import { Pick } from './pick.js';
 import { clamp, lin, wrap } from './util.js';
 import { Voice } from './voice.js';
 import * as M from './map.js';
@@ -194,7 +195,7 @@ export class Online {
       );
     };
     await enter();
-    this.on = this.up = true;
+    this.on = this.up = true; Online.address(code);
     // The database takes a player out of the room when a connection breaks, sometimes a minute later, when a dead one is noticed while
     // a new one is at work (a phone that changes its network). Everything that is sent then is refused. So: take the place again,
     // and only give up when that is refused several times. Nothing is sent until the place is ours.
@@ -290,7 +291,7 @@ export class Online {
 
   async leave() {
     if (!this.mine) return;
-    const D = this.D, L = this.paths, taken = this.stolen;
+    const D = this.D, L = this.paths, taken = this.stolen; this.wasIn = taken ? '' : this.code; Online.address('');
     for (const f of this.off) f();
     this.off = []; this.on = false; this.mine = this.paths = this.key = this.list = null; this.stolen = false; this.falls = []; if (!this.g.net) this.at = 0;            // a game that is ending keeps its clock until the page is loaded again
     this.voice.end(); this.voice = null;
@@ -454,32 +455,40 @@ export class Online {
   /** The page is loaded again between the two kinds of game: nothing of one can leak into the other. */
   static reload(lobby) { try { if (lobby) sessionStorage.setItem(LOBBY, '1'); } catch { /* no storage: the title appears */ } location.reload(); }
 
+  /** The room of an invitation: ?room=CODE. It stays in the address while the player is in it, so loading the page again leads back to it. */
+  static get invite() { const c = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase(); return CODE.test(c) ? c : ''; }
+
+  static address(code) {
+    const q = new URLSearchParams(location.search); q.delete('room'); q.delete('openExternalBrowser'); if (code) q.set('room', code);
+    try { history.replaceState(null, '', location.pathname + (String(q) ? `?${q}` : '') + location.hash); } catch { /* the address stays as it is */ }
+  }
+
   static get asked() { try { const v = sessionStorage.getItem(LOBBY); sessionStorage.removeItem(LOBBY); return !!v; } catch { return false; } }
 
-  over(why) { const p = this.g.ui.open(`<h2>ออกจากห้องแล้ว</h2><p>${esc(why)}</p><p>ไร่และเงินออนไลน์ของคุณบันทึกไว้แล้ว</p><button data-n="lobby">กลับห้องล็อบบี้</button><button data-n="title" class="quiet">หน้าแรก</button>`); this.g.net = false; this.g.on = false; p.onclick = (e) => { const a = e.target.dataset?.n; if (a) Online.reload(a === 'lobby'); }; }
+  over(why) { const p = this.g.ui.open(`<h2>ออกจากห้องแล้ว</h2><p>${esc(why)}</p><p>ไร่และเงินออนไลน์ของคุณบันทึกไว้แล้ว</p><button data-n="lobby">กลับห้องล็อบบี้</button><button data-n="title" class="quiet">หน้าแรก</button>`); this.g.net = false; this.g.on = false; const c = this.wasIn; p.onclick = (e) => { const a = e.target.dataset?.n; if (!a) return; Online.address(a === 'lobby' ? c : ''); Online.reload(a === 'lobby'); }; }
 
   /** go() = called when the game starts, from the title screen. */
   panel(go) {
     const g = this.g, ui = g.ui, p = ui.open(''), box = p.querySelector('.box'), me = this.me;
-    let msg = '', busy = '', rooms = null, view = '', code = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 5);
+    let msg = '', busy = '', rooms = null, view = '', code = Online.invite, called = code;       // called = the room of the invitation, until it has been tried
     box.classList.add('netbox');
     const alive = () => box.isConnected, $ = (q) => box.querySelector(q), head = '<h2>เล่นออนไลน์</h2>', foot = '<p class="msg" role="status"></p>', back = '<button data-n="x" class="quiet">ปิด</button>';
     const once = (k, html) => { if (view !== k) { view = k; box.innerHTML = html(); const m = $('[data-n=mic]'); if (m) this.hold(m); } };
-    const start = () => { if (!go || g.on) return; this.begun = this.changed = this.note = null; ui.close(); this.rdy = true; this.in = true; go(); this.lastF = g.farm.pack(); this.last = this.state(); this.put({ g: true, r: true, p: this.last, f: this.lastF }); };
+    const start = () => { if (!go || g.on) return; g.pick?.play(); this.begun = this.changed = this.note = null; ui.close(); this.rdy = true; this.in = true; go(); this.lastF = g.farm.pack(); this.last = this.state(); this.put({ g: true, r: true, p: this.last, f: this.lastF }); };
     const show = () => {
       if (!alive()) return;
       if (!this.ready) { once('no', () => `${head}<p>เจ้าของเกมยังไม่ได้เปิดโหมดออนไลน์ เล่นคนเดียวได้ตามปกติ</p>${back}`); return; }
-      if (APPS.test(navigator.userAgent)) { once('app', () => `${head}<p>Google ไม่ให้เข้าสู่ระบบจากเบราว์เซอร์ในแอปแชต เปิดหน้านี้ใน Chrome หรือ Safari แล้วลองอีกครั้ง</p>${back}`); return; }
+      if (APPS.test(navigator.userAgent)) { once('app', () => `${head}<p>Google ไม่ให้เข้าสู่ระบบจากเบราว์เซอร์ในแอปแชต เปิดหน้านี้ใน Chrome หรือ Safari แล้วลองอีกครั้ง</p>${foot}${/Android/i.test(navigator.userAgent) ? '<button data-n="chrome">เปิดใน Chrome</button>' : ''}<button data-n="copy" class="quiet">คัดลอกลิงก์</button>${back}`); $('.msg').textContent = msg; return; }
       if (g.on && !g.net) { once('solo', () => `${head}<p>เกมเดี่ยวจะถูกบันทึกไว้ก่อน แล้วไปที่ห้องล็อบบี้ ไร่และเงินในโหมดออนไลน์แยกจากเกมเดี่ยว</p><button data-n="lobby">บันทึกแล้วไปล็อบบี้</button>${back}`); return; }
       if (this.on) {
-        once('room', () => `<h2>ห้อง <span class="code">${this.code}</span></h2><div class="seats"></div><p class="tip"></p>${foot}<div class="row"><button data-n="mic" class="mic">${MIC} ${g.input.touch ? 'กดค้างเพื่อพูด' : 'กดค้างหรือกด P เพื่อพูด'}</button><button data-n="share" class="quiet">คัดลอกลิงก์ชวนเพื่อน</button></div>${g.net ? '<button data-n="x">กลับเข้าเกม</button>' : '<button data-n="go"></button>'}<button data-n="leave" class="quiet">ออกจากห้อง</button>`);
+        once('room', () => `<h2>ห้อง <span class="code">${this.code}</span></h2>${g.net ? '' : `<div class="who"><label>ชื่อเล่นในเกม <input data-m="name" type="text" maxlength="16" autocomplete="off" value="${esc(me.name)}"></label><button data-n="who" class="quiet">เลือกตัวละคร</button></div>`}<div class="seats"></div><p class="tip"></p>${foot}<div class="row"><button data-n="mic" class="mic">${MIC} ${g.input.touch ? 'กดค้างเพื่อพูด' : 'กดค้างหรือกด P เพื่อพูด'}</button><button data-n="share" class="quiet">คัดลอกลิงก์ชวนเพื่อน</button></div>${g.net ? '<button data-n="x">กลับเข้าเกม</button>' : '<button data-n="go"></button>'}<button data-n="leave" class="quiet">ออกจากห้อง</button>`);
         const host = this.host, id = this.user?.uid, mine = host === id, wait = [...this.others.entries()].filter(([k, o]) => k !== host && !o.rdy && !o.in).length, V = { on: 'ได้ยินเสียง', wait: 'กำลังต่อเสียง', off: 'ต่อเสียงไม่ได้' };
         const L = [{ id, name: me.name, seat: this.seat, rdy: this.rdy, in: g.net, self: true, mic: this.voice.live }, ...[...this.others].map(([k, o]) => ({ id: k, name: o.name, seat: o.seat, rdy: o.rdy, in: o.in, mic: o.mic }))].sort((a, b) => a.seat - b.seat);
         $('.seats').innerHTML = L.map((o) => { const i = o.seat; return `<div class="seat ${o.mic ? 'mic' : ''}"><b>${o.mic ? MIC : ''}${esc(o.name)}${o.self ? ' (คุณ)' : ''}</b><small>ไร่ ${i + 1} · ${o.in ? 'อยู่ในเกม' : o.id === host ? 'หัวหน้าห้อง' : o.rdy ? 'พร้อมแล้ว' : 'ยังไม่พร้อม'}</small>${o.self ? '' : `<small>${V[this.voice.state(o.id)]}</small><button data-u="${esc(o.id)}">${this.voice.muted.has(o.id) ? 'เปิดเสียง' : 'ปิดเสียง'}</button>`}</div>`; }).join('') + (L.length < SEATS ? `<div class="seat none"><b>ว่างอีก ${SEATS - L.length} ที่</b><small>${L.length}/${SEATS} คน</small></div>` : '');
         $('.tip').textContent = g.net ? '' : this.at ? 'ห้องนี้เริ่มเล่นแล้ว เข้าไปสมทบได้เลย' : mine ? (wait ? `รอเพื่อนอีก ${wait} คนกดพร้อม` : this.others.size ? 'ทุกคนพร้อมแล้ว' : 'ส่งรหัสห้องให้เพื่อน หรือเริ่มก่อนแล้วให้เพื่อนตามมาก็ได้') : 'เกมเริ่มพร้อมกันเมื่อหัวหน้าห้องกดเริ่ม';
         const b = $('[data-n=go]'); if (b) { b.textContent = this.at ? 'เข้าเกม' : mine ? 'เริ่มเกม' : this.rdy ? 'ยกเลิกพร้อม' : 'พร้อม'; b.disabled = !this.at && mine && wait > 0; }
       } else if (!this.user) {
-        once('in', () => `${head}<p>เล่นกับเพื่อนในห้องเดียวกันได้ถึง 20 คน เกิดคนละที่ มีที่นาคนละไร่ เวลาเดินพร้อมกัน และคุยกันด้วยเสียงได้</p><p>ผู้เล่นอื่นเห็นเฉพาะชื่อเล่นที่คุณตั้ง ไม่เห็นชื่อจริงหรืออีเมล</p>${foot}<button data-n="in">เข้าสู่ระบบด้วย Google</button>${back}`);
+        once('in', () => called ? `<h2>คำชวนเข้าห้อง <span class="code">${called}</span></h2><p>เข้าสู่ระบบแล้วจะไปที่ล็อบบี้ของห้องนี้ทันที</p><div class="set"><label>ชื่อเล่นในเกม <input data-m="name" type="text" maxlength="16" autocomplete="off" value="${esc(me.name)}" placeholder="ไม่เกิน 16 ตัวอักษร"></label></div><p>ผู้เล่นอื่นเห็นเฉพาะชื่อเล่นที่คุณตั้ง ไม่เห็นชื่อจริงหรืออีเมล</p>${foot}<button data-n="in">เข้าสู่ระบบด้วย Google</button>${back}` : `${head}<p>เล่นกับเพื่อนในห้องเดียวกันได้ถึง 20 คน เกิดคนละที่ มีที่นาคนละไร่ เวลาเดินพร้อมกัน และคุยกันด้วยเสียงได้</p><p>ผู้เล่นอื่นเห็นเฉพาะชื่อเล่นที่คุณตั้ง ไม่เห็นชื่อจริงหรืออีเมล</p>${foot}<button data-n="in">เข้าสู่ระบบด้วย Google</button>${back}`);
         $('[data-n=in]').disabled = !!busy;
       } else {
         once('list', () => `<h2>ล็อบบี้</h2><p class="now" role="status"></p><div class="set"><label>ชื่อเล่นในเกม <input data-m="name" type="text" maxlength="16" autocomplete="off" value="${esc(me.name)}" placeholder="ไม่เกิน 16 ตัวอักษร"></label><label>สีเสื้อ <select data-m="shirt">${SHIRTS.map(([, t], i) => `<option value="${i}" ${i === me.shirt ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
@@ -500,13 +509,21 @@ export class Online {
       try { await count(); if (alive() && view === 'list' && !busy) show(); } catch { /* the next time */ }
     }, 15000);
     const enter = (c) => {
-      me.name = clean($('[data-m=name]').value);
-      if (!me.name) { msg = 'ตั้งชื่อเล่นก่อน'; show(); $('[data-m=name]').focus(); return; }
+      me.name = clean($('[data-m=name]')?.value ?? me.name);
+      if (!me.name) { msg = 'ตั้งชื่อเล่นก่อน'; show(); $('[data-m=name]')?.focus(); return; }
       me.kind = Math.max(0, LOOKS.findIndex((l) => l[0] === g.player.kind)); g.keep('net', { name: me.name, shirt: me.shirt, open: me.open });
       run('กำลังเข้าห้อง…', async () => { await this.join(c); [g.player.kind, g.player.shirt] = looks(lookOf(me)); });
     };
+    // an invitation leads straight to the lobby of that room; who has no name yet gets one and can change it there
+    const answer = () => {
+      const c = called; if (!c || !this.user || this.on) return false;
+      called = ''; me.name ||= `ผู้เล่น ${100 + Math.floor(Math.random() * 900)}`; view = ''; show(); enter(c); return true;
+    };
+    const look = () => { p.classList.add('hide'); new Pick(g, 'ตกลง', back2, back2); };
+    const back2 = () => { if (!alive()) return; p.classList.remove('hide'); g.paused = true; me.kind = Math.max(0, LOOKS.findIndex((l) => l[0] === g.player.kind)); if (this.on) this.put({ l: lookOf(me) }); show(); };
+    const named = (v) => { const n = clean(v); if (!n || n === me.name) return; me.name = n; if (!this.on) return; g.keep('net', { name: n, shirt: me.shirt, open: me.open }); this.put({ n }); if (this.list) this.D.set(this.list, (this.at ? 1 : 0) + n).catch(() => {}); show(); };
     this.changed = show; this.note = (t) => { msg = t; show(); }; this.begun = () => { if (alive() && !busy) start(); };
-    p.onchange = (e) => { const k = e.target.dataset.m; if (k === 'name') me.name = clean(e.target.value); else if (k === 'shirt') me.shirt = +e.target.value; else if (k === 'open') me.open = e.target.checked; };
+    p.onchange = (e) => { const k = e.target.dataset.m; if (k === 'name') named(e.target.value); else if (k === 'shirt') me.shirt = +e.target.value; else if (k === 'open') me.open = e.target.checked; };
     p.oninput = (e) => { if (e.target.dataset.m === 'code') code = e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
     p.onclick = async (e) => {
       const b = e.target.closest('button'), a = b?.dataset.n;
@@ -515,16 +532,19 @@ export class Online {
       if (b.dataset.c) { enter(b.dataset.c); return; }
       if (a === 'x') { this.changed = this.note = this.begun = null; ui.close(); if (!this.on && this.D && !this.mine) this.D.goOffline(this.db); }
       if (a === 'lobby') { g.save(); Online.reload(true); }
-      if (a === 'in' && this.U) run('รอการยืนยันจากหน้าต่าง Google…', async () => { await this.signIn(); await count(); });
+      if (a === 'in' && this.U) run('รอการยืนยันจากหน้าต่าง Google…', async () => { await this.signIn(); await count(); }).then(answer);
+      if (a === 'who') look();
+      if (a === 'chrome') location.href = `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=${location.protocol.slice(0, -1)};package=com.android.chrome;end`;
+      if (a === 'copy') { try { await navigator.clipboard.writeText(location.href); msg = 'คัดลอกลิงก์แล้ว'; } catch { msg = location.href; } show(); }
       if (a === 'out') run('กำลังออกจากระบบ…', () => this.signOut());
       if (a === 'again') run('กำลังโหลด…', count);
       if (a === 'new') enter();
       if (a === 'code') enter(code || ' ');
       if (a === 'leave') { if (g.net) { g.save(); await this.leave(); Online.reload(true); } else run('กำลังออก…', async () => { await this.leave(); await count(); }); }
-      if (a === 'share') { const u = `${location.origin}${location.pathname}?room=${this.code}`; try { await navigator.clipboard.writeText(u); msg = 'คัดลอกลิงก์แล้ว ส่งให้เพื่อนได้เลย'; } catch { msg = u; } show(); }
+      if (a === 'share') { const u = `${location.origin}${location.pathname}?room=${this.code}&openExternalBrowser=1`; if (g.input.touch && navigator.share) { try { await navigator.share({ title: 'Ayutthaya simulator', text: `มาเล่นด้วยกันในห้อง ${this.code}`, url: u }); } catch { /* closed again */ } return; } try { await navigator.clipboard.writeText(u); msg = 'คัดลอกลิงก์แล้ว ส่งให้เพื่อนได้เลย'; } catch { msg = u; } show(); }
       if (a === 'go') { if (this.at) start(); else if (this.host === this.user.uid) this.put({ a: this.D.serverTimestamp() }); else { this.rdy = !this.rdy; this.put({ r: this.rdy }); show(); } }
     };
     p.onkeydown = (e) => { if (e.key !== 'Enter') return; const k = e.target.dataset.m; if (k === 'code') { e.preventDefault(); $('[data-n=code]')?.click(); } };
-    if (this.ready && !this.on && !(g.on && !g.net)) run('กำลังเชื่อมต่อ…', async () => { await this.load(); await count(); }); else show();
+    if (this.ready && !this.on && !(g.on && !g.net)) run('กำลังเชื่อมต่อ…', async () => { await this.load(); await count(); }).then(answer); else show();
   }
 }

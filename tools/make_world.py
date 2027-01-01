@@ -463,7 +463,7 @@ def station():
     m = "PaintedWood#e8d6a6"
     o += shell(W, D, 4, .2, m, fr, fr, [("w", 3, .9, 1.6, 1.7)], [("w", 3, .9, 1.6, 1.7)], .5, trim="PaintedWood#7a2f22", frame="PaintedWood#7a2f22")
     o += [B(0, 0, 4.42, 29.8, 8.8, .07, "PaintedWood#efe6cc").nocol()] + part(-6, -4.28, 8.56, 3.9, [(3.6, 1.4)], m, 90, .5) + part(6, -4.28, 8.56, 3.9, [(3.6, 1.4)], m, 90, .5) + put(it.counter(3, "7a2f22"), -4.4, 2.4, .5) + put(it.soft([B(0, 0, 0, 3, .04, 1.1, "PaintedMetal#23314f")]), -4.2, 4.2, 2.2)
-    o += [g for a in (-13, -10.5, -8) for b in (-2.4, 2.4) for g in put([B(0, 0, .4, 1.9, .5, .06, "Wood"), B(0, .24, .5, 1.9, .05, .5, "Wood")] + it.legs(1.9, .5, .4, .07), a, b, .5)] + [g for i in range(2) for g in put(it.desk(1.4), 9 + 3 * i, -2.4, .5) + put(it.chair(), 9 + 3 * i, -3.1, .5, 180)]
+    o += [g for a in (-13, -10.5, -8) for b in (-2.4, 2.4) for g in put(it.pew(), a, b, .5)] + [g for i in range(2) for g in put(it.desk(1.4), 9 + 3 * i, -2.4, .5) + put(it.chair(), 9 + 3 * i, -3.1, .5, 180)]
     o += [g for i in range(3) for g in put(it.books(1.5, 1.9, i), 8.4 + 1.8 * i, 4, .5)] + [g for a in (-11, -4, 4, 11) for g in put(it.lamp(3.9, 1.6), a, 0, .5)] + put(it.plant(), 5, -3.4, .5)
     room(0, 0, .5)
     room(-10.5, 0, .5)

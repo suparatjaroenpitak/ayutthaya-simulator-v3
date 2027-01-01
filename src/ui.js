@@ -60,7 +60,7 @@ export class Ui {
     L.onclick = (e) => { const l = e.target.dataset.l, a = e.target.dataset.a; if (l && l !== LANG) choose(l); if (!a) return; const start = (cont, net) => { L.remove(); this.q('#hud').classList.remove('hide'); this.g.begin(cont, net); }, title = () => L.classList.remove('hide');
       if (a === 'lobby') { this.g.online.panel(() => start(true, true)); return; }
       L.classList.add('hide'); new Pick(this.g, a === 'net' ? 'ต่อไป' : 'เข้าเกม', a === 'net' ? () => { title(); this.g.online.panel(() => start(true, true)); } : () => start(a === 'go'), title); };
-    if (Online.asked) L.onclick({ target: { dataset: { a: 'lobby' } } });
+    if (Online.asked || Online.invite) L.onclick({ target: { dataset: { a: 'lobby' } } });
   }
 
   drawMap() {                                                     // whole map once, 1 px = 2.5 m

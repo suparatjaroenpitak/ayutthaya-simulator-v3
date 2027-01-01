@@ -24,6 +24,7 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
     await p.evaluate(([email, name]) => { const o = game.online; o.signIn = async () => { await o.U.signInWithCredential(o.auth, o.U.GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name }))); o.user = o.auth.currentUser; }; }, [mail, name]);
     await p.click('[data-n=in]'); await p.waitForSelector('[data-n=new]:not([disabled])', { timeout: 20000 });
   };
+  const google = (p, mail, name) => p.evaluate(([email, name]) => { const o = game.online; o.signIn = async () => { await o.U.signInWithCredential(o.auth, o.U.GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name }))); o.user = o.auth.currentUser; }; }, [mail, name]);
   const quiet = (p) => p.evaluate(() => { while (game.ui.talking) game.ui.nextTalk(); });
   const admin = async (q = '') => (await fetch(`${DB}/${q}.json?${NS}`, { headers: { Authorization: 'Bearer owner' } })).json();
   /** A player without a browser: only an account and its requests. */
@@ -132,12 +133,20 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
     await b.click('[data-n=again]'); await b.click(`[data-c="${code}"]`); await b.waitForFunction('document.querySelector("[data-n=go]")?.textContent === "เข้าเกม"', null, { timeout: 15000 }); await b.click('[data-n=go]'); await b.waitForFunction('game.on && game.net');
     ok(await b.evaluate(() => game.player.money === 7777 && game.farm.tiles[0].g < 3), 'joining a running game with the saved farm');
     // second window with the same account
-    const a2 = await a.context().newPage(); await a2.goto(`${URL}&room=${code}`); await light(a2); await a2.click('[data-a=net]'); await a2.click('[data-a=play]'); await a2.waitForSelector('[data-n=code]:not([disabled])', { timeout: 20000 });
-    ok(await a2.inputValue('[data-m=code]') === code, 'the link carries the code, still signed in'); await a2.click('[data-n=code]'); await a.waitForFunction('!game.online.on && document.querySelector("[data-n=lobby]")', null, { timeout: 15000 }); await a2.waitForFunction('game.online.on'); ok(true, 'a second window takes over from the first');
+    const a2 = await a.context().newPage(); await a2.goto(`${URL}&room=${code}`); await light(a2);
+    await a2.waitForFunction((c) => game.online.on && game.online.code === c && document.querySelector('.seats .seat') && !game.on, code, { timeout: 20000 }); ok(await a2.textContent('[data-n=go]') === 'เข้าเกม', 'the link leads into the lobby of that room, still signed in'); await a.waitForFunction('!game.online.on && document.querySelector("[data-n=lobby]")', null, { timeout: 15000 }); await a2.waitForFunction('game.online.on'); ok(true, 'a second window takes over from the first');
+    // somebody new with the link: signs in and stands in the same lobby, picks a name and a person there
+    const n = await open(); await n.goto(`${URL}&room=${code}&openExternalBrowser=1`); await light(n); await n.waitForSelector('[data-n=in]:not([disabled])', { timeout: 20000 }); ok((await n.textContent('.box')).includes(code) && !await n.$('[data-n=new]'), 'an invitation shows its room'); await shot(n, 'invite');
+    await google(n, 'n@example.com', 'Real Name N'); await n.click('[data-n=in]'); await n.waitForFunction((c) => game.online.on && game.online.code === c && document.querySelectorAll('.seat:not(.none)').length === 3, code, { timeout: 20000 });
+    ok(await n.evaluate(() => /^ผู้เล่น \d{3}$/.test(game.online.me.name) && new URLSearchParams(location.search).get('room') === game.online.code && !location.search.includes('openExternal')), 'and leads into its lobby', await n.evaluate(() => [game.online.me.name, location.search])); await shot(n, 'guest');
+    await n.fill('[data-m=name]', 'น้องใหม่'); await n.press('[data-m=name]', 'Tab'); await n.click('[data-n=who]'); await n.waitForSelector('#pick'); await n.click('#pick .faces button[data-i="4"]'); await n.click('#pick [data-a=play]'); await n.waitForSelector('[data-n=go]');
+    await b.waitForFunction(() => [...game.online.others.values()].some((o) => o.name === 'น้องใหม่'), null, { timeout: 8000 });
+    ok(await n.evaluate(() => game.player.kind) === await b.evaluate(() => [...game.online.others.values()].find((o) => o.name === 'น้องใหม่').man.kind), 'name and person chosen in the lobby reach the others'); await n.reload(); await light(n); await n.waitForFunction((c) => game.online.on && game.online.code === c && document.querySelector('.seats'), code, { timeout: 20000 }); ok(true, 'loading the page again leads back to the lobby');
+    await n.click('[data-n=leave]'); await n.waitForSelector('[data-n=new]:not([disabled])', { timeout: 15000 }); ok(!(await n.evaluate(() => location.search)).includes('room='), 'leaving forgets the room'); await n.goto(`${URL}&room=ZZZZZ`); await light(n); await n.waitForFunction('document.querySelector(".msg")?.textContent.includes("ไม่พบห้อง")', null, { timeout: 20000 }); ok(true, 'an invitation to a room that is gone is told'); await n.evaluate(() => game.online.signOut()); await n.close();
     await a2.close(); await b.waitForFunction('game.online.others.size === 0', null, { timeout: 15000 }); ok(true, 'closing the page removes the player');
     await b.evaluate(() => game.online.signOut()); await b.waitForTimeout(500); ok(await admin() === null, 'nothing is left behind', await admin());
     ok(!errs.length, 'no browser errors', errs.slice(0, 3)); console.log('PASS online');
-  } catch (e) { bad = 1; console.log(`FAIL online: ${String(e.message).slice(0, 900)}`, errs.slice(0, 3)); if (process.env.SHOTS) for (const [i, b] of B.entries()) await b.contexts()[0].pages()[0].screenshot({ path: path.join(process.env.SHOTS, `fail${i}.png`) }).catch(() => {}); }
+  } catch (e) { bad = 1; console.log(`FAIL online: ${String(e.message).slice(0, 900)}`, errs.slice(0, 3)); if (process.env.SHOTS) for (const [i, b] of B.entries()) await b.contexts()[0].pages()[0]?.screenshot({ path: path.join(process.env.SHOTS, `fail${i}.png`) })?.catch(() => {}); }
   for (const b of B) await b.close();
   sv.kill(); process.exit(bad);
 })();

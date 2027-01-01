@@ -166,6 +166,10 @@ def chair(c="8a5a34"):
     return soft([B(0, 0, .42, .42, .42, .04, m), B(0, .2, .5, .42, .035, .42, m)] + legs(.42, .42, .42, .04, m))
 
 
+def pew(w=1.9):
+    return [B(0, 0, .4, w, .5, .06, "Wood"), B(0, .24, .5, w, .05, .5, "Wood")] + legs(w, .5, .4, .07)
+
+
 def stool(c="d9482b"):
     return [S("redstool")]
 
