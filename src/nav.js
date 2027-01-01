@@ -6,7 +6,7 @@ import * as M from './map.js';
 import { clamp, lerp, wrap } from './util.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), COUNT = 22, GAP = 6;
-const COLOR = { job: '#f2b705', farm: '#f2b705', gang: '#ff5a45', way: '#d565c8' };
+const COLOR = { job: '#f2b705', farm: '#f2b705', sell: '#f2b705', gang: '#ff5a45', way: '#d565c8' };
 const NAME = { 'ยุ้งข้าว': 'barn', 'กระดานใบสั่งซื้อ': 'board', 'โรงสี': 'mill', 'ตลาด': 'market', 'บ้านไร่': 'home' };
 export const metres = (d) => (d < 1000 ? `${Math.max(10, Math.round(d / 10) * 10)} ม.` : `${(d / 1000).toFixed(1)} กม.`);
 const wet = (a, b) => { const l = dist(a, b), n = Math.ceil(l / 6); for (let i = 1; i < n; i++) if (M.sample(M.water, lerp(a.x, b.x, i / n), lerp(a.z, b.z, i / n)) < 1) return true; return false; };
@@ -24,7 +24,8 @@ export class Nav {
     const g = this.g, P = g.farm.place, L = [], f = g.farm, o = f.order;
     if (g.jobs.mark) L.push({ k: 'job', ...g.jobs.mark, t: g.jobs.text });
     const m = f.mark ?? (o ? { ...P.barn, r: 5 } : null);
-    if (m) L.push({ k: 'farm', ...m, t: f.quest && !f.on && !(o && dist(m, o) < 1) ? `คุยกับ${Object.values(f.folk).find((q) => dist(q, m) < 1)?.name ?? 'คนในเรื่อง'}` : o && dist(m, o) < 1 ? `ส่งของให้${o.who}` : Object.entries(NAME).find(([, k]) => dist(P[k], m) < 6)?.[0] ?? 'แปลงนา' });
+    if (m) L.push({ k: 'farm', ...m, t: m.t ? m.t : f.quest && !f.on && !(o && dist(m, o) < 1) ? `คุยกับ${Object.values(f.folk).find((q) => dist(q, m) < 1)?.name ?? 'คนในเรื่อง'}` : o && dist(m, o) < 1 ? `ส่งของให้${o.who}` : Object.entries(NAME).find(([, k]) => dist(P[k], m) < 6)?.[0] ?? 'แปลงนา' });
+    const s = f.goal; if (s) L.push({ k: 'sell', ...s });
     const d = g.gang.mark;
     if (d) L.push({ k: 'gang', ...d, t: g.gang.bounty ? 'หมายจับ' : g.gang.now ?? 'คดี' });
     if (g.way) L.push({ k: 'way', ...g.way, r: 14, t: 'หมุด' });

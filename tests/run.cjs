@@ -223,6 +223,21 @@ const T = {
     const seen = []; for (let i = 0; i < 4; i++) { const v = await ev(() => { game.ui.tm = game.nav.t = 0; run(.1); return [game.nav.off ? 'off' : game.nav.to?.k, !document.querySelector('#nav').classList.contains('hide'), game.nav.text?.h]; }); ok(v[1] && v[2], 'sign', v); seen.push(v[0]); await p.keyboard.press('KeyN'); }
     ok(seen.includes('off') && seen.includes('farm') && seen.includes('gang'), 'change target', seen);
   },
+  /** The selling quests: the navigator shows the way to the market as soon as there is rice, wherever it lies, and every step before that. */
+  async sellnav({ ev }) {
+    const r = await ev(() => {
+      const g = game, F = g.farm, N = g.nav, q = g.player, P = F.place, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.gang.q = 99; F.q = 4; F.on = true; F.prog = {}; F.order = null; for (const k in F.store) F.store[k] = 0; for (const k in F.seeds) F.seeds[k] = 0; N.off = false;
+      const T = F.tiles.filter((t) => t.p.own), all = (v) => T.forEach((t) => Object.assign(t, { till: true, c: null, g: 0, w: 1, f: 0 }, v)), c = g.vehicles.find((v) => v.own && v.kind === 'tuktuk'), D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+      const see = (k) => { N.focus = 'farm'; N.t = 0; N.update(0); g.ui.tm = 0; g.ui.update(.05); const m = F.mark, at = D(m, P.market) < 1 ? 'market' : D(m, P.mill) < 1 ? 'mill' : D(m, P.barn) < 1 ? 'barn' : D(m, P.home) < 1 ? 'home' : D(m, c) < 1 ? 'car' : 'field'; o[k] = [at, N.to.t, N.options().some((x) => x.k === 'sell' && D(x, P.market) < 1), document.querySelector('#quest').innerText.includes(N.to.t)]; };
+      go(P.home.x + 3, P.home.z); Object.assign(c, { x: P.barn.x + 5, z: P.barn.z + 4 }); c.cargo = {};
+      all({ till: false }); see('none'); F.seeds.rice = 12; F.seed = 'rice'; see('till'); all({}); see('plant'); all({ c: 'rice', w: 0 }); see('dry'); all({ c: 'rice' }); see('wait'); all({ c: 'rice', g: 99 }); see('ripe'); F.store.paddy = 8; see('paddy'); F.store.paddy = 0; c.cargo = { paddy: 8 }; q.x = c.x + 2; q.z = c.z; see('tomill'); c.cargo = { rice: 4 }; see('loaded');
+      N.t = 0; N.update(0); o.path = [!!N.path, N.left > 1000]; q.x += 300; see('far'); q.x -= 300; c.cargo = {}; F.store.rice = 4; see('store'); F.store.rice = 0;
+      const w = new g.Vehicle('pickup', q.x + 4, q.z + 4, 0); w.cargo = { rice: 4 }; g.vehicles.push(w); see('borrowed'); o.at = D(F.mark, w); o.saved = F.save().store.rice; q.enter(w); see('driving'); w.x = q.x = P.market.x + 3; w.z = q.z = P.market.z + 3; q.leave(); q.x = P.market.x; q.z = P.market.z; see('there'); g.jobs.action().run(); while (g.ui.talking) g.ui.nextTalk(); [...document.querySelectorAll('#panel li')].find((l) => /ข้าวสาร/.test(l.innerText)).querySelectorAll('button')[1].click(); o.done = [F.q, F.on]; return o;
+    });
+    const at = { none: 'mill', till: 'field', plant: 'field', dry: 'field', wait: 'home', ripe: 'field', paddy: 'barn', tomill: 'mill', loaded: 'market', far: 'car', store: 'barn', borrowed: 'field', driving: 'market', there: 'market' };
+    const bad = Object.keys(at).filter((k) => r[k][0] !== at[k] || !r[k][1] || !r[k][3] || r[k][2] === (at[k] === 'market'));
+    ok(!bad.length && r.path[0] && r.path[1] && r.saved === 4 && r.at < 1 && r.done[0] === 5, 'the way to the market', [bad, r]);
+  },
   async destroy({ ev }) {
     const r = await ev(async () => { await game.A.late; game.police.spawn = () => {}; const seen = {}, bad = []; for (const o of game.M.items) { if (!game.M.isBuilding(o.m) || seen[o.m]) continue; seen[o.m] = 1; const s = game.M; void s; game.player.hp = 100; game.player.down = 0; const L = game.destroy.state(o), n0 = L.left; if (game.destroy.unsupported(L).length) bad.push([o.m, 'falls by itself']); for (let i = 0; i < 40 && L.left > n0 * .3; i++) { const a = i * 2.4, k = L.L.filter((c) => L.alive[c.i])[0]; if (!k) break; const c = Math.cos(o.yaw), q = Math.sin(o.yaw); void a; game.destroy.hit(o.x + k.c[0] * c + k.c[2] * q, o.y + k.c[1], o.z - k.c[0] * q + k.c[2] * c, 4.6, 2.6); } if (L.left > n0 * .3) bad.push([o.m, L.left, n0]); } run(3); return { kinds: Object.keys(seen).length, bad, bodies: game.destroy.bodies.length }; });
     ok(r.kinds >= 24 && !r.bad.length && r.bodies <= 170, 'some buildings cannot be destroyed', r);

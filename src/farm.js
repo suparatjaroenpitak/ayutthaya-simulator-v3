@@ -221,6 +221,33 @@ export class Farm {
     g.ui.talk(d.name, [d.idle[Math.floor(Math.random() * d.idle.length)]], k === 'heng' ? () => this.sellPanel('mill') : k === 'noi' ? () => this.sellPanel('market') : k === 'yai' ? () => this.boardPanel() : k === 'chat' ? () => g.gang.shop() : k === 'dao' && !g.gang.quest ? () => g.gang.bountyPanel() : null);
   }
 
+  /** Where the goods K are, and the way to take them to the place at: {x, z, r, t: what to do there}. null = there are none. min = fewer than that are of no use. */
+  haul(K, at, t, min = 1) {
+    const g = this.g, p = g.player, has = (c) => K.some((k) => (c[k] ?? 0) >= min), L = g.vehicles.filter((c) => c.cargo && has(c.cargo) && !c.dead && !c.sunk && (!c.driver || c === p.car)), n = K.length > 1 ? 'ผลไม้' : GOODS[K[0]].name;
+    const c = L.includes(p.car) ? p.car : L.sort((a, b) => dist(a, p) - dist(b, p))[0];
+    if (c) return c === p.car || c === this.cart() || dist(c, at) < 20 ? { x: at.x, z: at.z, r: 6, t } : { x: c.x, z: c.z, r: 3, t: `ไปที่รถที่บรรทุก${n}` };      // also a car that was parked far away
+    return has(this.store) ? { x: this.place.barn.x, z: this.place.barn.z, r: 5, t: `ขน${n}ขึ้นรถที่ยุ้ง` } : null;
+  }
+
+  /** Nothing in stock: the next thing to do on the field until there is some of K. */
+  grow(K) {
+    const pl = this.g.player, P = this.place, ours = (k) => K.includes(CROPS[k].good), n = K.length > 1 ? 'ผลไม้' : CROPS[Object.keys(CROPS).find(ours)].name;
+    const at = (f, t) => { let b = null, m = 1e9; for (const q of this.tiles) if (q.p.own && f(q)) { const d = dist(q, pl); if (d < m) { m = d; b = q; } } return b && { x: b.x, z: b.z, r: 1.7, t }; }, mine = (q) => q.c && ours(q.c);
+    const now = at((q) => mine(q) && this.ripe(q), `เก็บเกี่ยว${n}ที่สุกแล้ว`) ?? (this.up.pump ? null : at((q) => mine(q) && q.w < .45, `รดน้ำ${n}`));
+    if (now) return now;
+    if (this.tiles.some((q) => q.p.own && mine(q))) return { x: P.home.x, z: P.home.z, r: 2, t: `นอนรอให้${n}สุก` };
+    const s = Object.keys(CROPS).find((k) => ours(k) && this.seeds[k] > 0);
+    if (!s) return { x: P.mill.x, z: P.mill.z, r: 5, t: `ซื้อพันธุ์${n}ที่โรงสี` };
+    return at((q) => q.till && !q.c, `${this.seed === s ? '' : 'เลือกพันธุ์แล้ว'}ปลูก${CROPS[s].name}`) ?? at((q) => !q.till, `ไถดินเพื่อปลูก${n}`) ?? { x: P.home.x, z: P.home.z, r: 2, t: 'นอนรอให้พืชในแปลงสุก' };
+  }
+
+  /** The market or the mill of a selling quest while there is still something else to do first: a second target of the navigator. */
+  get goal() {
+    const o = this.on && !this.order && this.quest?.go[this.goals().findIndex((q) => q.v < q.n)], m = this.mark; if (!o?.e?.startsWith('sell') || !m) return null;
+    const mill = o.e === 'sell:paddy', at = mill ? this.place.mill : this.place.market;
+    return dist(at, m) < 1 ? null : { x: at.x, z: at.z, r: 6, t: mill ? 'โรงสี' : 'ตลาดเจ้าพรหม' };
+  }
+
   /** Where the ring stands */
   get mark() {
     const q = this.quest, P = this.place, pl = this.g.player, r = (p, n = 3) => ({ x: p.x, z: p.z, r: n });
@@ -228,15 +255,18 @@ export class Farm {
     if (!q) return null;
     if (!this.on) return r(this.folk[q.by], 1.6);
     const i = this.goals().findIndex((o) => o.v < o.n), o = q.go[i] ?? q.go[0], e = o.e ?? o.is, near = (f) => { let b = null, m = 1e9; for (const t of this.tiles) if (t.p.own && f(t)) { const d = dist(t, pl); if (d < m) { m = d; b = t; } } return b; };
-    const c = this.cart()?.cargo ?? {}, tile = (f) => { const t = near(f); return t ? r(t, 1.7) : null; };
+    const tile = (f) => { const t = near(f); return t ? r(t, 1.7) : null; };
     if (e === 'till') return tile((t) => !t.till);
     if (e.startsWith('plant')) return sum(e === 'plant:tree' ? { a: this.seeds.ban + this.seeds.mango + this.seeds.durian } : { a: this.seeds[e.slice(6)] }) ? tile((t) => !t.c && t.till) ?? tile((t) => !t.till) : r(P.mill, 5);
     if (e === 'water') return tile((t) => t.c && t.w < .45) ?? tile((t) => !t.c);
     if (e === 'fert') return this.fert ? tile((t) => t.c && !t.f) ?? tile((t) => !t.c) : r(P.mill, 5);
-    if (e.startsWith('harvest')) return tile((t) => this.ripe(t)) ?? r(P.home, 2);
+    if (e.startsWith('harvest')) return this.grow([CROPS[e.slice(8)].good]);
     if (e === 'load') return r(P.barn, 5);
-    if (e === 'mill') return (c.paddy ?? 0) > 1 || (c.rice ?? 0) > 0 ? r(P.mill, 5) : this.store.paddy > 1 ? r(P.barn, 5) : tile((t) => this.ripe(t)) ?? r(P.home, 2);
-    if (e.startsWith('sell')) { const k = e.slice(5), K = k === 'tree' ? TREE : [k], at = k === 'paddy' ? P.mill : P.market; return K.some((s) => c[s]) ? r(at, 6) : K.some((s) => this.store[s]) ? r(P.barn, 5) : tile((t) => this.ripe(t) && K.includes(CROPS[t.c].good)) ?? (k === 'rice' && (c.paddy || this.store.paddy) ? r(c.paddy ? P.mill : P.barn, 5) : r(P.home, 2)); }
+    if (e === 'mill') return this.haul(['paddy'], P.mill, 'สีข้าวที่โรงสี', 2) ?? this.grow(['paddy']);
+    if (e.startsWith('sell')) {
+      const k = e.slice(5), K = k === 'tree' ? TREE : [k], n = k === 'tree' ? 'ผลไม้' : GOODS[k].name;
+      return this.haul(K, k === 'paddy' ? P.mill : P.market, `ขาย${n}ที่${k === 'paddy' ? 'โรงสี' : 'ตลาดเจ้าพรหม'}`) ?? (k === 'rice' ? this.haul(['paddy'], P.mill, 'สีข้าวเป็นข้าวสารที่โรงสี', 2) ?? this.grow(['paddy']) : this.grow(K));
+    }
     if (e === 'order') return r(P.board, 2.4);
     if (e === 'plots') { const s = M.plots.find((p) => !p.own); return s && r({ x: s.x, z: s.z + 4 }, 2); }
     if (e === 'paid' || e === 'machine') return r(P.mill, 5);
@@ -248,7 +278,7 @@ export class Farm {
     if (o && (this.cart()?.cargo?.[o.k] ?? 0) >= o.n) return `<b>ส่ง${GOODS[o.k].name} ${o.n} ${GOODS[o.k].unit}</b><br>${o.who} · ${o.at}`;
     if (!q) return o ? `<b>ใบสั่งซื้อ</b><br>${GOODS[o.k].name} ${o.n} ${GOODS[o.k].unit} ให้${o.who}` : '';
     if (!this.on) return `<b>${q.t}</b><br>คุยกับ${FOLK[q.by].name}`;
-    return `<b>${q.t}</b>${this.goals().map((g) => `<br>${g.v >= g.n ? '✓' : '·'} ${g.t}${g.n > 1 ? ` ${g.v.toLocaleString('th-TH')}/${g.n.toLocaleString('th-TH')}` : ''}`).join('')}`;
+    return `<b>${q.t}</b>${this.goals().map((g) => `<br>${g.v >= g.n ? '✓' : '·'} ${g.t}${g.n > 1 ? ` ${g.v.toLocaleString('th-TH')}/${g.n.toLocaleString('th-TH')}` : ''}`).join('')}${this.mark?.t ? `<br><i>➜ ${this.mark.t}</i>` : ''}`;
   }
 
   get wealth() { const own = M.plots.filter((p) => p.own).length; let v = this.g.player.money - this.debt + own * 1400; for (const k in this.up) v += UPS[k].cost * .8; for (let i = 1; i <= this.house; i++) v += HOUSES[i].cost; for (const k in this.store) v += this.store[k] * GOODS[k].price * .7; return v; }
@@ -322,7 +352,7 @@ export class Farm {
   // ---------------------------------------------------------------- save
   save() {
     const st = { ...this.store };
-    for (const c of this.g.vehicles) if (c.own && c.cargo) for (const k in c.cargo) st[k] += c.cargo[k];
+    for (const c of this.g.vehicles) if (c.cargo && !c.dead) for (const k in c.cargo) st[k] += c.cargo[k];
     return { own: M.plots.map((p) => +p.own), tiles: this.tiles.map((t) => (t.till ? [t.c ? Object.keys(CROPS).indexOf(t.c) + 1 : 0, +t.g.toFixed(2), +t.w.toFixed(2), t.f] : 0)), store: st, seeds: this.seeds, fert: this.fert, seed: this.seed, debt: this.debt, up: this.up, house: this.house, q: this.q, on: this.on, prog: this.prog, sold: this.sold, orders: this.orders, order: this.order?.id, stats: this.stats, fed: this.fed };
   }
 
