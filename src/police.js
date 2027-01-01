@@ -1,4 +1,4 @@
-// Crime and police. No shooting: officers chase what they can see, look around where they saw the player last, and arrest when they stay close.
+// Crime and police. Officers do not shoot: they chase what they can see, look around where they saw the player last, and arrest when they stay close.
 import { nearestRoad, Person, Vehicle, turn } from './actors.js';
 import * as M from './map.js';
 import { clamp, wrap } from './util.js';
@@ -44,6 +44,7 @@ export class Police {
       m.tick(dt);
       const L = this.last ?? p, dx = L.x - m.x, dz = L.z - m.z, d = Math.hypot(dx, dz) || 1, near = Math.hypot(p.x - m.x, p.z - m.z);
       if (m.dead) m.gone ||= (m.goneT -= dt) < 0;
+      if (m.stun > 0) { m.stun -= dt; continue; }                                  // hit by a bullet: stops for a moment
       if (m.downT > 0) { m.downT -= dt; if (m.clip === 'Fall' && m.done()) m.play('Lie'); continue; }
       if (S && !this.lost && !p.car && d < 45) {
         m.puff = ((m.puff ?? 0) + dt) % 12;                                       // out of breath now and then
@@ -66,9 +67,37 @@ export class Police {
     if (!(m.downT > 0)) this.knock(m.x, m.z);
     m.hp -= n;
     if (m.hp > 0) return;
-    m.dead = true; m.downT = 1e9; m.goneT = 25; this.g.crime(.8, m.x, m.z); this.g.reward(m);
+    m.dead = true; m.downT = 1e9; m.goneT = 25; this.g.crime(.8, m.x, m.z); this.g.coins.spill(m);
     if (m.car && !m.car.driver) { m.car.cop = false; m.car.ai = null; }                 // nobody comes back to this car
   }
+
+  /** A bullet: the officer staggers, bleeds, stays on his feet so that the next one hits too, and falls for good at the end. */
+  shot(m, n, d) {
+    if (m.dead) return;
+    const g = this.g, last = m.hp - n <= 0;
+    g.ui.hitmark(); g.blood.hit(m, n / 90, d);
+    g.crime(m.wounded ? .15 : 1.2, m.x, m.z); m.wounded = true;
+    if (!last) { m.hp -= n; if (!(m.downT > 0)) { m.stun = .4; m.play('Fear', 1.4); } return; }
+    if (!(m.downT > 0)) { m.yaw = Math.atan2(-d.x, -d.z); m.play('Fall', 1.2); }
+    m.downT = 1e9; this.hurt(m, n);
+  }
+
+  /** A bullet into a police car, h metres above the road: through the windows it finds the driver; the others make him get out. */
+  fired(c, n, d, h) {
+    const m = c.driver; if (!m || m === this.g.player) return;
+    c.out = true;
+    if (h < .75) return;
+    const last = m.hp - n * .8 <= 0;
+    if (last) this.leave(c);
+    m.x = last ? m.x : c.x; m.z = last ? m.z : c.z; m.y = c.y;
+    this.shot(m, n * .8, d);
+  }
+
+  /** The player blew up the car: the officer lies beside it. */
+  thrown(c, m) { c.driver = m; this.leave(c); m.downT = 1e9; m.play('Fall', 1.2); this.hurt(m, 1e3); }
+
+  /** The driver stands beside the car. */
+  leave(c) { const m = c.driver, p = { x: c.x - Math.cos(c.yaw) * 1.6, z: c.z + Math.sin(c.yaw) * 1.6 }; this.g.phys.walls(p, .35, c.y + .5, c.y + 1.6); c.driver = null; m.car = c; m.x = p.x; m.z = p.z; m.y = c.y; m.play('Run'); this.men.push(m); return m; }
 
   /** The player floors an officer. */
   knock(x, z) { for (const m of this.men) if (!(m.downT > 0) && Math.hypot(m.x - x, m.z - z) < 1.5) { m.downT = 10; m.play('Fall', 1.2); this.g.blood.hit(m, .4, { x: 0, z: 0 }); this.g.crime(1.2, x, z); } }
@@ -109,9 +138,9 @@ export class Police {
     if (!S) { c.ai.want = 11; c.calm = (c.calm ?? 0) + dt; if (c.driver) g.crowd.drive(c, dt); if (c.calm > 12) c.cop = d < 90; return; }
     c.calm = 0; c.ai.want = TOP[S];
     if (!c.driver) { c.drive(dt, 0, 0, true); return; }
-    if (!p.car && d < 15) {                                       // get out and run
+    if (!p.car && (d < 15 || (c.out && d < 42))) {                                       // get out and run
       c.drive(dt, 0, 0, true);
-      if (Math.abs(c.v) < 1.5) { const m = c.driver; c.driver = null; m.car = c; m.x = c.x + Math.cos(c.yaw) * -1.6; m.z = c.z + Math.sin(c.yaw) * 1.6; m.y = c.y; m.play('Run'); this.men.push(m); }
+      if (Math.abs(c.v) < 1.5) this.leave(c);
       return;
     }
     if (d < 55) {

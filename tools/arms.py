@@ -1182,5 +1182,9 @@ def add(P):
         L = k.len
         P.add(name, lambda fn=fn: fn().o, "tool", l1=(.022 * L, .32), l2=(.07 * L, .14), reach=.22, gun=no, muzzle=round(-k.y(k.x1), 3), up=round(k.z(k.up or UP[name]), 3), trig=[round(-k.y((TRIG.get(name) or k.trig)[0]), 4), round(k.z((TRIG.get(name) or k.trig)[1]), 4)])
     t = things
+    # a tin of cartridges: lies where somebody lost it
+    shell = lambda x, y, z: [t.cyl(.011, .05, x, y, z, BRS, n(8, 20)), g0.lathe([(0, 0), (.0098, 0), (.0085, .010), (.004, .019), (0, .021)], n(8, 20), CUP).move(x, y, z + .05)]   # noqa: E731
+    P.add("ammobox", lambda: [t.bx(0, 0, 0, .27, .17, .115, OLI, .008), t.bx(0, 0, .018, .276, .176, .010, OLI, .003), t.bx(0, 0, .095, .278, .178, .012, OLI, .003), t.bx(0, -.0865, .035, .15, .004, .042, "PaintedWood#e8c34a", .001), t.bx(0, 0, .113, .25, .15, .006, DRK, .002),
+                              *[q for i in range(7) for j in range(4) for q in shell(-.099 + .033 * i, -.051 + .034 * j, .117)], *[t.bx(s * .143, 0, .05, .012, .07, .014, STL, .003) for s in (-1, 1)]], "tool", l1=(.006, .4), l2=(.02, .2), reach=.3)
     P.add("gunboard", lambda: [t.bx(0, 0, 0, 5.5, .03, 2.36, "Wood#4a3322"), *[t.bx(0, -.018, .02 + .1 * i, 5.44, .012, .088, "Wood#6b4a30", .003) for i in range(23)], *[t.bx(s * 2.75, -.01, -.03, .07, .07, 2.42, "Wood#3a2617", .006) for s in (-1, 1)],
                                *[t.bx(0, -.01, z, 5.57, .07, .07, "Wood#3a2617", .006) for z in (-.05, 2.34)], *[t.cyl(.007, .05, x, -.02, z, "Steel#a8acb0", n(8, 16), None, "Y").move(0, -.05, 0) for x in np.linspace(-2.5, 2.5, 21) for z in (.57, 1.17, 1.77)]], "tool", l1=(.02, .6), l2=(.3, .5), reach=.4)

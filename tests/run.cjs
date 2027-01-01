@@ -249,6 +249,36 @@ const T = {
     const a = await ev(() => { run(.2); return [game.heat, game.player.money, game.police.cars.length, game.losing, game.jobs.seen.size]; });
     ok(a[0] === 0 && Math.abs(a[1] - (m0 + 100 * a[4]) * .9) <= 10 * a[4] + 1 && a[2] === 0 && !a[3], 'arrest', [m0, ...a]);
   },
+  /** Officers can be shot, on foot and behind the wheel, by mouse and with the help of the touch screen; the dead lose a gun, cartridges and coins. */
+  async cops({ p, ev }) {
+    await p.waitForFunction(() => !game.A.models.ammobox.wait);
+    const r = await ev(() => {
+      const g = game, q = g.player, P = g.police, C = g.coins, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; P.spawn = () => {}; const n = g.near(700, -188), e = g.M.along(n.e, 20), y = Math.atan2(e[2], e[3]); go(e[0], e[1], y); run(.3);
+      const at = (d) => [q.x + Math.sin(y) * d, q.z + Math.cos(y) * d], arm = (k) => { Object.assign(q.guns[k], { own: true, mag: g.GUNS[k].mag }); q.ammo[k] = 60; q.take(q.toolOf(k)); q.reloadT = q.gunT = 0; }, face = (x, yy, z) => { q.hp = 100; g.cam.yaw = Math.atan2(x - q.x, z - q.z); g.cam.pitch = Math.atan2(q.y + 1.6 - yy, Math.hypot(x - q.x, z - q.z)); run(.05, { aim: true }); const c = g.cam.c.position; g.cam.yaw = Math.atan2(x - c.x, z - c.z); g.cam.pitch = Math.atan2(c.y - yy, Math.hypot(x - c.x, z - c.z)); g.cam.update(.02); g.cam.c.updateMatrixWorld(); };
+      const officer = (d) => { const [x, z] = at(d), m = new g.Person('officer', x, z, y + Math.PI); m.y = q.y; m.car = new g.Vehicle('police', x + 30, z, 0); m.car.cop = true; P.men.push(m); return m; };
+      const kill = (k, aimAt, dead, touch) => { arm(k); g.input.touch = touch; let i = 0; for (; i < 60 && !dead(); i++) { q.gunT = q.reloadT = 0; q.guns[k].mag = 5; q.arrest = P.arrest = 0; face(...aimAt()); q.attack ? 0 : 0; g.fire(k); run(.15, { aim: true }); } g.input.touch = false; return i; };
+      // one bullet: he stays on his feet, bleeds and stops; then he falls for good
+      o.shots = {}; for (const [k, touch] of [['pistol', false], ['ak47', false], ['shotgun', false], ['pistol', true]]) { g.heat = 1.4; P.men = []; C.drops = []; const m = officer(7), h0 = m.hp; arm(k); face(m.x, m.y + 1.2, m.z); g.fire(k); const first = [m.hp < h0, m.dead ? 'dead' : m.clip, m.stun > 0]; const i = kill(k, () => [m.x, m.y + (touch ? 1.6 : 1.2), m.z], () => m.dead, touch); run(3); o.shots[k + touch] = [...first, i + 1, m.dead, m.clip, C.drops.map((l) => l.k).sort().join()]; }
+      // the driver in the police car
+      g.heat = 2.4; P.men = []; C.drops = []; const [x, z] = at(16), c = new g.Vehicle('police', x, z, y + Math.PI); c.driver = new g.Person('officer', x, z); c.cop = true; c.ai = { want: 0, e: n.e, s: 30, dir: 1 }; g.vehicles.push(c); P.cars = [c]; const D = c.driver, go0 = P.chase; P.chase = () => {}; c.v = 0;
+      o.drv = [kill('ak47', () => [c.x, c.y + 1.15, c.z], () => D.dead), D.dead, c.driver, c.cop, P.men.includes(D), +Math.hypot(D.x - c.x, D.z - c.z).toFixed(1)]; P.chase = go0; c.ai = null; g.vehicles.length = 0; P.cars = [];
+      // the lost things: on the ground, near, picked up with one press
+      const L = C.drops, f = L.map((l) => +(l.y - q.y).toFixed(2)); o.near = L.every((l) => Math.hypot(l.x - D.x, l.z - D.z) < 2); o.flat = Math.max(...f.map(Math.abs)) < .4; o.kinds = L.map((l) => l.k).join();
+      g.heat = 0; P.men = []; q.guns.pistol.own = false; q.guns.pistol.mag = 0; q.take(0); const a = [q.money, q.ammo.pistol]; let cash = L.filter((l) => l.k === 'coin').reduce((s, l) => s + l.n, 0), am = L.find((l) => l.k === 'ammo').n; o.label = []; for (let i = 0; i < 9 && C.drops.length; i++) { const l = C.drops[0]; q.x = l.x; q.z = l.z; o.label.push(g.jobs.action()?.label); g.key('KeyE'); }
+      o.got = [q.money - a[0] === cash, q.ammo.pistol - a[1] === am, q.guns.pistol.own, q.guns.pistol.mag === g.GUNS.pistol.mag, C.drops.length, cash];
+      const m = new g.Person('officer', q.x, q.z + 2); m.y = q.y; C.spill(m); q.x -= 9; const a1 = q.ammo.pistol; const dr = C.drops, own = dr.find((l) => l.k === 'gun'); C.grab([own]); o.second = q.ammo.pistol - a1; run(.2); const left = C.drops.length; C.drops.forEach((l) => { l.t = .1; }); run(.3); o.old = [left, C.drops.length];
+      // a police car blown up by the player: the officer inside dies and loses the same things
+      P.men = []; C.drops = []; g.heat = 1.4; { const [x, z] = at(40), c = new g.Vehicle('police', x, z, y); c.driver = new g.Person('officer', x, z); c.cop = true; c.ai = { want: 0, e: n.e, s: 50, dir: 1 }; g.vehicles.push(c); P.cars = [c]; P.chase = () => {}; for (let i = 0; i < 6 && !(c.dead > 0); i++) g.explode(x + 1, c.y + 1, z, 1); for (let i = 0; i < 40 && c.dead > 0; i++) { q.hp = 100; run(.5); } P.chase = go0; o.boom = [c.dead, P.men.length && P.men[0].dead, C.drops.map((l) => l.k).sort().join()]; g.vehicles.length = 0; P.clear(); g.heat = 0; }
+      // the officer of the story cannot be shot
+      const k = g.farm.folk.dao, hp = k.hp; o.folk = (() => { const P0 = [q.x, q.z]; q.x = k.x; q.z = k.z + 5; q.y = k.y; arm('pistol'); const w = g.trace({ x: k.x, y: k.y + 1.2, z: k.z + 1.5 }, { x: 0, y: 0, z: -1 }, 20); [q.x, q.z] = P0; return [w.kind, k.hp === hp]; })();
+      return o;
+    });
+    const S = Object.values(r.shots), want = /^ammo(,coin){2,4},gun$/;
+    ok(S.every((v) => v[0] && v[4] && v[5] === 'Lie' && want.test(v[6]) && v[3] < 12) && r.shots.pistolfalse[1] === 'Fear' && r.shots.pistolfalse[2], 'officers on foot', r);
+    ok(r.drv[1] && !r.drv[2] && !r.drv[3] && r.drv[4] && r.drv[5] < 3 && r.drv[0] < 30, 'driver', r);
+    ok(r.boom[0] === -1 && r.boom[1] && want.test(r.boom[2]), 'blown up car', r);
+    ok(r.near && r.flat && r.label.every((l) => /เก็บ/.test(l)) && r.got.slice(0, 4).every(Boolean) && r.got[4] === 0 && r.second === 12 && r.old[0] > 2 && r.old[1] === 0 && r.folk[0] === 'folk', 'lost things', r);
+  },
   async traffic({ ev }) {
     const r = await ev(() => { go(300, 100); let v = 0, n = 0, off = 0, stuck = 0; for (let i = 0; i < 12; i++) { game.player.hp = 100; run(4); const V = game.vehicles.filter((c) => c.ai); if (i > 5) for (const c of V) { v += Math.abs(c.v); n++; if (game.near(c.x, c.z).d > 8) off++; if (c.ai.stuck > 20) stuck++; } } return { v: v / n, n, off: off / n, stuck: stuck / n, hp: Math.min(...game.vehicles.map((c) => c.hp)) }; });
     ok(r.v > 4 && r.off < .05 && r.stuck < .15, 'traffic jam', r);
@@ -533,7 +563,7 @@ const T = {
       const sv = JSON.parse(JSON.stringify(C.save())); C.load(sv); q.x = b.x + R[0] * c + R[2] * s; q.z = b.z - R[0] * s + R[2] * c; run(.8); o.again = [C.list.length, C.list.some((x) => x.id === l.id), same]; g.day++; run(.8); o.next = C.list.length; g.render(.02); return o;
     });
     const many = (a) => new Set(a).size > 5;
-    ok(r.push === 0 && !r.alive && ['walk', 'flee'].includes(r.up) && r.paid.every((v) => v >= 20 && v <= 250) && many(r.paid) && r.lies[0] && r.lies[1] === 'Lie' && !r.gone && r.others === 0 && r.otherDead && r.cop >= 60 && !r.car && r.thug >= 80, 'money of the dead', r);
+    ok(r.push === 0 && !r.alive && ['walk', 'flee'].includes(r.up) && r.paid.every((v) => v >= 20 && v <= 250) && many(r.paid) && r.lies[0] && r.lies[1] === 'Lie' && !r.gone && r.others === 0 && r.otherDead && r.cop === 0 && !r.car && r.thug >= 80, 'money of the dead', r);
     ok(!r.bad.length && r.high > 0 && Math.max(...r.n) > 1 && r.inside && r.list > 0 && r.label === 'เก็บเหรียญทอง' && r.left === 1 && r.sums.every((v) => v >= 10 && v <= 200) && many(r.sums) && r.again[0] === r.list - 1 && !r.again[1] && r.again[2] && r.next > 0, 'coins', r);
   },
   /** Everybody who gets hurt bleeds a little: air, clothes, ground; it stops, heals, and can be switched off. */

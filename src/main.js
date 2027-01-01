@@ -10,7 +10,7 @@ import * as Dr from './doors.js';
 import { A, ALL, loadAll, loadDense, loadUltra, dropUltra, mobileSet, sharper, SMALL, U } from './assets.js';
 import { Post } from './post.js';
 import { solve } from './grip.js';
-import { GUNS, reload } from './guns.js';
+import { fire, GUNS, reload, trace } from './guns.js';
 import { clamp, damp, lerp, LEVEL, NAMES, mat, wrap } from './util.js';
 
 const KEY = 'krungkao-save', SETKEY = 'krungkao-settings';
@@ -324,7 +324,7 @@ class Game {
     for (const p of this.crowd.peds) { const d = Math.hypot(p.x - x, p.z - z) || 1; if (d < 6.5 * k && !p.dead) { p.state = 'x'; this.crowd.knock(p, (p.x - x) / d * 7, (p.z - z) / d * 7, 150 * (1.15 - d / (6.5 * k)), by === 'player'); if (by === 'player') this.crime(.5, x, z); } }
     if (by === 'player') for (const m of [...this.police.men]) { const d = Math.hypot(m.x - x, m.z - z); if (d < 6.5 * k) this.police.hurt(m, 150 * (1.15 - d / (6.5 * k))); }
     this.gang.strike(x, z, 6.5 * k, 220, undefined, by === 'player');
-    for (const c of this.vehicles) { const d = Math.hypot(c.x - x, c.z - z) || 1; if (d < 7 * k) { const f = (1 - d / (7 * k)); c.damage(this, 90 * f * k, c.x, c.z); c.v += f * 5 * (Math.sin(c.yaw) * (c.x - x) + Math.cos(c.yaw) * (c.z - z)) / d; c.slip += f * 6 * (Math.cos(c.yaw) * (c.x - x) - Math.sin(c.yaw) * (c.z - z)) / d; c.idle = 0; if (!c.boat) c.vy = 3 * f; } }
+    for (const c of this.vehicles) { const d = Math.hypot(c.x - x, c.z - z) || 1; if (d < 7 * k) { const f = (1 - d / (7 * k)); if (c.cop && by === 'player') c.out = true; c.damage(this, 90 * f * k, c.x, c.z); c.v += f * 5 * (Math.sin(c.yaw) * (c.x - x) + Math.cos(c.yaw) * (c.z - z)) / d; c.slip += f * 6 * (Math.cos(c.yaw) * (c.x - x) - Math.sin(c.yaw) * (c.z - z)) / d; c.idle = 0; if (!c.boat) c.vy = 3 * f; } }
     const p = this.player, d = Math.hypot(p.x - x, p.y + 1 - y, p.z - z) || 1;
     if (d < 6 * k && !p.car) p.fall((p.x - x) / d * 7, (p.z - z) / d * 7, 65 * (1 - d / (6 * k)));
     if (by === 'player') this.crime(.35, x, z);
@@ -396,7 +396,7 @@ class Game {
       if (c.ai && !c.cop) this.crowd.drive(c, dt); else if (!c.driver && !c.cop) { if (c.idle < 1) c.drive(dt, 0, 0, true); }
       if (c.driver || c.idle < 1 || c.boat || c.dead) c.move(dt, this);
       if (c.hp < 30 && !c.dead && Math.random() < dt * 12) this.fx.add(c.x + Math.sin(c.yaw) * c.L * .38, c.y + 1, c.z + Math.cos(c.yaw) * c.L * .38, 0, 1.4, 0, .5, 1, 1.6, .2, .2, .2, .4);
-      if (c.dead > 0) { c.dead -= dt; if (Math.random() < dt * 40) this.fx.add(c.x, c.y + .9, c.z, (Math.random() - .5), 2.5, (Math.random() - .5), .7, 1, .6, 4, 1.4, .3, .7); if (c.dead <= 0) { c.dead = -1; if (p.car === c) p.leave(); if (c.driver) { const q = c.driver; c.driver = null; q.x = c.x + 2; q.z = c.z; q.y = c.y; q.state = 'x'; if (q.kind !== 'officer') { this.crowd.peds.push(q); this.crowd.scare(q, c.x, c.z); } } c.ai = null; this.explode(c.x, c.y + .8, c.z, .8, 'npc'); } }
+      if (c.dead > 0) { c.dead -= dt; if (Math.random() < dt * 40) this.fx.add(c.x, c.y + .9, c.z, (Math.random() - .5), 2.5, (Math.random() - .5), .7, 1, .6, 4, 1.4, .3, .7); if (c.dead <= 0) { c.dead = -1; if (p.car === c) p.leave(); if (c.driver) { const q = c.driver; c.driver = null; q.x = c.x + 2; q.z = c.z; q.y = c.y; q.state = 'x'; if (q.kind !== 'officer') { this.crowd.peds.push(q); this.crowd.scare(q, c.x, c.z); } else if (c.out) this.police.thrown(c, q); } c.ai = null; this.explode(c.x, c.y + .8, c.z, .8, 'npc'); } }
       if (c.dead === -1) { c.wreck = (c.wreck ?? 0) + dt; if (c.wreck > 40 && Math.hypot(c.x - p.x, c.z - p.z) > 40) this.vehicles.splice(this.vehicles.indexOf(c), 1); }
     }
     this.jobs.update(dt);
@@ -500,7 +500,7 @@ async function main() {
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
   try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low' || (g.set.q === 'mob' && MEM < 6)); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
   const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga, Bl, Na] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js'), import('./blood.js'), import('./nav.js')]);
-  M = g.M = map; g.A = A; g.GUNS = GUNS; g.solve = solve;
+  M = g.M = map; g.A = A; g.GUNS = GUNS; g.solve = solve; g.fire = (k) => fire(g, g.player, k); g.trace = (o, d, far) => trace(g, o, d, far);
   await D.Destroy.init();
   g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad; g.Person = Ac.Person;
   g.ui = new Ui.Ui(g); g.ui.progress(.9);

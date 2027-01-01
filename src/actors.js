@@ -327,7 +327,7 @@ export class Crowd {
   knock(p, vx, vz, n = 0, mine = false) {
     if (p.dead) return;
     p.hp -= n;
-    if (p.hp <= 0) { p.dead = true; p.gone = 25; if (mine) this.g.reward(p); }
+    if (p.hp <= 0) { p.dead = true; p.gone = 25; if (mine) p.cop ? this.g.coins.spill(p) : this.g.reward(p); }
     if (p.state === 'fall' || p.state === 'lie') return;
     p.state = 'fall'; p.keep = false; p.vx = vx; p.vz = vz; p.yaw = Math.atan2(-vx, -vz); p.play('Fall', 1.2); this.g.blood.hit(p, Math.hypot(vx, vz) / 9, { x: vx / 7, z: vz / 7 });
   }

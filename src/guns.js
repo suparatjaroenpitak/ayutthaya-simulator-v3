@@ -38,6 +38,7 @@ export function trace(g, o, d, far, side = 'player') {
   if (side === 'player') {
     for (const p of g.crowd.peds) see(man(o, d, p), 'ped', p);
     for (const p of g.police.men) see(man(o, d, p), 'cop', p);
+    for (const k in g.farm.folk) see(man(o, d, g.farm.folk[k]), 'folk', g.farm.folk[k]);
     for (const p of g.gang.thugs) if (p.hp > 0) see(man(o, d, p), 'thug', p);
     for (const p of g.gang.targets()) if (!p.down) see(post(o, d, p.x, p.y + .75, p.y + 1.85, p.z, .27), 'target', p);
   } else if (!g.player.car) see(man(o, d, g.player), 'player', g.player);
@@ -59,21 +60,23 @@ const tilt = (d, k) => { const v = { x: d.x + R() * 2 * k, y: d.y + R() * 2 * k,
 
 /** What a bullet does where it lands. */
 function land(g, h, e, d, G) {
-  const { kind, q } = h, fall = clamp(1.15 - h.t / G.far * .6, .35, 1);
+  const { kind, q } = h;
+  if (kind === 'folk') { g.ui.toast(`${q.name}เป็นคนสำคัญในเรื่อง ยิงไม่ได้`); return; }
+  const fall = clamp(1.15 - h.t / G.far * .6, .35, 1);
   if (kind === 'wall') { g.fx.dust(e.x - d.x * .1, e.y - d.y * .1, e.z - d.z * .1, .28, 2); g.fx.sparks(e.x - d.x * .05, e.y, e.z - d.z * .05, 2); return; }
-  if (kind === 'car') { q.idle = 0; q.damage(g, G.dmg * .16 * fall, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 4); if (q.driver && q.ai && !q.cop) g.crime(.25, e.x, e.z); return; }
-  if (kind === 'target' || !g.blood.on) g.fx.add(e.x, e.y, e.z, 0, .3, 0, .16, .5, .35, .62, .58, .52, .5); else g.blood.hit(q, G.dmg / 90, d, e);      // a puff of dust, or a wound
+  if (kind === 'car') { q.idle = 0; q.damage(g, G.dmg * .16 * fall, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 4); if (q.driver && q.ai && !q.cop) g.crime(.25, e.x, e.z); if (q.cop) g.police.fired(q, G.dmg * fall, d, e.y - q.y); return; }
+  if (kind === 'target' || !g.blood.on) g.fx.add(e.x, e.y, e.z, 0, .3, 0, .16, .5, .35, .62, .58, .52, .5); else if (kind !== 'cop') g.blood.hit(q, G.dmg / 90, d, e);      // a puff of dust, or a wound
   if (kind === 'target') { g.gang.knockTarget(q); return; }
   g.sound.hit(q, .35);
   if (kind === 'thug') g.gang.hit(q, G.dmg * fall, d);
   if (kind === 'ped') { if (!q.dead && q.state !== 'fall' && q.state !== 'lie') g.crime(q.cop ? 1.4 : 1.1, q.x, q.z); g.crowd.knock(q, d.x * 2.2, d.z * 2.2, G.dmg * 1.4 * fall, true); }
-  if (kind === 'cop') g.police.hurt(q, G.dmg * fall);
+  if (kind === 'cop') g.police.shot(q, G.dmg * fall, d);
 }
 
 /** On touch screens (and only there) a shot near an opponent finds him. */
 export function assist(g, o, d) {
   let b = null, m = .17;
-  for (const t of [...g.gang.thugs.filter((q) => q.hp > 0), ...g.gang.targets().filter((q) => !q.down)]) {
+  for (const t of [...g.gang.thugs.filter((q) => q.hp > 0), ...g.police.men.filter((q) => !(q.downT > 0)), ...g.gang.targets().filter((q) => !q.down)]) {
     const x = t.x - o.x, y = t.y + 1.15 - o.y, z = t.z - o.z, l = Math.hypot(x, y, z), a = Math.acos(clamp((x * d.x + y * d.y + z * d.z) / l, -1, 1));
     if (l < 60 && a < m && g.phys.ray(o.x, o.y, o.z, x / l, y / l, z / l, l).t >= l - .4) { m = a; b = { x: x / l, y: y / l, z: z / l, t }; }
   }
