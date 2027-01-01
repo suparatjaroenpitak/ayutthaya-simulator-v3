@@ -16,14 +16,14 @@ import { clamp, damp, lerp, LEVEL, NAMES, mat, wrap } from './util.js';
 const KEY = 'krungkao-save', SETKEY = 'krungkao-settings';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { const old = localStorage.getItem(k); if (old) localStorage.setItem(k + '.bak', old); localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
 
-const MEM = navigator.deviceMemory ?? 4, HEAVY = 'ayutthaya.heavy';      // GB as far as the browser tells; HEAVY: the ultra set of a phone is being loaded
+const MEM = navigator.deviceMemory ?? 4, HEAVY = 'ayutthaya.heavy', PACE = 'ayutthaya.pace';      // GB as far as the browser tells; HEAVY: the ultra set of a phone is being loaded
 /** First guess of the picture quality from what the browser tells about the device. */
 function guess() {
   const coarse = matchMedia('(pointer: coarse)').matches, mem = navigator.deviceMemory ?? 4;
   let gpu = '';
   try { const c = document.createElement('canvas').getContext('webgl2'), e = c.getExtension('WEBGL_debug_renderer_info'); gpu = c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER) || ''; c.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* no WebGL 2: main() tells it */ }
   if (/swiftshader|llvmpipe|basic render|software/i.test(gpu)) return 'low';
-  if (coarse) return (mem >= 6 && /Adreno \(TM\) [78]\d\d|Immortalis|Mali-G7[1-9]|Xclipse/i.test(gpu)) || /Apple M\d/.test(gpu) || (/Apple/.test(gpu) && Math.min(screen.width, screen.height) >= 744) ? 'mid' : 'low';
+  if (coarse) return (mem >= 6 && /Adreno \(TM\) (7[3-9]|8[3-9])\d|Immortalis|Mali-G7[12]\d|Xclipse 9/i.test(gpu)) || /Apple M\d/.test(gpu) || (/Apple/.test(gpu) && Math.min(screen.width, screen.height) >= 744) ? 'mid' : 'low';
   if (/RTX [2-9]0[6-9]0|RTX [2-9]0[5]0|RX (6[6-9]|7|9)\d\d|Apple M\d/i.test(gpu)) return 'ultra';
   return /GTX 1[06]|RTX|RX \d|Radeon Pro|Arc/i.test(gpu) ? 'high' : 'mid';
 }
@@ -133,16 +133,19 @@ class Game {
     this.coarse = matchMedia('(pointer: coarse)').matches; this.kept = {};
     // the full ultra level is made for a graphics card: phones and tablets that had it get their own, unless it is picked again in the menu
     if (this.set.q === 'ultra' && !this.set.own && this.coarse) Object.assign(this.set, { q: 'mob', ...LEVEL.mob });
+    // phones that were given a level by an older, more generous guess: guess again, but never higher
+    if (this.coarse && store.get(SETKEY) && !this.set.own && this.set.v !== 2 && this.set.q === 'mid' && guess() === 'low') Object.assign(this.set, { q: 'low', ...LEVEL.low });
+    this.set.v = 2;
     if (store.get(HEAVY)) { store.set(HEAVY, 0); if (this.coarse && this.set.q !== 'low' && this.set.q !== 'mid') { const n = this.set.q === 'mob' ? 'mid' : 'mob'; Object.assign(this.set, { q: n, own: false, ...LEVEL[n] }); this.news = `ครั้งก่อนเครื่องรับภาพระดับนั้นไม่ไหว จึงใช้ระดับ${NAMES[n]}แทน`; } }
     addEventListener('pagehide', () => store.set(HEAVY, 0));      // left on purpose; a browser that ran out of memory does not get here
     if (this.set.rt === undefined) Object.assign(this.set, LEVEL[this.set.q]);
     this.set.cap ??= this.coarse ? 30 : 0;                      // phones: an even 30 pictures a second instead of 60 that are not reached; it also keeps them cool
-    this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } if (k === 'few') this.extras(); }, () => this.lighter());
+    this.pace = new Pace((k) => { this.world.thrift = this.pace.work; if (k === 'px') { this.scale = this.pace.px; this.size(); } if (k === 'few') this.extras(); if (this.coarse) store.set(PACE, { q: this.set.q, ...this.pace.i }); }, () => this.lighter());
     this.vehicles = []; this.shots = []; this.timers = []; this.time = 0; this.hour = 8.5; this.day = 1; this.heat = 0; this.on = false; this.paused = false;
   }
 
   size() {
-    const phone = matchMedia('(pointer: coarse)').matches, q = { low: phone ? 1 : .75, mid: phone ? 1.5 : 1, mob: 1.5, high: 1.5, ultra: 2 }[this.set.q], R = this.R, w = innerWidth, h = innerHeight;
+    const phone = matchMedia('(pointer: coarse)').matches, q = { low: phone ? 1 : .75, mid: phone ? 1.25 : 1, mob: 1.5, high: 1.5, ultra: 2 }[this.set.q], R = this.R, w = innerWidth, h = innerHeight;
     const post = this.set.rt !== 'off' || this.set.up !== 'off', k = this.scale ?? 1;
     R.setPixelRatio(Math.min(devicePixelRatio, q) * (post ? 1 : k));
     R.setSize(w, h, false);
@@ -173,7 +176,7 @@ class Game {
     const q = this.set.q, sh = this.world.sun.shadow, n = { low: 1024, mid: 2048, mob: 2048, high: 3072, ultra: 4096 }[q] * (this.coarse && q === 'mid' ? .75 : 1);
     if (this.coarse && q !== 'ultra' && A.ultra) this.drop(); else if (q === 'ultra' && !A.ultra) this.ultra(); else if (q !== 'low' && !(this.coarse && q === 'mid')) this.dense(q);
     this.world.reachK = { low: 1, mid: 1.15, mob: 1.35 }[q] ?? 1;
-    this.world.setLean(this.coarse && q !== 'high' && q !== 'ultra');
+    this.world.setLean(this.coarse && q !== 'high' && q !== 'ultra', this.coarse && q !== 'ultra');
     const lush = this.world.lush = q === 'ultra' && A.ultra;
     this.world.hi = lush ? 38 : q === 'high' && this.denseOf === 'high' ? 24 : q === 'mob' && this.denseOf ? 20 : q === 'mid' && this.denseOf ? 12 : 0;      // metres
     this.world.xr = lush ? 14 : q === 'high' && this.world.hi && !this.coarse ? 8 : 0;
@@ -183,7 +186,9 @@ class Game {
     this.world.setShadow({ low: 42, mid: this.coarse ? 52 : 70, mob: 60, high: 95, ultra: 95 }[q]);
     if (sh.mapSize.x !== n) { sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; }
     this.sound.mute(!this.set.snd);
-    this.pace.cap = +this.set.cap || 0; this.pace.reset(); this.extras(); this.pace.heavy = this.coarse && !this.kept[q] && q !== 'low' && (q === 'ultra' || q === 'high' || this.set.rt !== 'off' || this.set.up !== 'off'); this.scale = this.world.thrift = 1;
+    this.pace.cap = +this.set.cap || 0; this.pace.reset();
+    if (!this.recalled) { this.recalled = true; const o = this.coarse && store.get(PACE); if (o?.q === q) this.pace.recall(o); }
+    this.extras(); this.pace.heavy = this.coarse && !this.kept[q] && q !== 'low' && (q === 'ultra' || q === 'high' || this.set.rt !== 'off' || this.set.up !== 'off'); this.scale = this.pace.px; this.world.thrift = this.pace.work;
     this.size();
   }
 
@@ -227,7 +232,7 @@ class Game {
 
   /** Build the shaders of everything before the game starts, also those with the head lamps of a car at night. */
   warm() {
-    const w = this.world, R = this.R, old = R.getRenderTarget(), v = this.lampL.visible, L = [[w.glassMat], [w.clearMat], [w.skinMat]].map(([m]) => { const q = new THREE.InstancedMesh(A.models.rider.geo[0], m, 1); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); q.receiveShadow = true; this.scene.add(q); return q; });
+    const w = this.world, R = this.R, old = R.getRenderTarget(), v = this.lampL.visible, L = [[w.bare], [w.mat], [w.glassMat], [w.clearMat], [w.skinMat]].map(([m]) => { const q = new THREE.InstancedMesh(A.models.rider.geo[0], m, 1); q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); q.receiveShadow = true; this.scene.add(q); return q; });
     if (this.post) R.setRenderTarget(this.post.t.scene);
     for (const on of [true, false]) { this.lampL.visible = on; R.compile(this.scene, this.cam.c); }
     this.lampL.visible = v; R.setRenderTarget(old);

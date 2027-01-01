@@ -44,6 +44,7 @@ export class Fine {
     if (d.skin) { const w = new THREE.InterleavedBuffer(d.skin, 8); g.setAttribute('aBone', I(w, 4, 0, false)); g.setAttribute('aWeight', I(w, 4, 4, true)); }
     g.setIndex(new THREE.BufferAttribute(d.idx, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    g.userData.solid = m.geo.h.userData.solid;
     m.geo.x = g; this.total += d.after; this.made.set(d.id, { n: d.after, from: d.before, at: this.frame });
   }
 

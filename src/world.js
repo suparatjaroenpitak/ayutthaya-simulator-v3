@@ -2,11 +2,14 @@
 import * as THREE from 'three';
 import { Fine } from './fine.js';
 import { begin as handsFree } from './grip.js';
-import { A, Batch, NOISE, U, cityMaterial, light } from './assets.js';
+import { A, Batch, LITE, NOISE, U, cityMaterial, light, lighten } from './assets.js';
 import * as M from './map.js';
 import { clamp, hash2, lerp, noise2, smooth } from './util.js';
 
 const HI = { tree: 1.25, building: 1.3, temple: 2, ruin: 1.6, plant: .8 };           // ultra level: farther for the big things
+const WHITE = new THREE.Color(1, 1, 1);
+// what lies nearer is drawn first, then roads, ground, water and sky: what is hidden costs nothing
+const ORDER = { h: 0, x: 0, 0: 0, in: .15, 1: .1, 2: .2, 3: .3 };
 const CS = 125, CN = 40;                                       // cells
 export const cellOf = (x, z) => clamp(Math.floor((z + 2500) / CS), 0, CN - 1) * CN + clamp(Math.floor((x + 2500) / CS), 0, CN - 1);
 const FAR = { crop: [22, 60, 170], tool: [18, 45, 80], building: [95, 300, 2600], temple: [190, 600, 4500], ruin: [150, 480, 4500], tree: [55, 170, 1150], plant: [40, 80, 130], pole: [70, 170, 420], prop: [50, 100, 190], small: [16, 30, 55], prop0: [120, 400, 900] };
@@ -50,7 +53,7 @@ export class World {
     this.thrift = 1;                                            // < 1: the finer levels reach less far (pace.js)
     this.cull = true;
     this.rain = 0;
-    this.mat = cityMaterial();
+    this.mat = cityMaterial(); this.bare = cityMaterial({ solid: true });
     this.glassMat = cityMaterial({ glass: true });
     this.clearMat = cityMaterial({ glass: true, clear: true });
     this.fine = new Fine(this);
@@ -58,7 +61,7 @@ export class World {
     this.lean = false; this.reachK = 1; this.blocks = 0;          // phones: see setLean()
     this.xr = 0;                                                // > 0: metres in which the finest level is drawn (fine.js)
     this.hi = 0;                                                // > 0: metres in which the ultra level is drawn
-    this.depth = cityMaterial({ depth: true });
+    this.depth = cityMaterial({ depth: true }); this.bareDepth = cityMaterial({ depth: true, solid: true });
     this.skinMat = cityMaterial({ skin: true });
     this.skinDepth = cityMaterial({ skin: true, depth: true });
     this.dyn = {};
@@ -93,7 +96,7 @@ export class World {
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), m);
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -1;
+    this.dome.renderOrder = 1;                                   // after the city: only where nothing covers it
     s.add(this.dome);
     s.fog = new THREE.FogExp2(0xffffff, .00042);
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -111,6 +114,7 @@ export class World {
     const sb = new Uint8Array(M.GN * M.GN); for (let i = 0; i < sb.length; i++) sb[i] = clamp(-M.water[i] / 20, 0, 1) * 255;
     const shore = new THREE.DataTexture(sb, M.GN, M.GN, THREE.RedFormat); shore.minFilter = shore.magFilter = THREE.LinearFilter; shore.unpackAlignment = 1; shore.needsUpdate = true;
     const w = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .07, metalness: 0 });
+    w.customProgramCacheKey = () => 'water' + LITE.on;
     w.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = U.uTime; sh.uniforms.tShore = { value: shore }; sh.uniforms.uNight = U.uNight; sh.uniforms.uNoise = U.uNoise;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz;');
@@ -125,9 +129,10 @@ export class World {
           diffuseColor.rgb = mix(vec3(.20, .165, .085), vec3(.030, .050, .038), smoothstep(.02, .75, dp)) * (.8 + .4 * wn(vW.xz * .02));
           float lap = wn(vW.xz * 1.3 + uTime * vec2(.25, .1)) + .6 * wn(vW.xz * 4.1 - uTime * .3); float foam = smoothstep(.10, .0, dp + .035 * sin(uTime * .8 + vW.x * .2)) * smoothstep(.75, 1.15, lap);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .54, .48), foam * .55);`);
+      if (LITE.on) { sh.fragmentShader = sh.fragmentShader.replace(' + wn(p * 2.1 + uTime * .7) * .16; }', '; }').replace('float lap = wn(vW.xz * 1.3 + uTime * vec2(.25, .1)) + .6 * wn(vW.xz * 4.1 - uTime * .3);', 'float lap = dp > .2 ? 0. : wn(vW.xz * 1.3 + uTime * vec2(.25, .1)) + .6 * wn(vW.xz * 4.1 - uTime * .3);'); lighten(sh); }
     };
     this.water = new THREE.Mesh(new THREE.PlaneGeometry(5600, 5600).rotateX(-Math.PI / 2), w);
-    this.water.receiveShadow = true;
+    this.water.receiveShadow = true; this.water.renderOrder = .7;
     s.add(this.water);
   }
 
@@ -177,14 +182,15 @@ export class World {
       this.env?.dispose();
       this.env = rt;
     }
-    this.scene.environmentIntensity = lerp(.5, .55, day);
+    this.scene.environmentIntensity = LITE.env.value = lerp(.5, .55, day); LITE.top.value.copy(this.skyU.top.value).lerp(WHITE, .22 * day); LITE.hor.value.copy(this.skyU.hor.value);
     const E = this.light ??= { sun: new THREE.Vector3(), color: new THREE.Color() };       // for the screen-space passes
     E.sun.copy(d); E.direct = clamp(L.intensity / 2.4, 0, 1); E.color.copy(L.color).multiplyScalar(L.intensity / 3.6); E.shafts = night ? 0 : .10 + .22 * dusk;
   }
 
   // ---------------------------------------------------------------- ground
   ground() {
-    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+    const m = this.soil = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+    m.customProgramCacheKey = () => 'soil' + LITE.on;
     const K = ['GGrass', 'GDirt', 'GPaddy', 'Paving'].map((k) => A.L[k]);
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uC: U.uC, uN: U.uN, uTime: U.uTime, uNight: U.uNight, uNoise: U.uNoise });
@@ -207,6 +213,7 @@ export class World {
         .replace('#include <normal_fragment_maps>', `float nk = 1. - smoothstep(18., 60., length(vViewPosition));
           if (nk > 0.) { float ly = mx.w > .5 ? ${K[3]}. : mx.y > .5 ? ${K[1]}. : ${K[0]}.; vec2 gn = texture(uN, vec3(vW.xz / (mx.w > .5 ? 2.4 : 5.), ly)).xy * 2. - 1.; normal = normalize(normal + (viewMatrix * vec4(gn.x, 0., gn.y, 0.)).xyz * 1.15 * nk); }`)
         .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= mix(clouds(vW.xz, uTime), 1., uNight);');
+      if (LITE.on) lighten(s);
     };
     const S = 32, nc = (M.GN - 1) / S, H = M.heightField;
     this.chunks = [];
@@ -231,7 +238,7 @@ export class World {
       const q = new THREE.Mesh(g, m);
       q.receiveShadow = true;
       q.matrixAutoUpdate = false;
-      q.userData.ix = ix;
+      q.userData.ix = ix; q.renderOrder = .6;
       this.still.add(q);
       this.chunks.push(q);
     }
@@ -274,7 +281,7 @@ export class World {
     }
     for (const n of M.nodes) { const R = 7.6, q = at(n.x, n.z); for (let i = 0; i < 6; i++) { const f = (k) => { const a = k / 12 * Math.PI * 2; return [n.x + Math.cos(a) * R, Y + .045, n.z - Math.sin(a) * R]; }, P = [[n.x, Y + .045, n.z], f(2 * i), f(2 * i + 1), f(2 * i + 2)]; q.quad(P, P.map((p) => [p[0] / 4, p[2] / 4]), As); } }
     for (const [x, z, w, d, yaw, k] of M.paved) { const c = Math.cos(yaw), s = Math.sin(yaw), y = Y + .022 + hash2(x, z) * .008, P = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => { const u = a * w / 2, v = b * d / 2; return [x + u * c + v * s, y, z - u * s + v * c]; }); at(x, z).quad(P, [[0, 0], [w / 2.8, 0], [w / 2.8, d / 2.8], [0, d / 2.8]], k ? Co : hash2(x, z) < .5 ? Pv : A.L.GDirt, k ? [.92, .92, .92] : [1, 1, 1]); }
-    this.roadMeshes = [...cells.values()].map((q) => { const m = q.mesh(this.mat); this.still.add(m); return m; });
+    this.roadMeshes = [...cells.values()].map((q) => { const m = q.mesh(this.bare); m.renderOrder = .5; this.still.add(m); return m; });
     // power lines
     const by = new Map(), S = this.spans = [];
     for (const o of M.items) if (o.m === 'powerpole') { if (!by.has(o.line)) by.set(o.line, []); by.get(o.line).push(o); }
@@ -347,7 +354,7 @@ export class World {
     if (A.models[m].wait) return null;                          // its geometry is still on the way
     if (l === 'x' && !A.models[m].geo.x) l = 'h';
     const k = m + l + (only ? '~' : '');
-    if (!(k in this.batches)) { const g = (this.lean && l !== 'h' && l !== 'x' && light(A.models[m], l)) || A.models[m].geo[l], pane = A.models[m].kind === 'glass' || l === 'pane'; this.batches[k] = g ? new Batch(this.still, g, l === 'pane' ? this.clearMat : pane ? this.glassMat : this.mat, this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16, only }) : l === 'h' ? this.batch(m, 0, only) : null; }
+    if (!(k in this.batches)) { const g = (this.lean && l !== 'h' && l !== 'x' && light(A.models[m], l)) || A.models[m].geo[l], pane = A.models[m].kind === 'glass' || l === 'pane'; this.batches[k] = g ? new Batch(this.still, g, l === 'pane' ? this.clearMat : pane ? this.glassMat : g.userData.solid ? this.bare : this.mat, g.userData.solid ? this.bareDepth : this.depth, { cast: l !== 2 && l !== 3 && l !== 'in' && !pane && !/^(grass\d|lawn)$/.test(m), cap: 16, only }) : l === 'h' ? this.batch(m, 0, only) : null; if (g && !pane) this.batches[k].mesh.renderOrder = ORDER[l] ?? 0; }
     const b = this.batches[k];
     if (b) (A.models[m].bt ??= [{}, {}])[only ? 1 : 0][l] = b;                 // found again without putting names together
     return b;
@@ -375,8 +382,9 @@ export class World {
   hand(m, d = 0) { const g = A.models[m].geo; return this.batch(m, this.hi && g.h && d < 7 ? this.near1(m, d) : d < (this.hi ? 12 : 2.6) ? 0 : d < 11 ? 1 : 2); }
 
   /** Phones: the light set on or off. Every list of copies is made anew, and the blocks go. */
-  setLean(on) {
-    on = !!(on && A.lean);
+  setLean(on, lite = on) {
+    on = !!(on && A.lean); lite = !!lite;
+    if (LITE.on !== lite) { LITE.on = lite; for (const m of [this.mat, this.bare, this.glassMat, this.clearMat, this.skinMat, this.soil, this.water.material]) m.needsUpdate = true; }
     if (!!this.lean === on) return;
     this.lean = on; this.envHour = -99; this.ex = undefined;
     for (const m in A.models) A.models[m].bt = undefined;
@@ -414,7 +422,7 @@ export class World {
     for (const q of [I, B, N]) q.onUpload(function () { this.array = new this.array.constructor(0); });
     A1('position', I, 3, 0); A1('uv', I, 2, 3); A1('normal', N, 3, 0, true); A1('aAO', N, 1, 3, true); A1('aCol', B, 3, 4, true); A1('aLay', B, 3, 8, false);
     g.setDrawRange(0, n); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, c.top / 2, 0), CS * .9 + c.top);
-    const q = c.far = new THREE.Mesh(g, this.mat); q.position.set(c.x, 0, c.z); q.updateMatrix(); q.updateMatrixWorld(true); q.matrixAutoUpdate = false; q.frustumCulled = false; q.visible = false;
+    const q = c.far = new THREE.Mesh(g, this.mat); q.renderOrder = .4; q.position.set(c.x, 0, c.z); q.updateMatrix(); q.updateMatrixWorld(true); q.matrixAutoUpdate = false; q.frustumCulled = false; q.visible = false;
     this.blocks = (this.blocks ?? 0) + 1;
     this.still.add(q);
     return q;

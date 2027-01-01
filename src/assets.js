@@ -119,12 +119,14 @@ function packGeometry(info, buf, skinned, part, keep) {
   return { at, idx, v: 0, i: 0 };
 }
 
+const LEAVES = new Set();                         // numbers of the layers with holes in them
 /** Geometry of one [firstVertex, vertices, firstIndex, indices] range (own index, shared vertices). */
 export function rangeGeometry(pack, ranges, bounds) {
   const n = ranges.reduce((s, r) => s + r[3], 0), ix = new Uint32Array(n);
   let o = 0;
   for (const [v0, , i0, c] of ranges) for (let i = 0; i < c; i++) ix[o++] = pack.idx[i0 - pack.i + i] + v0 - pack.v;
-  const g = new THREE.BufferGeometry();
+  const g = new THREE.BufferGeometry(), la = pack.at.aLay.data.array;
+  if (la.length) { let leaf = false; for (let i = 0; i < n && !leaf; i += 3) leaf = LEAVES.has(la[ix[i] * 12 + 8]); g.userData.solid = !leaf; }
   for (const k in pack.at) g.setAttribute(k, pack.at[k]);
   g.setIndex(new THREE.BufferAttribute(ix, 1));
   g.boundingSphere = bounds ?? new THREE.Sphere(new THREE.Vector3(), 1e6);
@@ -176,13 +178,15 @@ async function loadLean(step) {
 export function light(m, l) {
   const q = A.lean?.info.models[m.id], e = q && (l === 'in' ? q.in : l[0] === 'x' ? q.hold?.[l[1]] : q.lod[l]);
   if (!e) return null;
-  return rangeGeometry({ at: m.pack.at, idx: A.lean.ix, v: m.pack.v, i: 0 }, [[e[2], 0, e[0], e[1]]]);
+  const g = rangeGeometry({ at: m.pack.at, idx: A.lean.ix, v: m.pack.v, i: 0 }, [[e[2], 0, e[0], e[1]]]);
+  g.userData.solid = !!m.geo[l]?.userData.solid;
+  return g;
 }
 
 export async function loadAll(progress, small = false, lean = false) {
   const L = await get('layers.json', 'json');
   A.layers = L;
-  L.forEach((l, i) => { A.L[l.name] = i; });
+  L.forEach((l, i) => { A.L[l.name] = i; if (['Leaf', 'Palm', 'Grass', 'Flower', 'Blade'].includes(l.name)) LEAVES.add(i); });
   let done = 0;
   const N = small ? 256 : 512, total = L.length * 2 + packs.length * 2 + LATE.length + 1 + (lean ? 2 : 0);
   const step = () => progress?.(++done / total);
@@ -277,6 +281,39 @@ export async function loadUltra(progress) {
   A.ultra = true;
 }
 
+// ------------------------------------------------------------------ the light shading of phones
+/** on: phones shade with plain diffuse light, one shadow sample and a painted sky instead of the full physical set. Changed by World.setLean. */
+export const LITE = { on: false, top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, env: { value: .5 } };
+const LBODY = /* glsl */`
+#undef RE_Direct
+#undef RE_IndirectDiffuse
+#undef RE_IndirectSpecular
+#define RE_Direct RE_DirectL
+#define RE_IndirectDiffuse RE_IndirectL
+#define RE_IndirectSpecular RE_ShineL
+uniform vec3 uTopL, uHorL; uniform float uEnvL;
+vec3 skyL(float y){ return y < 0. ? uHorL * mix(1., .25, min(1., -y * 5.)) : mix(uHorL, uTopL, sqrt(y) * .8); }
+void RE_DirectL(const in IncidentLight L, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in PhysicalMaterial m, inout ReflectedLight r){
+  vec3 e = saturate(dot(n, L.direction)) * L.color; r.directDiffuse += e * RECIPROCAL_PI * m.diffuseContribution;
+  if (m.roughness < .5) { float g = 2. / (m.roughness * m.roughness + .004); r.directSpecular += e * m.specularColorBlended * min(8., g * .04) * pow(saturate(dot(n, normalize(L.direction + v))), min(g * 4., 400.)); }
+}
+void RE_IndirectL(const in vec3 e, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in PhysicalMaterial m, inout ReflectedLight r){ r.indirectDiffuse += e * RECIPROCAL_PI * m.diffuseContribution; }
+void RE_ShineL(const in vec3 s, const in vec3 cs, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in PhysicalMaterial m, inout ReflectedLight r){
+  float f = 1. - saturate(dot(n, v)); f *= f; f *= f; r.indirectSpecular += s * mix(m.specularColorBlended, vec3(1.), f * saturate(1. - m.roughness)); }`;
+const chunk = (k, L) => L.reduce((t, [a, b]) => { if (typeof a === 'string' ? !t.includes(a) : !a.test(t)) console.warn('three.js has changed:', k); return t.replace(a, b); }, THREE.ShaderChunk[k]);
+/** Swaps the costly parts of a standard material's shader. */
+export function lighten(s) {
+  s.uniforms.uTopL = LITE.top; s.uniforms.uHorL = LITE.hor; s.uniforms.uEnvL = LITE.env;
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + LBODY)
+    .replace('#include <lights_physical_fragment>', `PhysicalMaterial material; material.diffuseColor = diffuseColor.rgb; material.diffuseContribution = diffuseColor.rgb * (1. - metalnessFactor); material.metalness = metalnessFactor;
+      material.roughness = max(roughnessFactor, .045); material.specularColor = vec3(.04); material.specularColorBlended = mix(vec3(.04), diffuseColor.rgb, metalnessFactor); material.specularF90 = 1.;`)
+    .replace('#include <lights_fragment_begin>', chunk('lights_fragment_begin', [[/material\.dfg = textureLod[^;]*;/, 'material.dfg = vec2(.95, .02);'], [/material\.multiScatteringCompensation = [^;]*;/, '']]))
+    .replace('#include <lights_fragment_maps>', `{ float up = inverseTransformDirection(geometryNormal, viewMatrix).y; irradiance += PI * uEnvL * mix(uHorL, uTopL, .22 + .26 * up);
+      if (material.roughness < .6) { vec3 rf = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix); radiance += uEnvL * smoothstep(.6, .4, material.roughness) * skyL(rf.y); } }`)
+    .replace('#include <shadowmap_pars_fragment>', chunk('shadowmap_pars_fragment', [[/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[^;]*;/, 'shadow = texture(shadowMap, shadowCoord.xyz);'], [/float phi = interleavedGradientNoise\( gl_FragCoord\.xy \) \* PI2;/, '']]));
+}
+
 // ------------------------------------------------------------------ the shared material
 const VHEAD = (skin) => /* glsl */`
 attribute vec3 aCol; attribute vec3 aLay; attribute float aAO;
@@ -325,7 +362,8 @@ function leafRange(s) {
   return s.replace('aLay.x >= LEAF0. && aLay.x <= LEAF1.', '(' + k.map((i) => `abs(aLay.x - ${i}.) < .5`).join(' || ') + ')').replaceAll('iC1()', 'instanceColor');
 }
 
-export function cityMaterial({ skin = false, depth = false, glass = false, clear = false } = {}) {
+/** solid: for models without a single leaf. Nothing is cut out of them, so the graphics card can skip what is hidden. */
+export function cityMaterial({ skin = false, depth = false, glass = false, clear = false, solid = false } = {}) {
   const m = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
   m.side = THREE.DoubleSide;
   if (glass) { m.transparent = true; m.depthWrite = false; }
@@ -340,9 +378,9 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
     }
     s.vertexShader = v;
     let f = s.fragmentShader.replace('#include <common>', D + '#include <common>\n' + FHEAD + NOISE + '\nuniform float uAge, uTime;' + (skin ? '\nvarying vec3 vBody; flat varying float vWound; flat varying vec4 vPic; flat varying float vMean; flat varying float vSlot; uniform highp sampler2DArray uP;\nbool bald(float a){ return vPic.y > .5 && a < mix(.47, .36, clamp(log2(max(1., length(fwidth(vUvA)) * 1024.)) * .4, 0., 1.)); }' : ''));
-    const isLeaf = '(' + ['Leaf', 'Palm', 'Grass', 'Flower', 'Blade'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
+    const isLeaf = solid ? 'false' : '(' + ['Leaf', 'Palm', 'Grass', 'Flower', 'Blade'].map((k) => `abs(vLayer - ${A.L[k]}.) < .5`).join(' || ') + ')';
     if (depth) {
-      f = f.replace('#include <map_fragment>', skin ? 'if (vPic.y > .5 && bald(texture(uP, vec3(vUvA, vPic.x)).a)) discard;' : `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < cut(vUvA)) discard;`);
+      f = f.replace('#include <map_fragment>', skin ? 'if (vPic.y > .5 && bald(texture(uP, vec3(vUvA, vPic.x)).a)) discard;' : `if (${isLeaf} && texture(uC, vec3(vUvA, vLayer)).a < cut(vUvA)) discard;`.replace(/^if \(false.*$/, ''));
     } else {
       f = f.replace('#include <color_fragment>', '').replace('#include <map_fragment>', /* glsl */`
         bool leaf = ${isLeaf}; float smoothF = 0.;
@@ -360,7 +398,7 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
           float w = clamp((ph - pp) / max(1e-4, (ph - pp) + (p - h)), 0., 1.); uvA += dir * (1. - mix(ph, h, w));
         }
         vec4 tc = textureGrad(uC, vec3(uvA, vLayer), gx, gy);
-        if (leaf && tc.a < cut(vUvA)) discard;
+        ${solid ? '' : 'if (leaf && tc.a < cut(vUvA)) discard;'}
         bool gloss = vFlag > 3.5;                                      // polished car paint: no scratches, sharp reflections
         if (gloss) tc.rgb = vec3(.88);
         diffuseColor.rgb = tc.rgb * vTint;
@@ -454,9 +492,17 @@ export function cityMaterial({ skin = false, depth = false, glass = false, clear
           outgoingLight = (sp + (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * g0) / gA; diffuseColor.a = gA;
           #include <opaque_fragment>`);
     }
+    if (LITE.on && !depth) {
+      const cut = (a, b) => { if (typeof a === 'string' ? !f.includes(a) : !a.test(f)) console.warn('light shading: nothing to change', a.slice(0, 40)); f = f.replace(a, b); };
+      cut(/float rel = uRel[^]*?uvA \+= dir \* \(1\. - mix\(ph, h, w\)\);\s*\}/, '');                                   // no relief
+      cut('vec4 tc = textureGrad(uC, vec3(uvA, vLayer), gx, gy);', 'vec4 tc = texture(uC, vec3(uvA, vLayer));');
+      cut('vec3 tn = textureGrad(uN, vec3(uvA, vLayer), gx, gy).xyz;', 'vec3 tn = texture(uN, vec3(uvA, vLayer)).xyz;');
+      cut(/float puddle = [^;]*;/, 'float puddle = 0.; if (uWet > .01) puddle = smoothstep(.50, .82, .62 * vn(vWorld.xz * .23 + 9.) + .30 * vn(vWorld.xz * .9) + .15);');
+    }
     s.fragmentShader = f;
+    if (LITE.on && !depth) lighten(s);
   };
-  m.customProgramCacheKey = () => `city-${skin}-${depth}-${glass}-${clear}`;
+  m.customProgramCacheKey = () => `city-${skin}-${depth}-${glass}-${clear}-${solid}-${LITE.on}`;
   return m;
 }
 
