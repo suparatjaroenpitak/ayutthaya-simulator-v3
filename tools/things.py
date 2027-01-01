@@ -709,6 +709,66 @@ def noodlecart(cloth="Fabric#2f6fb5", body="PaintedMetal#2f69a8", snack=False):
     return o + [f] + [bx(.675 + .028 * i, -.458, .625, .012, .003, .35, "Fabric#a83a3a") for i in range(6)] + [bx(.745, -.459, .65 + .05 * i, .17, .003, .014, "Fabric#a83a3a") for i in range(7)]
 
 
+def meals(P):
+    """What the food stalls serve: a bowl of boat noodles, rice with basil pork and an egg, rolls with spun sugar, iced tea; what is left of it, and what it is eaten with."""
+    cream, line = "Plastic#f4efe2", "PaintedMetal#b8302a"
+    dish = lambda: [lat([(0, 0), (.05, 0), (.052, .006), (.10, .014), (.128, .022), (.126, .026), (.09, .019), (0, .012)], cream, n(18, 40)), ring(.119, .0016, line, .0225, 18, 4)]  # noqa: E731
+    pot = lambda: [lat([(0, 0), (.042, 0), (.044, .012), (.075, .03), (.094, .066), (.097, .07), (.092, .07), (.071, .034), (.04, .018), (0, .016)], cream, n(20, 44)), ring(.0955, .002, line, .0665, 20, 4), ring(.0865, .0014, line, .049, 20, 4)]  # noqa: E731
+
+    def noodles():
+        o = pot() + [cyl(.0875, .003, z=.053, m="Plastic#5a2a14", s=n(20, 40))]
+        for i in range(n(18, 70)):                                # strands in loops, half under the soup
+            a, r, c = rnd(0, 2 * PI), rnd(.012, .05), (rnd(-.022, .022), rnd(-.022, .022))
+            o.append(rod([(c[0] + r * cos(a + t), c[1] + r * .8 * sin(a + t), .0555 + .007 * sin(t * 1.3 + i) + .006 * (i % 3) / 2) for t in np.linspace(0, rnd(1.6, 3.4), n(5, 9))], .0021, "Plastic#eadcb0", n(4, 5)))
+        o += [G.sphere(.0135, n(9, 14), n(6, 10), "Plastic#8a6a54", .9).move(.05 * cos(a), .05 * sin(a), .061) for a in (.3, .85, 1.45)]
+        o += [bx(0, 0, 0, .034, .02, .004, "Leather#7d4a38", .0015).rot("X", 14).rot("Z", a * 57).move(.052 * cos(a), .052 * sin(a), .058) for a in (2.5, 3.0, 3.5)]
+        for i in range(n(12, 34)):
+            a, r = rnd(4.0, 6.2), rnd(.01, .062)
+            o.append(ring(.0042, .0011, "Plastic#5f9a3e", 0, 6, 3).rot("X", rnd(-40, 40)).move(r * cos(a), r * sin(a), .063))
+        for i in range(n(3, 7)):
+            a = 4.3 + i * .22
+            o.append(g0.sheet(lambda u, v, a=a: (.055 * cos(a) + .016 * (u - .5), .055 * sin(a) + .024 * (v - .5), .064 + .005 * sin(u * 5 + v * 4)), n(3, 6), n(3, 6), .0008, "Fabric#3f7f35"))
+        return o + [mv(G.sphere(.0018, 5, 4, "Plastic#c4281c", .6), rnd(-.05, .05), rnd(-.05, .05), .0575) for _ in range(n(6, 26))]
+
+    def rice():
+        o = dish() + [lat([(.062, 0), (.06, .014), (.045, .033), (.02, .042), (0, .043)], "Plastic#f6f3e8", n(14, 28)).move(-.032, .01, .016)]
+        for _ in range(n(24, 170)):
+            a, r = rnd(0, 2 * PI), rnd(0, .06)
+            o.append(mv(G.sphere(.0031, 5, 4, "Plastic#fbf9f1", .5), -.032 + r * cos(a), .01 + r * sin(a), .018 + .042 * (1 - (r / .063) ** 2) ** .6))
+        o += [mv(G.sphere(rnd(.006, .010), 6, 4, c, .8), .055 + rnd(-.03, .025), rnd(-.045, .05), .02 + rnd(0, .012)) for _ in range(n(14, 40)) for c in ("Leather#7a4a2e",)]
+        o += [g0.sheet(lambda u, v, x=x, y=y, k=k: (x + .022 * (u - .5) * cos(k) - .03 * (v - .5) * sin(k), y + .022 * (u - .5) * sin(k) + .03 * (v - .5) * cos(k), .035 + .006 * sin(u * 3 + k)), 3, n(3, 5), .0008, "Fabric#2f6a30") for x, y, k in ((.04, .03, .4), (.07, 0, 1.6), (.045, -.03, 2.7), (.066, .035, 4))]
+        o += [mv(rod([(0, 0, 0), (.012, .004, .002), (.022, 0, 0)], .0022, "Plastic#c4281c", 5), .05 + i * .008, -.02 + i * .02, .036) for i in range(3)]
+        k = n(18, 40)                                               # the egg with a frilled edge
+        return o + [g0.sheet(lambda u, v: (-.035 + v * (.044 + .005 * sin(u * 2 * PI * 5)) * cos(u * 2 * PI), .012 + v * (.044 + .005 * sin(u * 2 * PI * 5)) * sin(u * 2 * PI), .0625 - .012 * v * v), k, 4, .002, "Plastic#fbf7ea"), G.sphere(.0155, n(12, 20), n(7, 12), "Plastic#f0a51e", .7).move(-.03, .012, .063)]
+
+    def roll(x=0, y=0, z=0, c="e9c98e", s="e88fb0"):
+        f = [rod([(-.07, 0, 0), (.07, 0, 0)], .0145, "Plastic#" + c, n(9, 16))]
+        f += [mv(G.sphere(.0028, 5, 3, "Plastic#a8743a", .5), rnd(-.06, .06), .0135 * cos(a), .0135 * sin(a)) for a in [rnd(.4, 2.7) for _ in range(n(6, 22))]]
+        f += [rod([(e * .066, rnd(-.009, .009), rnd(-.009, .009)), (e * rnd(.08, .096), rnd(-.014, .014), rnd(-.012, .014))], .0011, "Fabric#" + s, 3) for e in (-1, 1) for _ in range(n(8, 26))]
+        return mv(f, x, y, z)
+
+    def roti():
+        return dish() + [g for i, (x, c) in enumerate(((-.034, "e9c98e"), (0, "b9cf8a"), (.034, "e9c98e"))) for g in mv(roll(0, 0, 0, c, ("e88fb0", "f2e6c0", "8fc49a")[i]), 0, x, .034)] + mv(roll(0, 0, 0, "e9c98e", "8fc49a"), 0, .016, .0595) + mv(roll(0, 0, 0, "b9cf8a", "e88fb0"), 0, -.018, .0595)
+
+    def tea():
+        o = [lat([(0, 0), (.028, 0), (.0345, .088), (0, .088)], "Plastic#d0722a", n(16, 30)), lat([(.0345, .088), (.0358, .104), (0, .104)], "Plastic#f1dcc0", n(16, 30)), lat([(.0358, .104), (.0372, .12), (.0345, .12), (.0335, .104)], "Plastic#e6eef0", n(16, 30))]
+        o += [mv(bx(0, 0, 0, .015, .015, .014, "Plastic#e8f2f5", .002), rnd(-.016, .016), rnd(-.016, .016), .098 + .004 * i, rnd(0, 90), rnd(-20, 20)) for i in range(4)]
+        return o + [rod([(.006, 0, .02), (-.028, .004, .165)], .0028, "Plastic#e0524a", 8), rod([(-.028, .004, .165), (-.046, .006, .172)], .0028, "Plastic#e0524a", 8)]
+
+    kw = dict(l1=(.003, .4), l2=(.008, .15))
+    P.add("noodles", noodles, "small", title="ก๋วยเตี๋ยวเรือ", **kw)
+    P.add("ricedish", rice, "small", title="ข้าวราดผัดกะเพราไข่ดาว", **kw)
+    P.add("roti", roti, "small", title="โรตีสายไหม", **kw)
+    P.add("icetea", tea, "small", title="ชาเย็น", **kw)
+    P.add("bowl_left", lambda: pot() + [cyl(.066, .002, z=.026, m="Plastic#5a2a14", s=n(16, 32))], "small", title="ชามเปล่า", **kw)
+    P.add("plate_left", lambda: dish() + [mv(G.sphere(.003, 5, 4, "Plastic#fbf9f1", .5), rnd(-.06, .06), rnd(-.06, .06), .018) for _ in range(n(4, 12))], "small", title="จานเปล่า", **kw)
+    # held: the tip at the origin, the rest along +Z
+    P.add("chopsticks", lambda: [rod([(s * .0035, 0, 0), (s * .012, 0, .235)], .0024, "Wood#a8713f", n(5, 8), taper=lambda t: .75 + .6 * t) for s in (-1, 1)], "small", title="ตะเกียบ", **kw)
+    P.add("spoon", lambda: [lat([(0, 0), (.010, .0015), (.0165, .006), (.0158, .0072), (.0095, .003), (0, .0015)], "Steel#c9ccca", n(12, 22)).scale(1, 1.45, 1), rod([(0, .02, .006), (0, .045, .024), (0, .095, .10), (0, .11, .145)], .003, "Steel#c9ccca", n(5, 8))], "small", title="ช้อน", **kw)
+    P.add("bite", lambda: [rod([(x, y, .006), (x * 1.3, y, -.03), (x * 1.1 + .004, y + .003, -.03 - h)], .002, "Plastic#eadcb0", n(4, 5)) for x, y, h in ((-.005, 0, .03), (-.001, .003, .045), (.003, -.002, .036), (.006, .002, .05), (.001, -.004, .026))], "small", title="เส้นก๋วยเตี๋ยว", **kw)
+    P.add("rotiroll", lambda: [g.rot("Y", 90).move(0, 0, .06) for g in roll()], "small", title="โรตีหนึ่งม้วน", **kw)
+
+
 def stripes(fn, k, ms, nu, nv, t):
     """Sheet cut into k gores of changing colour."""
     out = []

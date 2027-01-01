@@ -388,7 +388,7 @@ export class Crowd {
       if (p.done()) { p.state = 'lie'; p.wait = 4 + R() * 4; p.play('Lie'); }
     } else if (p.state === 'lie') { p.wait -= dt; if (!p.dead && p.wait < 0) { p.play('Idle'); this.scareUp(p); } } else if (p.state === 'work') p.play('Work'); else if (p.state === 'wave') p.play('Wave');
     if (p.state !== 'ride') p.y = damp(p.y, g.phys.floor(p.x, p.z, p.y, .4), 12, dt);
-    if (p.state === 'walk' || p.state === 'flee' || p.state === 'work' || p.state === 'wave') for (const c of g.vehicles) {
+    if (p.state === 'walk' || p.state === 'flee' || p.state === 'work' || p.state === 'serve' || p.state === 'wave') for (const c of g.vehicles) {
       const sp = Math.hypot(c.vx ?? 0, c.vz ?? 0);
       if (sp < 2.2) continue;
       const dx = p.x - c.x, dz = p.z - c.z, f = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), l = dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw);

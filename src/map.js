@@ -471,7 +471,13 @@ export const camps = [];
     const y = PAVED, side = d() < .5 ? 1 : -1;
     if (sample(roadD, o.x, o.z) < .6) continue;                // a cart at a corner: no room for more
     o.y = y;
-    group(o.x, o.z, o.yaw, [['umbrella', side * 2.2, .5], ['redstool', side * 1.75, .9], ['redstool', side * 2.8, .9], ['redstool', side * 2.3, -.5], ['cooler', -side * 1.5, .1], [pick(['grill', 'pinecrate', 'ricesack']), -side * 2.4, .1]], y, { road: .15 });
+    const c = Math.cos(o.yaw), t = Math.sin(o.yaw), at = (a, b) => [o.x + a * c + b * t, o.z - a * t + b * c], room = (s) => clear(...at(s * 2.3, .3), .95, .15), s = room(side) ? side : room(-side) ? -side : 0;
+    if (!s) { group(o.x, o.z, o.yaw, [['umbrella', side * 2.2, .5], ['cooler', -side * 1.5, .1]], y, { road: .15 }); continue; }
+    // a table under the parasol with three stools: here the guests are served, see eat.js
+    const set = (m, a, b, w = 0) => { const q = put(m, ...at(a, b), o.yaw + w, undefined, y); file(q, 2); return q; };
+    o.set = { side: s, table: set('woodtable', s * 2.25, .25), stools: [set('redstool', s * 1.95, .93), set('redstool', s * 2.6, .93), set('redstool', s * 2.25, -.43)] };
+    set('umbrella', s * 2.25, .25);
+    group(o.x, o.z, o.yaw, [['cooler', -s * 1.5, .1], [pick(['grill', 'pinecrate', 'ricesack']), -s * 2.4, .1]], y, { road: .15 });
   }
   // yards
   const home = { thai: ['dragonjar', 'dragonjar', 'firewood', 'fern', 'fishtrap', 'bicycle', 'rattanchair', 'reedmat', 'shoulderpole', 'stump'], modern: ['bin', 'bougain_pot', 'bougain_pot', 'scooter', 'bicycle', 'fern', 'campchair', 'cooler'], woodhouse: ['dragonjar', 'scooter', 'bicycle', 'firewood', 'bigtyre', 'wheelbarrow', 'bin', 'fern', 'stump', 'grill'] };

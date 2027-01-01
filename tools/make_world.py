@@ -744,6 +744,7 @@ def guns(P):
 def props(P):
     things.add(P, True)
     P.add("cart1", lambda: things.noodlecart("Fabric#c9302c", "PaintedMetal#c9a24a", True), "prop", l1=(.1, .5), l2=(.3, .22), radius=1.0, mass=120)
+    things.meals(P)
     P.add("lotus", [geo.cylinder(r, .02, 9, 0, 1, "Fabric#4f8f3a").move(x, y, .03) for x, y, r in ((0, 0, .5), (.9, .3, .4), (-.6, .8, .45), (.3, -1, .36))] + [geo.lathe([(0, .05), (.1, .1), (.2, .32), (.06, .3), (0, .25)], 7, "Plastic#e77fb0").move(x, y, 0) for x, y in ((.4, .5), (-.3, .3))], "plant")
     P.add("pier", [B(0, i * 1.0 - 5.5, .9, 3, .96, .1, "Wood") for i in range(12)] + [geo.cylinder(.14, 5.4, 8, 0, 1, "Wood").move(x, y, -4) for x in (-1.4, 1.4) for y in (-5.6, -1.8, 1.8, 5.6)], "prop0")
     # one 12 m bridge piece, deck top at z=0, road along Y, 11 m wide

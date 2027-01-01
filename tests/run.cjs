@@ -40,6 +40,34 @@ const T = {
     await swipe(b.y + 12, b.y + b.height + 60); const s3 = await at(); ok(s0[1] > 20 && s0[0] === 0 && s0[2] && s1[0] >= s1[1] - 20 && s1[0] > 20 && !s1[2] && s2[0] === s1[0] && s3[0] < 2 && s3[2] && s0[3] === s3[3] && s0[4] === s3[4], 'scrolling the quest card', [s0, s1, s2, s3]);
   },
   /** C crouches: lower, slower, harder to see and to hit, steadier with a gun; jump and Shift stand up again. */
+  /** Food: pay, sit, the cook serves, the player eats; standing where there are no seats; money back; and every chair can be sat on. */
+  async meal({ ev }) {
+    await ev(() => { const g = game; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; g.crowd.vendors.clear(); });
+    const r = await ev(() => { const g = game, E = g.eat, q = g.player, out = [], D2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+      const L = [E.places.find((P) => P.stall && P.kind === 'noodle' && P.o.set), E.places.find((P) => P.stall && P.kind === 'roti' && P.o.set), ...['shop3', 'shopwood', 'shop4'].map((m) => E.places.find((P) => P.o.m === m))];
+      for (const P of L) { if (!P) { out.push(null); continue; }
+        const o = P.o, c = Math.cos(o.yaw), s = Math.sin(o.yaw), u = P.stall ? 0 : P.u - .2, v = P.stall ? 1.5 : 2.9; go(o.x + u * c + v * s, o.z - u * s + v * c, o.yaw); q.y = (P.stall ? o.y : o.y + .16) + .05; E.t = 0; run(.7); g.crowd.warm = false; for (let i = 0; i < 60 && !E.man(P); i++) run(.1);
+        q.money = 500; q.food = 20; const a = g.jobs.action(), e = { m: o.m, label: a?.label, seats: E.plan(P).seats.length, seen: [], clips: new Set() }; out.push(e); if (!a) continue;
+        a.run(); const b = [...document.querySelectorAll('#panel button')].find((x) => x.dataset.b); e.open = g.ui.isOpen; b?.click(); e.paid = 500 - q.money; e.closed = !g.ui.isOpen; e.sat = !!q.sit; const M1 = E.man(P); e.near = 9;
+        for (let i = 0; i < 500 && E.meal && E.meal.state !== 'done'; i++) { g.step(.1); const st = E.meal?.state; if (st && e.seen.at(-1) !== st) { if (st === 'eat') e.reach = D2(M1, E.meal.s?.bowl ?? q); e.seen.push(st); } e.clips.add(M1.clip); e.pc = q.clip; if (i % 60 === 9) g.render(.01); }
+        e.clips = [...e.clips]; e.food = q.food; e.end = g.jobs.action()?.label; run(6); e.back = D2(M1, P.cook) < .1 && M1.state === 'work'; g.key('KeyE'); if (g.ui.isOpen) g.ui.close(); const at = { x: q.x, z: q.z }; run(.5, { z: 1 }); run(.2); e.up = !q.sit; e.free = D2(q, at) > .3; }
+      return out; });
+    for (const e of r) ok(e && /^สั่งอาหาร/.test(e.label) && e.seats >= 3 && e.open && e.closed && e.paid >= 35 && e.sat && e.seen.join() === 'cook,bring,eat,done' && ['Cook', 'Carry', 'Serve', 'Walk'].every((c) => e.clips.includes(c)) && e.reach < 1.05 && e.food > 40 && e.back && e.up && e.free, 'served', e);
+  },
+  async chairs({ ev }) {
+    await ev(() => { const g = game; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; g.crowd.vendors.clear(); });
+    const c = await ev(() => { const g = game, E = g.eat, q = g.player, o = {}, P = E.places.find((p) => p.stall && p.kind === 'noodle' && p.o.set), near = () => { const a = P.o; go(a.x + Math.sin(a.yaw) * 1.6, a.z + Math.cos(a.yaw) * 1.6, a.yaw); q.y = a.y + .05; E.t = 0; run(.3); for (let i = 0; i < 80 && E.man(P)?.state !== 'work'; i++) run(.2); q.money = 300; };
+      near(); E.order(P, 'boat'); run(1); const m0 = q.money; E.rise(); o.back = [m0, q.money, E.meal];                                        // up before the food is there
+      near(); E.order(P, 'boat'); run(1); g.crowd.knock(E.man(P), 3, 0, 10, false); run(.1); o.fled = [q.money, E.meal]; if (q.sit) E.rise(); g.crowd.vendors.delete(P.i); g.crowd.peds = []; 
+      near(); q.money = 10; o.poor = [E.order(P, 'boat'), q.sit ?? null, q.money];
+      const set = P.seats; P.seats = []; near(); q.food = 20; E.order(P, 'boat'); const sat = q.sit; let up = ''; for (let i = 0; i < 700 && E.meal; i++) { run(.05); if (q.sit?.up) up = q.clip; } o.stand = [sat ?? null, up, q.food, q.sit ?? null]; P.seats = set;
+      near(); E.order(P, 'boat'); run(1); q.fall(1, 0, 1); run(.1); o.fall = [q.sit, E.meal, q.money];
+      run(5); q.down = 0; near(); const s = P.seats[0]; E.sit(s); run(1); const h = q.held('pelvis', [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...g.A.joints.pelvis, 1]), f = q.held('foot_l', [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...g.A.joints.foot_l, 1]); o.body = [q.clip, h[13] - P.y, f[13] - P.y]; g.key('KeyF'); o.f = q.sit;
+      // a bench in the street
+      const b = g.M.items.find((i) => i.m === 'bench' && !i.gone && g.phys.floor(i.x + Math.sin(i.yaw) * .9, i.z + Math.cos(i.yaw) * .9, i.y + .2, .5) > i.y - .2); go(b.x + Math.sin(b.yaw) * .8, b.z + Math.cos(b.yaw) * .8, b.yaw); q.y = b.y; run(.2); const a = E.rest(); o.bench = a?.label; a?.run(); run(1); o.on = [q.clip, q.sit ? Math.hypot(q.x - b.x, q.z - b.z) : 9]; run(.5, { z: 1 }); o.off = q.sit; return o; });
+    ok(c.back[0] === 250 && c.back[1] === 300 && !c.back[2] && c.fled[0] === 300 && !c.fled[1] && c.poor[0] === false && !c.poor[1] && c.poor[2] === 10 && !c.fall[0] && !c.fall[1] && c.fall[2] === 300, 'money back', c);
+    ok(!c.stand[0] && c.stand[1] === 'EatUp' && c.stand[2] > 50 && !c.stand[3], 'standing', c.stand); ok(c.body[0] === 'Sit' && c.body[1] > .5 && c.body[1] < .68 && c.body[2] > .02 && c.body[2] < .16 && !c.f, 'sitting', c.body); ok(c.bench === 'นั่ง' && c.on[0] === 'Sit' && c.on[1] < .7 && !c.off, 'bench', [c.bench, c.on]);
+  },
   async crouch({ p, ev }) {
     await ev(() => { const g = game, n = g.near(700, -188), e = g.M.along(n.e, 20); g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; go(e[0], e[1], Math.atan2(e[2], e[3])); run(.5);
       window.walk = (s, inp) => { const q = g.player, a = [q.x, q.z]; run(s, inp); return Math.hypot(q.x - a[0], q.z - a[1]) / s; }; window.head = () => { const q = g.player, h = q.held('head', [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...g.A.joints.head, 1]); return h[13] - q.y; }; window.foot = () => { const q = g.player; return ['l', 'r'].map((k) => q.held('ball_' + k, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...g.A.joints['ball_' + k], 1])[13] - q.y); }; });

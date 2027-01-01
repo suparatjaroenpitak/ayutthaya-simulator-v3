@@ -36,10 +36,10 @@ export class Player extends Person {
 
   has(i) { const t = TOOLS[i]; return !!t && (!t.gun || this.guns[t.id].own); }
 
-  get aiming() { return !!this.gun && !this.car && this.down <= 0 && (this.aimT > 0 || (this.g.input.touch ? this.g.gang.fight : !!this.g.I?.aim)); }
+  get aiming() { return !!this.gun && !this.car && !this.sit && this.down <= 0 && (this.aimT > 0 || (this.g.input.touch ? this.g.gang.fight : !!this.g.I?.aim)); }
 
   /** The gun in the hands: read by grip.js, which bends arms and fingers around it. load = 0..1 while cartridges go in. */
-  wield() { return this.gun && !this.car && this.down <= 0 && !this.prop && this.clip !== 'Swim' ? { id: this.gunId, aim: this.aiming, pitch: this.aimT > 0 ? this.gunP : clamp(-this.g.cam.pitch + .05, -1, 1), load: this.reloadT > 0 ? clamp(1 - this.reloadT / GUNS[this.loading].load, .001, 1) : 0 } : null; }
+  wield() { return this.gun && !this.car && !this.sit && this.down <= 0 && !this.prop && this.clip !== 'Swim' ? { id: this.gunId, aim: this.aiming, pitch: this.aimT > 0 ? this.gunP : clamp(-this.g.cam.pitch + .05, -1, 1), load: this.reloadT > 0 ? clamp(1 - this.reloadT / GUNS[this.loading].load, .001, 1) : 0 } : null; }
 
   gunMat() { return gunAt(this); }
 
@@ -70,6 +70,7 @@ export class Player extends Person {
     this.energy = Math.max(0, this.energy - dt * .022);
     if (this.hp <= 0) { /* knocked out: main.js takes over */ } else if (this.food <= 0 || this.energy <= 0) this.hp = Math.max(5, this.hp - dt * .4); else if (this.food > 35 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * .7);
     if (this.low && (this.car || this.down > 0 || this.hp <= 0 || this.swimming)) this.duck(false);
+    if (this.sit && (this.car || this.down > 0)) g.eat.hold(dt, I);
     if (this.car) { this.inCar(dt, I); return; }
     if (this.down > 0) {
       this.down -= dt;
@@ -79,6 +80,7 @@ export class Player extends Person {
       if (this.clip === 'Fall' && this.done()) this.play('Lie');
       return;
     }
+    if (this.sit && g.eat.hold(dt, I)) return;
     const yaw = g.cam.yaw, mx = I.x, mz = I.z, l = Math.hypot(mx, mz), wx = Math.sin(yaw) * mz - Math.cos(yaw) * mx, wz = Math.cos(yaw) * mz + Math.sin(yaw) * mx;
     const swim = this.swimming, sprint = I.sprint && !this.low && this.stamina > 2 && l > .3;
     const want = l < .08 ? 0 : swim ? 2.1 : this.low ? 1.7 * Math.min(1, l * 1.1) * (this.busy > 0 ? .4 : 1) : I.walk ? 1.4 : (sprint ? 6.4 : 3.8) * Math.min(1, l * 1.1) * (this.busy > 0 ? .25 : 1) * (this.energy < 12 ? .7 : 1) * (this.aiming ? .62 : 1);
@@ -217,6 +219,7 @@ export class Player extends Person {
   }
 
   attack(I) {
+    if (this.sit) return;
     if (this.busy > 0 || this.down > 0 || this.car || this.swimming) return;
     const g = this.g, T = TOOLS[this.tool].id, yaw = g.cam.yaw, dir = g.cam.dir();
     if (this.gun) { if (this.has(this.tool)) fire(g, this, T); return; }
@@ -245,7 +248,7 @@ export class Player extends Person {
   }
 
   tools(world) {
-    if (this.car || this.down > 0 || this.swimming) return;
+    if (this.car || this.down > 0 || this.swimming || this.sit) return;
     if (this.prop) { const J = A.joints.hand_r; world.batch(this.prop, 0).push(this.held('hand_r', [...LAY, J[0] - .10, J[1] - .035, J[2] + .02, 1])); return; }
     if (this.busy > 0 && ['Hoe', 'Plant', 'Water', 'Reap', 'Wai'].includes(this.clip)) return;
     const T = TOOLS[this.tool].id;

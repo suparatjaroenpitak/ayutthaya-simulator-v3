@@ -151,6 +151,61 @@ def fists():
     return out
 
 
+def table():
+    """At the food stall: sitting, eating with chopsticks from the table, eating while standing, cooking, carrying a bowl and putting it down."""
+    def posed(base, mv0, q, sit):
+        p, mv = dict(base), np.array(mv0, float) + (0, q["y"], q["z"])
+        for b, f in (("spine_02", .4), ("spine_03", .35), ("spine_04", .25)):
+            p[b] = p.get(b, np.eye(3)) @ rig.rot(X, q["lean"] * f)
+        if sit:
+            p = anim.legs(sk, p, mv, {s: (np.array([g * .135, -.43, sk.J[f"foot_{s}"][2]]), 0, 0) for s, g in (("l", 1), ("r", -1))})
+        for s, g in (("l", 1), ("r", -1)):
+            H = sk.fk(p, mv)[f"upperarm_{s}"][1]
+            U, W = anim.limb(sk, f"upperarm_{s}", f"lowerarm_{s}", f"hand_{s}", H, np.array(q[s], float), (g * .6, .25, -1), (0, 1, 0))
+            anim.set_global(sk, p, mv, f"upperarm_{s}", U)
+            anim.set_global(sk, p, mv, f"lowerarm_{s}", W)
+            p[f"hand_{s}"] = np.eye(3)
+        nod = rig.rot(X, q["nod"])
+        p = anim.level_head(sk, p, mv)
+        p["head"] = p.get("head", np.eye(3)) @ nod
+        return p, mv
+
+    still = lambda L: [({b: (rig.rot(*q) if isinstance(q, tuple) else q) for b, q in p.items()}, mv) for p, mv in L]  # noqa: E731
+    idle, walk = still(anim.idle(sk)["frames"]), still(anim.walk(sk)["frames"])
+
+    def act(K, loop, sit=False):
+        fr = []
+        for i in range(round(K[-1][0] * anim.FPS) + 1):
+            t = i / anim.FPS
+            j = next((k for k in range(1, len(K)) if t <= K[k][0] + 1e-6), len(K) - 1)
+            u = min(1, (t - K[j - 1][0]) / (K[j][0] - K[j - 1][0]))
+            u = u * u * (3 - 2 * u)
+            q = {k: np.asarray(K[j - 1][1][k], float) * (1 - u) + np.asarray(K[j][1][k], float) * u for k in K[0][1]}
+            fr.append(posed(*idle[0], {**q, "lean": float(q["lean"]), "nod": float(q["nod"]), "y": float(q["y"]), "z": float(q["z"])}, sit))
+        return {"frames": fr, "loop": loop, "speed": 0, "planted": False}
+
+    Z0 = -.365                                                       # the hips of a person of 175 cm on a stool of 45 cm
+    S = dict(r=(-.13, -.27, .655), l=(.13, -.27, .655), lean=3, nod=4, y=0, z=Z0)
+    dip = dict(r=(-.18, -.33, .90), l=(.15, -.31, .80), lean=14, nod=16, y=0, z=Z0)
+    bite = dict(r=(-.20, -.29, 1.02), l=(.15, -.31, .80), lean=17, nod=8, y=0, z=Z0)
+    U = dict(r=(-.20, -.30, 1.30), l=(.15, -.25, 1.20), lean=4, nod=12, y=0, z=-.006)
+    Ub = dict(U, r=(-.21, -.25, 1.38), nod=4)
+    C = dict(r=(-.11, -.36, 1.08), l=(.11, -.36, 1.08), lean=2, nod=8, y=0, z=-.006)
+    D = dict(r=(-.11, -.60, .90), l=(.11, -.60, .90), lean=26, nod=14, y=.05, z=-.03)
+    O = dict(r=(-.24, -.52, .98), l=(.24, -.52, .98), lean=20, nod=12, y=.04, z=-.02)
+    E = dict(r=(-.26, -.06, .84), l=(.26, -.06, .84), lean=0, nod=0, y=0, z=-.006)
+    k1, k2 = dict(C, r=(-.14, -.44, 1.34), l=(.18, -.36, 1.10), nod=14, lean=6), dict(C, r=(-.14, -.46, 1.16), l=(.18, -.36, 1.10), nod=18, lean=9)
+    return {
+        "Sit": act([(0, S), (1.5, {**S, "lean": 4.5, "nod": 2}), (3, S)], True, True),
+        "Eat": act([(0, dip), (.3, {**dip, "r": (-.16, -.35, .89)}), (.55, dip), (1.0, bite), (1.3, bite), (1.9, dip), (2.4, dip)], True, True),
+        "EatUp": act([(0, U), (.3, {**U, "r": (-.18, -.32, 1.28)}), (.5, U), (.9, Ub), (1.2, Ub), (1.8, U), (2.4, U)], True),
+        "Cook": act([(0, k1), (.35, k2), (.7, k1), (1.05, k2), (1.4, k1), (1.9, {**k1, "r": (.02, -.44, 1.27)}), (2.4, k1)], True),
+        "Hold": act([(0, C), (1, {**C, "lean": 3}), (2, C)], True),
+        "Carry": {"frames": [posed(p, mv, {**C, "z": 0}, False) for p, mv in walk], "loop": True, "speed": 1.35, "planted": True},
+        "Serve": act([(0, C), (.45, D), (.6, D), (.75, O), (1.15, E)], False),
+    }
+
+
 def one(n):
     """Everything about one person -> work folder, pictures."""
     from PIL import Image
@@ -251,6 +306,7 @@ def main():
     a, b = low(9)
     clips.update({k: v for k, v in armed({**clips, "_still": a, "_creep": b}).items() if k not in clips})
     clips.update(fists())                                              # last again, for the same reason
+    clips.update(table())
     # bone matrices per frame, y-up: v' = M v, 3 rows of 4
     C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
     rows, info = [], {}
