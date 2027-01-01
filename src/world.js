@@ -440,7 +440,14 @@ export class World {
 
   forget(k) { for (const m in A.models) A.models[m].bt = undefined; for (const q of [k, k + '~']) this.lose(q); }
 
-  lose(k) { const b = this.batches[k]; if (b) { this.still.remove(b.mesh); b.mesh.dispose(); b.mesh.geometry.dispose(); } delete this.batches[k]; }
+  /** The points of a pack are shared by all its models, and most exist only on the graphics card: those must stay there, or every model of the pack is gone. */
+  lose(k) {
+    const b = this.batches[k]; delete this.batches[k];
+    if (!b) return;
+    const g = b.mesh.geometry; this.still.remove(b.mesh); b.mesh.dispose();
+    for (const n in b.geo.attributes) if (!(b.geo.attributes[n].data ?? b.geo.attributes[n]).array.length) g.deleteAttribute(n);
+    g.dispose();
+  }
 
   /** Can the camera see a ball here? */
   sees(x, y, z, r) {

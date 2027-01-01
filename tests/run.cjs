@@ -562,6 +562,16 @@ const T = {
     await p.goto('about:blank'); await p.goto(URL); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); const b = await ev(() => game.set.q);
     ok(a === 'mob' && b === 'mid', 'after running out of memory', [a, b]);
   },
+  /** Another level picked in the middle of the game: every model is still there, in each level and back again. */
+  async levels({ p, ev }) {
+    await ev(async () => { const g = game; await g.A.late; while (g.ui.talking) g.ui.nextTalk(); g.crowd.maxCars = g.crowd.maxPeds = 0; const n = g.near(700, -188), e = g.M.along(n.e, n.s); go(e[0], e[1], 1); g.cam.yaw = 1; run(.3); for (let i = 0; i < 6; i++) g.render(.03); });
+    const r = []; for (const q of ['low', 'high', 'low', 'mid', 'mob', 'high']) r.push(await ev((q) => { const g = game, gl = g.R.getContext(), W = g.world; g.ui.menu(); const s = document.querySelector('[data-s=q]'); if (s.value !== q) { s.value = q; s.dispatchEvent(new Event('change', { bubbles: true })); } g.ui.close(); g.crowd.maxCars = g.crowd.maxPeds = 0; for (let i = 0; i < 4; i++) g.render(.03);
+      // a model whose points are gone has an empty buffer on the graphics card
+      let empty = 0, seen = 0; const bind = gl.drawElementsInstanced, f = function (...a) { seen++; for (let i = 0; i < 8; i++) { if (!gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_ENABLED)) continue; const b = gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING), o = gl.getParameter(gl.ARRAY_BUFFER_BINDING); gl.bindBuffer(gl.ARRAY_BUFFER, b); if (!gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE)) empty++; gl.bindBuffer(gl.ARRAY_BUFFER, o); } return bind.apply(gl, a); };
+      gl.drawElementsInstanced = f; g.render(.03); delete gl.drawElementsInstanced; return [g.set.q, W.lean, seen, empty, gl.getError()]; }, q));
+    if (process.env.SHOW) console.log(JSON.stringify(r));
+    ok(r.map((x) => x[0]).join() === 'low,high,low,mid,mob,high' && r[0][1] && !r[1][1] && r[2][1] && r.every((x) => x[2] > 60 && x[3] === 0 && x[4] === 0), 'models after a change of level', r);
+  },
   async mobilefull({ p, ev }) {
     await p.waitForFunction(() => game.denseOf === 'mob' && !game.loadingDense, null, { timeout: 60000 });
     // the full ultra level, picked by hand: a slow phone is taken back to its own level and gets the memory back; picked again it stays
@@ -858,7 +868,7 @@ const T = {
 
 async function one(n) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });      // one browser each: pages of one browser share the renderer
-  const t0 = Date.now(), ph = { phone: [844, 390], phone30: [800, 360], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], questbox: [800, 360], mobilefull: [392, 872] }[n], locale = n === 'english' ? 'en-GB' : 'th-TH', c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true, locale } : { locale, viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
+  const t0 = Date.now(), ph = { phone: [844, 390], phone30: [800, 360], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], questbox: [800, 360], levels: [800, 360], mobilefull: [392, 872] }[n], locale = n === 'english' ? 'en-GB' : 'th-TH', c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true, locale } : { locale, viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   const ev = (f, a) => p.evaluate(f, a);
