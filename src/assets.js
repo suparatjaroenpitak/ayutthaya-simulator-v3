@@ -126,7 +126,7 @@ export function rangeGeometry(pack, ranges, bounds) {
 }
 
 const packs = ['buildings', 'props', 'things', 'trees', 'vehicles', 'farm', 'people'];
-const LATE = ['houses'];                                          // the fifty houses: their list at the start, their geometry while the menu is open
+const LATE = ['arms', 'houses'];                                  // the thirty guns and the fifty houses: their list at the start, their geometry while the menu is open
 export const REL = { RuinBrick: .035, BrickNew: .018, Paving: .012, OldStucco: .014, Concrete: .005, Soil: .06, Wood: .008, PaintedWood: .005, Bark: .035, Straw: .02, RoofTile: .025, Asphalt: .008 };
 
 /** Which piece of a pack belongs to which model: they follow each other. */
@@ -173,7 +173,7 @@ export async function loadAll(progress, small = false) {
   A.texN = N;
   U.uC.value = c;
   U.uN.value = n;
-  for (const p of LATE) { const info = await get(p + '.json', 'json', step); for (const k in info.models) { const m = A.models[k] = info.models[k]; m.reach = Math.max(m.size[0], m.size[1]) / 2; m.id = k; m.geo = {}; m.wait = true; } A.late = later(p, info); }
+  for (const p of LATE) { const info = await get(p + '.json', 'json', step); for (const k in info.models) { const m = A.models[k] = info.models[k]; m.reach = Math.max(m.size[0], m.size[1]) / 2; m.id = k; m.geo = {}; m.wait = true; } A.late = Promise.all([A.late ?? true, later(p, info)]).then((r) => r.every(Boolean)); }
   U.uMetal.value = L.map((l) => l.metal);
   U.uRel.value = L.map((l) => REL[l.name] ?? 0);
   U.uTile.value = L.map((l) => l.tile);
@@ -217,7 +217,7 @@ async function densePack(p, step) {
 }
 
 /** The ultra level of phones: what is met close by and is small enough for the memory of the device (GB, as far as the browser tells). Houses keep their normal level. */
-export const mobileSet = (mem) => (mem >= 8 ? [...SMALL, 'vehicles', 'trees', 'farm', 'things'] : mem >= 6 ? [...SMALL, 'vehicles', 'trees'] : SMALL);
+export const mobileSet = (mem) => (mem >= 8 ? [...SMALL, 'vehicles', 'trees', 'farm', 'things', 'arms'] : mem >= 6 ? [...SMALL, 'vehicles', 'trees'] : SMALL);
 
 /** From the 256 px textures of the lowest level to those of 512 px. */
 export async function sharper() {

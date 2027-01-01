@@ -83,3 +83,5 @@ kbd{font:700 .8em Sarabun,sans-serif;background:var(--paper);color:var(--ink);bo
 .netbox{width:min(520px,100%)}.netbox input[type=text],.netbox select{font:inherit;padding:8px 10px;width:min(270px,58%);border:1px solid #b9a77c;border-radius:5px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}.netbox .msg{min-height:1.5em;color:var(--red);font-weight:700}.box>button.quiet{background:#e6dabd;color:var(--ink)}.box>button:disabled{opacity:.5}
 .touch #net{top:auto;bottom:4px;right:50%;transform:translateX(50%);font-size:12px}
 @media (max-width:760px){#load small{display:flex;flex-wrap:wrap;gap:10px}#load small button{margin:0;padding:12px 20px;font-size:18px}}
+
+.gi{position:absolute;left:0;top:50%;width:110px;height:50px;margin-top:-25px;background:url(/assets/arms.webp) 0 0/500% 700%}li>div:has(.gi){position:relative;padding-left:124px;min-height:50px}.touch #tools .on{pointer-events:auto;cursor:pointer}@media (max-width:520px){.gi{width:84px;height:38px;margin-top:-19px}li>div:has(.gi){padding-left:94px}}

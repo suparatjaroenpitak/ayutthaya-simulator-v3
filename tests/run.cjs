@@ -329,6 +329,42 @@ const T = {
     const c = await ev(() => [game.player.money, game.farm.debt, Math.hypot(game.player.x - game.jobs.home.x, game.player.z - game.jobs.home.z) < 9]);
     ok(c[0] === 4321 && c[1] === 20000 && c[2], 'old save', c);
   },
+  /** The thirty guns of the sheets: every one can be bought, held, fired and filled again; bag, shop room, gang and saves know them. */
+  async arms({ p, ev }) {
+    const shot = async (n) => { if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `arms_${n}.png`), timeout: 60000 }).catch((e) => console.log(String(e).slice(0, 200))); };
+    await p.waitForFunction(() => !game.A.models.ak47.wait, null, { timeout: 60000 });
+    const r = await ev(() => {
+      const g = game, q = g.player, G = g.gang, o = { bad: [] }; g.crowd.maxCars = g.crowd.maxPeds = 0; g.police.spawn = () => {}; q.licence = true; q.money = 1e6;
+      const d = G.desk; go(d.x, d.z, G.shopO.yaw + Math.PI); run(.3); g.jobs.action().run();
+      const ids = o.ids = Object.keys(g.GUNS).filter((k) => g.GUNS[k].no);
+      o.pics = document.querySelectorAll('#panel .gi').length;
+      for (const k of ids) { const m = q.money, b = [...document.querySelectorAll('#panel li')].find((e) => e.querySelector('.gi') && e.querySelector('span').textContent.startsWith(g.GUNS[k].name + ' '))?.querySelector('button'); if (!b || b.disabled) { o.bad.push(k + ' cannot be bought'); continue; } b.click(); if (!q.guns[k].own || m - q.money !== g.GUNS[k].cost || q.gunId !== k) o.bad.push(k + ' bought wrongly'); }
+      g.ui.close();
+      const s = G.spot(G.shopO, 3, 3.4); go(s.x, s.z, G.shopO.yaw + Math.PI); run(.2); g.gang.inRange = () => false; g.gang.quiet = () => true;
+      const sim = (s, inp) => { g.input.read = () => ({ x: 0, z: 0, ...inp }); for (let t = 0; t < s; t += 1 / 40) g.step(1 / 40); delete g.input.read; };      // one picture per gun: without a graphics card a long queue of pictures blocks the page
+      for (const k of ids) {
+        const W = g.GUNS[k], M = g.A.models[k]; q.take(q.toolOf(k)); q.gunT = q.reloadT = 0; const a = q.guns[k].mag, s0 = q.ammo[k]; sim(.15, { aim: true });
+        if (q.clip !== W.clip) o.bad.push(`${k} held as ${q.clip}`);
+        if (!(M.muzzle > .05 && M.muzzle < 1.3)) o.bad.push(k + ' has no muzzle');
+        sim(.1, { aim: true, fire: true }); if (q.guns[k].mag >= a) o.bad.push(k + ' does not fire');
+        const b = q.guns[k].mag; g.key('KeyR'); sim(W.load + .2); if (q.guns[k].mag !== W.mag || q.ammo[k] !== s0 - (W.mag - b)) o.bad.push(`${k} loads ${q.guns[k].mag}`);
+        g.render(1 / 40); if (!Object.entries(g.world.batches).some(([n, x]) => x && n.startsWith(k) && /^[0-2hx~]+$/.test(n.slice(k.length)))) o.bad.push(k + ' is not drawn');
+      }
+      g.ui.tm = 0; g.ui.update(.05); o.list = document.querySelectorAll('#tools div').length; o.cur = document.querySelector('#tools .on')?.textContent;
+      g.key('KeyB'); o.bag = document.querySelectorAll('#panel .gi').length; return o;
+    });
+    ok(r.ids.length === 30 && !r.bad.length, 'thirty guns', r.bad); ok(r.pics === 33 && r.bag === 30 && r.list === 9 && r.cur.includes('AK-74'), 'lists', r); await shot('bag');
+    await p.locator('#panel li', { hasText: 'SVD' }).locator('button').click();
+    const h = await ev(() => { const g = game, q = g.player, k = q.gunId, look = () => { run(.3, { aim: true }); g.I.aim = true; for (let i = 0; i < 40; i++) g.cam.update(1 / 30); return g.cam.c.fov; }, f = look(); q.take(q.toolOf('ak47')); look(); return [k, f, g.cam.c.fov]; });
+    ok(h[0] === 'svd' && h[1] < 24 && h[2] > 40, 'bag and telescope', h);
+    const w = await ev(() => { const g = game, q = g.player, G = g.gang, c = G.spot(G.shopO, -4.6, -.9); go(c.x, c.z, G.shopO.yaw + Math.PI); q.take(q.toolOf('m4')); run(.6); const n = G.show.filter((s) => s.k !== 'gunboard'), o = G.show.find((s) => s.k === 'gunboard'); const at = n.map((s) => G.local(s)); return { n: new Set(n.map((s) => s.k)).size, out: at.filter(([u, v]) => u > -1 || u < -7.9 || v > -2.5 || v < -5.9).length, low: Math.min(...n.map((s) => s.y - G.shopO.y)), o: !!o }; });
+    ok(w.n === 30 && !w.out && w.low > .9 && w.o, 'guns on show', w); await shot('room');
+    const t = await ev(() => { const g = game, G = g.gang, seen = new Set(), bad = []; Object.assign(G, { q: 4, on: true, prog: {}, thugs: [] }); for (let i = 0; i < 25; i++) { G.clear(); G.spawn(); for (const t of G.thugs) if (t.gun) { seen.add(t.arm); if (g.GUNS[t.arm]?.clip !== g.GUNS[t.gun].clip) bad.push(t.arm); } } const T = G.thugs.length; G.clear(); G.q = 0; G.on = false; return [seen.size, bad, T]; });
+    ok(t[0] >= 3 && !t[1].length, 'gang guns', t);
+    await ev(() => { game.player.ammo.m60 = 123; game.player.take(game.player.toolOf('m60')); game.save(); });
+    await p.reload(); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => { game.manual = true; }); await p.click('[data-a=go]');
+    const s = await ev(() => [game.player.gunId, game.player.ammo.m60, game.player.guns.nagant.own, game.player.toolOf('rifle')]); ok(s[0] === 'm60' && s[1] === 123 && s[2] && s[3] === 6, 'guns in the save', s);
+  },
   /** Gun shop, licence, range, reloading, what a hit does, and a save from before the guns. */
   async guns({ p, ev }) {
     const r = await ev(() => {

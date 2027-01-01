@@ -33,7 +33,7 @@ export class Sound {
   hit(p, k) { const n = performance.now(); if (n - this.last < 70) return; this.last = n; const v = k * this.dist(p); this.burst(1500, 120, .28, v * .8); this.tone(140, 50, .2, v * .5, 'triangle'); }
 
   /** A gun: crack, body, tail */
-  shot(id, p) { const v = this.dist(p), b = id === 'shotgun' ? 1.5 : id === 'rifle' ? 1 : .8; this.burst(6500, 700, .07, v * .5 * b, 'highpass'); this.burst(id === 'shotgun' ? 1500 : 2600, 110, .16 * b + .06, v * .75 * b); this.tone(id === 'shotgun' ? 130 : 190, 42, .12 * b, v * .5 * b, 'triangle'); this.burst(900, 120, .7, v * .1 * b); }
+  shot(k, p) { const id = { auto: 'rifle', semi: 'rifle', bolt: 'rifle', mg: 'rifle', heavy: 'shotgun' }[k] ?? k, v = this.dist(p), b = id === 'shotgun' ? 1.5 : id === 'rifle' ? 1 : .8; this.burst(6500, 700, .07, v * .5 * b, 'highpass'); this.burst(id === 'shotgun' ? 1500 : 2600, 110, .16 * b + .06, v * .75 * b); this.tone(id === 'shotgun' ? 130 : 190, 42, .12 * b, v * .5 * b, 'triangle'); this.burst(900, 120, .7, v * .1 * b); }
 
   click() { this.burst(5200, 2400, .04, .16, 'bandpass'); this.tone(1900, 900, .03, .05, 'square', .07); }
 

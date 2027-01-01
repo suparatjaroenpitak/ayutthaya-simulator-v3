@@ -3,7 +3,11 @@ import { FLEET } from './fleet.js';
 import * as M from './map.js';
 import { baht } from './farm.js';
 import { TOOLS } from './player.js';
+import { ICONS, SORT } from './arms.js';
 import { LEVEL, NAMES } from './util.js';
+
+/** Small picture of a gun. */
+export const gunIcon = (k) => { const i = ICONS.indexOf(k); return `<i class="gi" style="background-position:${(i % 5) * 25}% ${Math.floor(i / 5) * 100 / 6}%"></i>`; };
 
 const $ = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
 const ARROW = { go: 'M12 21V5M5 12l7-7 7 7', left: 'M18 21v-8a3 3 0 0 0-3-3H5M10 5l-5 5 5 5', right: 'M6 21v-8a3 3 0 0 1 3-3h10M14 5l5 5-5 5', back: 'M18 21V9a5 5 0 0 0-10 0v8M3 12l5 5 5-5', off: 'M12 5v14M5 12h14' };
@@ -35,6 +39,7 @@ export class Ui {
     this.queue = [];
     this.q('#quest').addEventListener('scroll', () => this.scrollQuest(this.q('#quest')._v), { passive: true });
     this.q('#nav').onclick = (e) => { e.currentTarget.blur(); this.g.nav.next(); };
+    this.q('#tools').onclick = () => { if (!g.paused && !g.player.car) this.bag(); };
     this.q('#talk').onclick = () => this.nextTalk();
     this.q('#turn button').onclick = () => { g.keep('upright', true); screen.orientation?.unlock?.(); };
     if (touch) { this.q('#pad').classList.remove('hide'); this.q('#tbtn').classList.remove('hide'); document.body.classList.add('touch'); }
@@ -101,7 +106,7 @@ export class Ui {
     set('#clock', `วันที่ ${g.day} · ${String(Math.floor(g.hour)).padStart(2, '0')}:${String(Math.floor(g.hour % 1 * 60)).padStart(2, '0')}`);
     const S = g.police.stars; set('#stars', S ? '★'.repeat(S) + '<s>' + '★'.repeat(5 - S) + '</s>' : ''); this.q('#stars').classList.toggle('lost', S > 0 && g.police.quiet > 2);
     set('#place', M.place(p.x, p.z));
-    set('#tools', p.car ? '' : TOOLS.map((t, i) => (p.has(i) ? `<div class="${i === p.tool ? 'on' : ''}"><kbd>${i + 1}</kbd>${t.name}${t.gun ? ` <b>${p.reloadT > 0 && p.loading === t.id ? 'กำลังบรรจุ' : `${p.guns[t.id].mag}/${p.ammo[t.id]}`}</b>` : t.ammo ? ` <b>${p.ammo[t.id]}</b>` : ''}</div>` : '')).join(''));
+    set('#tools', p.car ? '' : this.held(p).map(([t, i]) => (p.has(i) ? `<div class="${i === p.tool ? 'on' : ''}">${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}${t.name}${t.gun ? ` <b>${p.reloadT > 0 && p.loading === t.id ? 'กำลังบรรจุ' : `${p.guns[t.id].mag}/${p.ammo[t.id]}`}</b>` : t.ammo ? ` <b>${p.ammo[t.id]}</b>` : ''}</div>` : '')).join(''));
     show('.bar.armor', p.armor > 0); this.q('.bar.armor i').style.width = `${p.armor}%`;
     show('#speed', p.car); if (p.car) { set('#speed b', Math.round(Math.abs(p.car.v) * 3.6)); this.q('#speed .bar i').style.width = `${p.car.hp}%`; }
     show('#cross', !p.car && (['bomb', 'launcher'].includes(TOOLS[p.tool].id) || p.aiming || (p.gun && touch)));
@@ -165,6 +170,9 @@ export class Ui {
     const f = this.then; this.then = null; f?.();
   }
 
+  /** The tools to show at the edge: all of them while they are few, else those next to the one in the hand. */
+  held(p) { const L = TOOLS.map((t, i) => [t, i]).filter(([, i]) => p.has(i)), n = L.findIndex(([, i]) => i === p.tool); return L.length < 10 ? L : L.slice(Math.max(0, Math.min(n - 4, L.length - 9))).slice(0, 9); }
+
   /** A panel of rows with buttons. make() -> {h, sub, rows | sec: [{h, rows}], none}; it is asked again after every press. */
   list(make) {
     const row = (r, i, j) => `<li><div><span>${r.t}</span><small>${r.d}</small></div><nav>${r.b.map(([l, , off], n) => `<button data-b="${i},${j},${n}" ${off ? 'disabled' : ''}>${l}</button>`).join('')}</nav></li>`;
@@ -174,6 +182,12 @@ export class Ui {
     box.classList.add('list');
     p.onchange = null;
     p.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('x')) { this.close(); return; } const [i, j, n] = b.dataset.b.split(',').map(Number); D.S[i].rows[j].b[n][1](); if (this.isOpen && box.isConnected) { const y = box.scrollTop; box.innerHTML = html(); box.scrollTop = y; } };
+  }
+
+  /** Everything that can be held, with pictures: with many guns this is quicker than going through them one by one. */
+  bag() {
+    const g = this.g, p = g.player, G = Object.keys(SORT), row = (t, i) => ({ t: `${t.gun ? gunIcon(t.id) : t.icon + ' '}${t.name}`, d: t.gun ? `${p.guns[t.id].mag} ในแม็ก · สำรอง ${p.ammo[t.id]} นัด` : t.ammo ? `เหลือ ${p.ammo[t.id]}` : 'ใช้ได้ตลอด', b: [[i === p.tool ? 'ถืออยู่' : 'ถือ', () => { p.take(i); this.close(); }, i === p.tool]] });
+    this.list(() => ({ h: 'กระเป๋าอาวุธ', sub: 'ซื้อปืนเพิ่มได้ที่ร้านปืนลุงชาติ', sec: [{ h: 'เครื่องมือ', rows: TOOLS.slice(0, 4).map(row) }, ...G.map((s) => ({ h: SORT[s], rows: TOOLS.map((t, i) => (t.gun?.sort === s && p.has(i) ? row(t, i) : null)).filter(Boolean) })).filter((s) => s.rows.length)] }));
   }
 
   /** A shot or a blow landed. */
@@ -195,9 +209,9 @@ export class Ui {
   }
 
   menu() {
-    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['คลิกขวา', 'เล็งปืน'], ['R', 'บรรจุกระสุน'], ['1–7 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'วิ่งอัตโนมัติ เลี้ยวด้วยเมาส์'], ['C', 'ย่อตัว / ลุก'], ['G', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['N', 'เปลี่ยนเป้าหมาย / ปิดนำทาง'], ['X', 'เลิกงาน'], ['T', 'ทักทาย (ออนไลน์)']];
+    const g = this.g, J = g.jobs, keys = [['W A S D', 'เดิน / ขับรถ'], ['เมาส์', 'หันกล้อง'], ['คลิกซ้าย', 'ตี / ขว้าง / ยิง'], ['คลิกขวา', 'เล็งปืน'], ['R', 'บรรจุกระสุน'], ['1–7 หรือล้อเมาส์', 'เปลี่ยนอุปกรณ์'], ['Shift', 'วิ่งเร็ว'], ['Space', 'กระโดด / เบรกมือ'], ['F', 'ขึ้น–ลงรถและเรือ'], ['E', 'ใช้งาน คุย · กดค้างเพื่อทำนา'], ['Q', 'วิ่งอัตโนมัติ เลี้ยวด้วยเมาส์'], ['C', 'ย่อตัว / ลุก'], ['B', 'กระเป๋าอาวุธ'], ['G', 'เลือกพันธุ์พืช'], ['H', 'แตร'], ['M', 'แผนที่'], ['N', 'เปลี่ยนเป้าหมาย / ปิดนำทาง'], ['X', 'เลิกงาน'], ['T', 'ทักทาย (ออนไลน์)']];
     const p = this.open(`<h2>เมนู</h2><div class="cols"><div><h3>ไร่นา</h3><p>${g.farm.quest ? `บทที่ ${g.farm.q + 1} จาก 15 · ${g.farm.quest.t}` : 'จบเนื้อเรื่องแล้ว ทำไร่ต่อได้ตามใจ'}</p><p>ฐานะ <b>${g.farm.rank}</b> · ทรัพย์สินสุทธิ ${baht(g.farm.wealth)} · หนี้ ${baht(g.farm.debt)}</p><h3>งานเสริมในเมือง</h3><p>ขึ้น<b>ตุ๊กตุ๊ก</b>แล้วกด E เพื่อรับผู้โดยสาร</p><p>ขึ้น<b>มอเตอร์ไซค์</b>แล้วกด E เพื่อส่งอาหาร</p><p>ขึ้น<b>รถบรรทุก</b> (ซื้อที่โกดัง) แล้วกด E เพื่อรับงานรื้อถอน</p><p>ค้นพบสถานที่ ${J.seen.size}/${M.landmarks.filter((l) => !l.farm).length} · พังไปแล้ว ${g.destroy.total.toLocaleString('th-TH')} ชิ้น</p>
-      </div><div><h3>ภาพ</h3><label>รายละเอียด <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option>${g.input.touch || g.set.q === 'mob' ? '<option value="mob">อัลตรามือถือ (โหลดเพิ่ม 5–50 MB)</option>' : ''}<option value="high">สูง${g.input.touch ? ' (หนัก)' : ''}</option><option value="ultra">${g.input.touch ? 'อัลตราเต็ม สำหรับคอม หนักมาก' : 'อัลตรา'} (โหลดเพิ่ม ~145 MB)</option></select></label><label>Ray tracing บนจอ <select data-s="rt"><option value="off">ปิด</option><option value="on">เปิด</option><option value="max">สูงสุด</option></select></label><label>อัปสเกลตามเวลา <select data-s="up"><option value="off">ปิด</option><option value="native">ความละเอียดเต็ม</option><option value="quality">คุณภาพ 67%</option><option value="balanced">สมดุล 58%</option><option value="performance">ลื่น 50%</option></select></label><label>แสดงเฟรมต่อวินาที <input data-s="fps" type="checkbox"></label><small>เกมคำนวณแสงสะท้อน เงา และการอัปสเกลเอง ใช้ได้กับการ์ดจอทุกยี่ห้อ ไม่ใช่ NVIDIA RTX / DLSS เพราะเบราว์เซอร์เรียกใช้สองอย่างนั้นไม่ได้</small>
+      </div><div><h3>ภาพ</h3><label>รายละเอียด <select data-s="q"><option value="low">ต่ำ</option><option value="mid">กลาง</option>${g.input.touch || g.set.q === 'mob' ? '<option value="mob">อัลตรามือถือ (โหลดเพิ่ม 5–50 MB)</option>' : ''}<option value="high">สูง${g.input.touch ? ' (หนัก)' : ''}</option><option value="ultra">${g.input.touch ? 'อัลตราเต็ม สำหรับคอม หนักมาก' : 'อัลตรา'} (โหลดเพิ่ม ~155 MB)</option></select></label><label>Ray tracing บนจอ <select data-s="rt"><option value="off">ปิด</option><option value="on">เปิด</option><option value="max">สูงสุด</option></select></label><label>อัปสเกลตามเวลา <select data-s="up"><option value="off">ปิด</option><option value="native">ความละเอียดเต็ม</option><option value="quality">คุณภาพ 67%</option><option value="balanced">สมดุล 58%</option><option value="performance">ลื่น 50%</option></select></label><label>แสดงเฟรมต่อวินาที <input data-s="fps" type="checkbox"></label><small>เกมคำนวณแสงสะท้อน เงา และการอัปสเกลเอง ใช้ได้กับการ์ดจอทุกยี่ห้อ ไม่ใช่ NVIDIA RTX / DLSS เพราะเบราว์เซอร์เรียกใช้สองอย่างนั้นไม่ได้</small>
       ${g.input.touch ? `<h3>ขับรถบนจอสัมผัส</h3><label>พวงมาลัย <select data-s="drv"><option value="wheel">แถบเลื่อน</option><option value="keys">ปุ่มซ้าย–ขวา</option></select></label><label>ช่วยประคองรถตามถนน <input data-s="hold" type="checkbox"></label><h3>หน้าจอ</h3><label>เล่นแนวตั้งได้ <input data-s="upright" type="checkbox"></label>` : ''}
       <h3>ตั้งค่าอื่น</h3><label>ความไวกล้อง <input data-s="sens" type="range" min=".3" max="2.5" step=".1"></label><label>เสียง <input data-s="snd" type="checkbox"></label><label>แสดงเลือด <input data-s="blood" type="checkbox"></label></div>
       <div class="keys"><h3>ปุ่มควบคุม</h3><table>${keys.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table></div></div>

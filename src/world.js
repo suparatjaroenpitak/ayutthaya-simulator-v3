@@ -352,6 +352,9 @@ export class World {
   /** The dense level, or the finest one when the camera is close enough. */
   near1(m, d, k = 1) { return d < this.xr * k ? this.fine.level(m) : 'h'; }
 
+  /** Something small in a hand or on a wall, d metres away. */
+  hand(m, d = 0) { const g = A.models[m].geo; return this.batch(m, this.hi && g.h && d < 7 ? this.near1(m, d) : d < (this.hi ? 12 : 2.6) ? 0 : d < 11 ? 1 : 2); }
+
   forget(k) { for (const m in A.models) A.models[m].bt = undefined; for (const q of [k, k + '~']) this.lose(q); }
 
   lose(k) { const b = this.batches[k]; if (b) { this.scene.remove(b.mesh); b.mesh.dispose(); b.mesh.geometry.dispose(); } delete this.batches[k]; }
@@ -375,6 +378,7 @@ export class World {
 
   /** Start of a frame: fill all batches with what the camera can see. Moving things are pushed by their owners, then finish(). */
   begin(camera) {
+    this.eye = camera.position;
     this.fine.tick();
     for (const k in this.batches) this.batches[k]?.begin();
     this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

@@ -1,11 +1,14 @@
 // Guns: numbers, the straight shot through the city, holding and firing. Hits knock people down; there is no blood.
+import { ARMS } from './arms.js';
+import { A } from './assets.js';
 import { clamp, wrap } from './util.js';
 
 /** rate = seconds between shots; spread in radians; muzzle = distance from the grip; cost of the gun and of one box of cartridges */
 export const GUNS = {
-  pistol: { name: 'ปืนพก', d: 'เบา เล็งแม่น เหมาะกับมือใหม่', mag: 12, rate: .27, load: 1.3, dmg: 27, n: 1, far: 80, spread: .010, kick: .010, muzzle: .18, up: .05, clip: 'Gun', cost: 1500, box: 24, boxCost: 120 },
-  shotgun: { name: 'ปืนลูกซอง', d: 'แรงมากในระยะใกล้', mag: 6, rate: .85, load: 2.2, dmg: 15, n: 8, far: 34, spread: .055, kick: .035, muzzle: .72, up: .06, clip: 'Rifle', cost: 4500, box: 12, boxCost: 180 },
-  rifle: { name: 'ปืนไรเฟิล', d: 'ยิงต่อเนื่อง ระยะไกล', mag: 30, rate: .11, load: 1.9, dmg: 20, n: 1, far: 160, spread: .016, kick: .007, muzzle: .62, up: .05, clip: 'Rifle', cost: 9000, box: 60, boxCost: 300 },
+  pistol: { sort: 'pistol', name: 'ปืนพก', d: 'เบา เล็งแม่น เหมาะกับมือใหม่', mag: 12, rate: .27, load: 1.3, dmg: 27, n: 1, far: 80, spread: .010, kick: .010, muzzle: .18, up: .05, clip: 'Gun', cost: 1500, box: 24, boxCost: 120 },
+  shotgun: { sort: 'shotgun', name: 'ปืนลูกซอง', d: 'แรงมากในระยะใกล้', mag: 6, rate: .85, load: 2.2, dmg: 15, n: 8, far: 34, spread: .055, kick: .035, muzzle: .72, up: .06, clip: 'Rifle', cost: 4500, box: 12, boxCost: 180 },
+  rifle: { sort: 'auto', name: 'ปืนไรเฟิล', d: 'ยิงต่อเนื่อง ระยะไกล', mag: 30, rate: .11, load: 1.9, dmg: 20, n: 1, far: 160, spread: .016, kick: .007, muzzle: .62, up: .05, clip: 'Rifle', cost: 9000, box: 60, boxCost: 300 },
+  ...ARMS,
 };
 export const LICENCE = 500, VEST = 900;
 
@@ -48,12 +51,12 @@ export function hold(p, joint, yaw, pitch) {
 
 /** Flash, smoke, sound and the bright line of one shot. */
 export function flash(g, id, m, ends) {
-  const G = GUNS[id], x = m[12] + m[8] * G.muzzle + m[4] * G.up, y = m[13] + m[9] * G.muzzle + m[5] * G.up, z = m[14] + m[10] * G.muzzle + m[6] * G.up;
+  const G = GUNS[id], F = G.muzzle ? G : A.models[id], x = m[12] + m[8] * F.muzzle + m[4] * F.up, y = m[13] + m[9] * F.muzzle + m[5] * F.up, z = m[14] + m[10] * F.muzzle + m[6] * F.up;
   for (let i = 0; i < 3; i++) g.fx.add(x + m[8] * .07 * i, y + m[9] * .07 * i, z + m[10] * .07 * i, m[8], m[9], m[10], .22 - .05 * i, .4, .06, 5, 2.6, .8, 1, 0, 0);
   g.fx.add(x, y, z, m[8] * .8, .5, m[10] * .8, .12, .7, .7, .6, .6, .58, .35);
   g.fx.flash.position.set(x, y, z); g.fx.flash.intensity = Math.max(g.fx.flash.intensity, 26);
   for (const e of ends) { const l = Math.hypot(e.x - x, e.y - y, e.z - z), n = Math.min(5, Math.ceil(l / 7)); for (let i = 1; i < n; i++) { const k = (i + R() * .6) / n; g.fx.add(x + (e.x - x) * k, y + (e.y - y) * k, z + (e.z - z) * k, 0, 0, 0, .05, 0, .07, 4, 3, 1.4, .8, 0, 0); } }
-  g.sound.shot(id, { x, z });
+  g.sound.shot(G.sort, { x, z });
   return { x, y, z };
 }
 
@@ -124,5 +127,5 @@ export function shootAt(g, t, id, acc) {
   const x = q.x + R() * k * 2 - o.x, y = q.y + (p.car ? .9 : p.low ? .7 : 1.15) + R() * k - o.y, z = q.z + R() * k * 2 - o.z, l = Math.hypot(x, y, z), d = { x: x / l, y: y / l, z: z / l }, h = trace(g, o, d, G.far, 'thug');
   const e = { x: o.x + d.x * h.t, y: o.y + d.y * h.t, z: o.z + d.z * h.t };
   if (h.kind === 'player') p.shot(G.n > 1 ? clamp(26 - h.t, 6, 18) : id === 'rifle' ? 4 : 6); else if (h.kind === 'car') { h.q.damage(g, 2.2, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 3); } else if (h.kind === 'wall') g.fx.dust(e.x, e.y, e.z, .25, 1);
-  flash(g, id, m, [e]);
+  flash(g, t.arm ?? id, m, [e]);
 }

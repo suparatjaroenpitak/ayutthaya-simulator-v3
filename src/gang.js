@@ -1,4 +1,5 @@
 // The gang: story, places, opponents, evidence, and the gun shop with its shooting range.
+import { CARRY, SORT } from './arms.js';
 import { A } from './assets.js';
 import { mul, Person, turn } from './actors.js';
 import { baht } from './farm.js';
@@ -6,6 +7,7 @@ import { FOLK } from './farmdata.js';
 import { BOSS, BOUNTY, CUT, DARK, FROM, GANG, PEOPLE, SITES } from './gangdata.js';
 import { GUNS, hold, LICENCE, shootAt, VEST } from './guns.js';
 import * as M from './map.js';
+import { gunIcon } from './ui.js';
 import { lin, mat } from './util.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), LAY = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0];
@@ -15,6 +17,7 @@ export class Thug extends Person {
   constructor(kind, p, gun, boss) {
     super(kind, p.x, p.z, p.yaw ?? 0);
     Object.assign(this, { y: p.y, gun, boss, hp: boss ? 240 : gun ? 80 : 60, home: { x: p.x, z: p.z }, mood: 'idle', cool: 1 + Math.random(), stun: 0, sideT: 0, side: 1, pitch: 0, aim: false });
+    if (gun) { const L = CARRY[gun]; this.arm = L[Math.floor(Math.random() * L.length)]; }
     this.shirt = lin(boss ? 0xf0ece0 : [0x17181b, 0x2a1418, 0x1d2226][Math.floor(Math.random() * 3)]); this.pants = lin(boss ? 0xe6e0d0 : 0x14161a);
   }
 
@@ -22,7 +25,7 @@ export class Thug extends Person {
 
   gear(w) {
     if (this.hp <= 0) return;
-    if (this.gun) w.batch(this.gun, w.hi ? 'h' : 0).push(this.gunMat()); else { const J = A.joints.hand_r; w.batch('bat', 0).push(this.held('hand_r', [...LAY, J[0] - .10, J[1] - .035, J[2] + .02, 1])); }
+    if (this.gun) w.hand(this.arm ?? this.gun, Math.hypot(this.x - w.eye.x, this.z - w.eye.z))?.push(this.gunMat()); else { const J = A.joints.hand_r; w.batch('bat', 0).push(this.held('hand_r', [...LAY, J[0] - .10, J[1] - .035, J[2] + .02, 1])); }
   }
 }
 
@@ -54,13 +57,12 @@ export class Gang {
   knockTarget(t) { t.down = 1.3; this.g.sound.ding(); this.ev('range', 1); }
 
   shop() {
-    const g = this.g, p = g.player, own = Object.keys(GUNS).some((k) => p.guns[k].own);
+    const g = this.g, p = g.player;
     g.ui.list(() => ({ h: 'ร้านปืนลุงชาติ', sub: p.licence ? 'มีใบอนุญาตแล้ว · สนามซ้อมอยู่ประตูข้าง กระสุนซ้อมฟรี' : 'ต้องมีใบอนุญาตก่อนซื้อปืน ตำรวจต้องไม่ตามตัวอยู่', sec: [
       ...(p.licence ? [] : [{ h: 'ใบอนุญาต', rows: [{ t: `ใบอนุญาตมีและใช้ปืน <b>${baht(LICENCE)}</b>`, d: 'ยื่นเรื่องและตรวจประวัติที่ร้านได้เลย', b: [['ขอใบอนุญาต', () => { if (g.heat >= 1) { g.ui.toast('ตำรวจตามตัวอยู่ ลุงออกใบให้ไม่ได้'); return; } if (g.jobs.pay(LICENCE)) p.licence = true; }]] }] }]),
-      { h: 'ปืน', rows: Object.entries(GUNS).map(([k, G]) => ({ t: `${G.name} <b>${baht(G.cost)}</b>`, d: `${G.d} · แม็กละ ${G.mag} นัด`, b: [[p.guns[k].own ? 'มีแล้ว' : 'ซื้อ', () => { if (g.jobs.pay(G.cost)) { p.guns[k].own = true; p.guns[k].mag = G.mag; p.ammo[k] += G.mag * 2; p.tool = p.toolOf(k); this.check(); } }, p.guns[k].own || !p.licence]] })) },
-      { h: 'กระสุนและเกราะ', rows: [...Object.entries(GUNS).filter(([k]) => p.guns[k].own).map(([k, G]) => ({ t: `กระสุน${G.name} ${G.box} นัด <b>${baht(G.boxCost)}</b>`, d: `มี ${p.guns[k].mag + p.ammo[k]} นัด`, b: [['ซื้อ', () => { if (g.jobs.pay(G.boxCost)) p.ammo[k] += G.box; }], ['ซื้อ 5', () => { if (g.jobs.pay(G.boxCost * 5)) p.ammo[k] += G.box * 5; }]] })), { t: `เสื้อเกราะ <b>${baht(VEST)}</b>`, d: `ลดแรงกระสุน · ตอนนี้ ${Math.round(p.armor)}%`, b: [['สวม', () => { if (g.jobs.pay(VEST)) p.armor = 100; }, p.armor > 95]] }] },
+      { h: 'กระสุนและเกราะ', rows: [...Object.entries(GUNS).filter(([k]) => p.guns[k].own).map(([k, G]) => ({ t: `กระสุน${G.no ? ' ' : ''}${G.name} ${G.box} นัด <b>${baht(G.boxCost)}</b>`, d: `มี ${p.guns[k].mag + p.ammo[k]} นัด`, b: [['ซื้อ', () => { if (g.jobs.pay(G.boxCost)) p.ammo[k] += G.box; }], ['ซื้อ 5', () => { if (g.jobs.pay(G.boxCost * 5)) p.ammo[k] += G.box * 5; }]] })), { t: `เสื้อเกราะ <b>${baht(VEST)}</b>`, d: `ลดแรงกระสุน · ตอนนี้ ${Math.round(p.armor)}%`, b: [['สวม', () => { if (g.jobs.pay(VEST)) p.armor = 100; }, p.armor > 95]] }] },
+      ...Object.entries(SORT).map(([s, h]) => ({ h, rows: Object.entries(GUNS).filter(([, G]) => G.sort === s).map(([k, G]) => ({ t: `${gunIcon(k)}${G.name} <b>${baht(G.cost)}</b>`, d: `${G.d} · แม็กละ ${G.mag} นัด${G.zoom ? ' · มีกล้อง' : ''}`, b: [[p.guns[k].own ? p.gunId === k ? 'ถืออยู่' : 'ถือ' : 'ซื้อ', () => { if (p.guns[k].own) p.take(p.toolOf(k)); else if (g.jobs.pay(G.cost)) { p.guns[k].own = true; p.guns[k].mag = G.mag; p.ammo[k] += G.mag * 2; p.take(p.toolOf(k)); this.check(); } }, p.guns[k].own ? p.gunId === k : !p.licence]] })) })),
     ] }));
-    void own;
   }
 
   // ---------------------------------------------------------------- story
@@ -222,7 +224,7 @@ export class Gang {
       const hx = t.home.x - t.x, hz = t.home.z - t.z, h = Math.hypot(hx, hz);
       if (h > .7) { mx = hx / h; mz = hz / h; v = 1.4; t.yaw = turn(t.yaw, Math.atan2(mx, mz), 7 * dt); t.play('Walk'); } else t.play('Idle');
     } else if (t.gun && t.sees && d < (t.gun === 'shotgun' ? 13 : 34)) {
-      const G = GUNS[t.gun]; t.aim = true;
+      const G = GUNS[t.arm ?? t.gun]; t.aim = true;
       t.yaw = turn(t.yaw, Math.atan2(dx, dz), 9 * dt); t.pitch = Math.atan2(q.y + (p.low ? .7 : 1.1) - t.y - 1.4, d);
       if ((t.sideT -= dt) < 0) { t.sideT = 1 + Math.random() * 2; t.side = [1, -1, 0][Math.floor(Math.random() * 3)]; }
       const back = d < 5 ? -1 : 0; mx = dz / d * t.side + dx / d * back; mz = -dx / d * t.side + dz / d * back; v = t.side || back ? 1.25 : 0;
@@ -253,8 +255,26 @@ export class Gang {
     if (this.open && !this.told && this.q === 0 && !this.on) { this.told = true; g.after(6, () => g.ui.toast('ยายแก้วมีเรื่องร้อนใจ รีบกลับไปหาที่บ้าน')); }
   }
 
+  /** Real guns to look at in the sales room: long ones on a board behind the counter, short ones on the counters. */
+  get show() {
+    if (this.shown) return this.shown;
+    const o = this.shopO, c = Math.cos(o.yaw), s = Math.sin(o.yaw), L = [], all = Object.keys(GUNS).filter((k) => GUNS[k].no), put = (k, u, v, y) => { const q = this.spot(o, u, v, 0); L.push({ k, x: q.x, y: o.y + y, z: q.z }); return L[L.length - 1]; };
+    const long = all.filter((k) => GUNS[k].clip === 'Rifle').sort((a, b) => A.models[a].size[2] - A.models[b].size[2]), short = all.filter((k) => GUNS[k].clip === 'Gun');
+    let y = 3.3;
+    const few = [...long].sort((a, b) => A.models[a].size[1] - A.models[b].size[1]).slice(0, 5), rest = long.filter((k) => !few.includes(k));      // the five shortest share a row
+    for (const row of [0, 1, 2, 3, 4].map((r) => rest.slice(r * 4, r * 4 + 4)).concat([few]).filter((r) => r.length)) {
+      const H = Math.max(...row.map((k) => A.models[k].size[2])), W = row.reduce((n, k) => n + A.models[k].size[1], 0), gap = (5.36 - W) / row.length; let u = -4.6 - 2.68 + gap / 2;
+      for (const k of row) { const m = A.models[k], q = put(k, u - m.min[2], -5.5, y - H / 2 - (m.min[1] + m.max[1]) / 2); q.m = mat(q.x, q.y, q.z, o.yaw + Math.PI / 2); u += m.size[1] + gap; }      // muzzle to the right
+      y -= H + .05;
+    }
+    short.forEach((k, i) => { const m = A.models[k], q = put(k, -5.7 + 1.6 * Math.floor(i / 2) + (i % 2 ? .36 : -.36) - (m.min[2] + m.max[2]) / 2, -3.16, 1.15 + m.size[0] / 2); q.m = [0, -1, 0, 0, -s, 0, -c, 0, c, 0, -s, 0, q.x, q.y, q.z, 1]; });      // on its side
+    const b = this.spot(o, -4.6, -5.545, 0); L.push({ k: 'gunboard', x: b.x, y: o.y + 1.02, z: b.z, m: mat(b.x, o.y + 1.02, b.z, o.yaw) });
+    return (this.shown = L);
+  }
+
   draw(w, cx, cz) {
-    const D = w.detail;
+    const D = w.detail, [su, sv] = this.local({ x: cx, z: cz });
+    if (su > -8.2 && su < 3 && Math.abs(sv) < 12 && !A.models.ak47.wait && !this.g.phys.damaged.has(this.shopO)) for (const q of this.show) if (w.sees(q.x, q.y, q.z, 3)) w.hand(q.k, Math.hypot(q.x - cx, q.z - cz))?.push(q.m);
     for (const t of this.thugs) { t.draw(w, cx, cz, D); if (Math.hypot(t.x - cx, t.z - cz) < 90 * D) t.gear(w); }
     for (const l of this.loot()) { if (l.m === 'ledger' && !l.h) w.batch('crate', 0).push(mat(l.x, l.y, l.z, l.yaw)); w.batch(l.m, 0).push(mat(l.x, l.y + (l.m === 'ledger' ? l.h || .9 : 0), l.z, l.yaw + .3)); }
     if (Math.hypot(this.shopO.x - cx, this.shopO.z - cz) < 45 * D) for (const t of this.lanes) { const a = -Math.min(1, t.down * 5, (1.3 - t.down) * 9) * 1.35 * (t.down > 0), c = Math.cos(a), s = Math.sin(a); w.batch('target', 0).push(mul(mat(t.x, t.y, t.z, t.yaw), [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1])); }

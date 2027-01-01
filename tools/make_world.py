@@ -1312,4 +1312,4 @@ def buildings(P):
 
 if __name__ == "__main__":
     what = PART = sys.argv[1]
-    run(what, {"buildings": buildings, "props": props, "trees": trees, "vehicles": vehicles, "farm": farm, "things": lambda P: things.add(P, False), "houses": houses.add}[what], globals(), sys.argv[2:])
+    run(what, {"buildings": buildings, "props": props, "trees": trees, "vehicles": vehicles, "farm": farm, "things": lambda P: things.add(P, False), "houses": houses.add, "arms": __import__("arms").add}[what], globals(), sys.argv[2:])

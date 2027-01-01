@@ -2187,6 +2187,7 @@ def extent(name):
 
 
 _BOX = {}
+AIR = False                                      # set by pack.py: held in the hand, no ground below that darkens it
 EXACT = False                                    # set by pack.py while a prop is packed
 SOLID = {c[1] for c in CATALOG if c[6]}
 

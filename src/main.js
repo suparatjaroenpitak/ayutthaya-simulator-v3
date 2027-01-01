@@ -94,7 +94,7 @@ class Input {
 class Cam {
   constructor(g) { this.g = g; this.c = new THREE.PerspectiveCamera(62, 1, .2, 5200); this.yaw = 0; this.pitch = .16; this.d = 4.4; this.shakeV = 0; this.idle = 9; this.pos = new THREE.Vector3(); }
 
-  turn(dx, dy) { const s = .0023 * this.g.set.sens; this.yaw = wrap(this.yaw - dx * s); this.pitch = clamp(this.pitch + dy * s, -.75, 1.25); this.idle = 0; }
+  turn(dx, dy) { const s = .0023 * this.g.set.sens * (this.g.player?.gun?.zoom ? Math.min(1, this.c.fov / 62) : 1); this.yaw = wrap(this.yaw - dx * s); this.pitch = clamp(this.pitch + dy * s, -.75, 1.25); this.idle = 0; }
 
   dir() { const p = this.pitch - .05; return { x: Math.sin(this.yaw) * Math.cos(p), y: -Math.sin(p), z: Math.cos(this.yaw) * Math.cos(p) }; }
 
@@ -115,7 +115,7 @@ class Cam {
     const s = this.shakeV, r = () => (Math.random() - .5) * s;
     this.c.position.set(tx + dx * this.d + r(), Math.max(this.ty + dy * this.d + r(), M.landY(tx + dx * this.d, tz + dz * this.d) + .3, .35), tz + dz * this.d + r());
     this.c.lookAt(tx, this.ty, tz);
-    const fov = (p.aiming && g.I?.aim && !tch ? 47 : 62) + (car ? clamp(Math.abs(car.v) - 8, 0, 26) * .45 : 0);
+    const fov = (p.aiming && g.I?.aim && !tch ? (p.gun.zoom ? 20 : 47) : p.aiming && p.gun.zoom ? 44 : 62) + (car ? clamp(Math.abs(car.v) - 8, 0, 26) * .45 : 0);
     if (Math.abs(fov - this.c.fov) > .05) { this.c.fov = damp(this.c.fov, fov, car ? 4 : 10, dt); this.c.updateProjectionMatrix(); }
     this.c.updateMatrixWorld();
   }
@@ -267,7 +267,8 @@ class Game {
     if (c === 'KeyX') this.jobs.stop('เลิกงานแล้ว');
     const n = +c.slice(5);
     if (c.startsWith('Digit') && n >= 1 && p.has(n - 1)) p.tool = n - 1;
-    if (c === 'KeyR' && p.gun && !p.car) reload(this, p, p.gun === GUNS.pistol ? 'pistol' : p.gun === GUNS.rifle ? 'rifle' : 'shotgun');
+    if (c === 'KeyR' && p.gun && !p.car) reload(this, p, p.gunId);
+    if (c === 'KeyB' && !p.car && p.down <= 0) this.ui.bag();
   }
 
   tool(d) { const p = this.player, n = 4 + Object.keys(GUNS).length; do p.tool = (p.tool + d + n) % n; while (!p.has(p.tool)); p.reloadT = 0; }
@@ -498,7 +499,7 @@ async function main() {
   load.innerHTML = '<div id="load"><h1>กรุงเก่า</h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
   try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low' || (g.set.q === 'mob' && MEM < 6)); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
   const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga, Bl, Na] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js'), import('./blood.js'), import('./nav.js')]);
-  M = g.M = map; g.A = A;
+  M = g.M = map; g.A = A; g.GUNS = GUNS;
   await D.Destroy.init();
   g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad; g.Person = Ac.Person;
   g.ui = new Ui.Ui(g); g.ui.progress(.9);

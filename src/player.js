@@ -23,7 +23,12 @@ export class Player extends Person {
   /** The gun in the hand, or undefined */
   get gun() { return TOOLS[this.tool].gun; }
 
+  get gunId() { return this.gun && TOOLS[this.tool].id; }
+
   toolOf(id) { return TOOLS.findIndex((t) => t.id === id); }
+
+  /** Take tool number i into the hand. */
+  take(i) { if (!this.has(i)) return; this.tool = i; this.reloadT = 0; }
 
   has(i) { const t = TOOLS[i]; return !!t && (!t.gun || this.guns[t.id].own); }
 
@@ -202,7 +207,7 @@ export class Player extends Person {
     if (this.prop) { const J = A.joints.hand_r; world.batch(this.prop, 0).push(this.held('hand_r', [...LAY, J[0] - .10, J[1] - .035, J[2] + .02, 1])); return; }
     if (this.busy > 0 && ['Hoe', 'Plant', 'Water', 'Reap', 'Wai'].includes(this.clip)) return;
     const T = TOOLS[this.tool].id;
-    if (this.gun) { world.batch(T, world.hi ? world.near1(T, 0) : 0).push(this.gunMat()); return; }
+    if (this.gun) { world.hand(T, 0)?.push(this.gunMat()); return; }
     if (T === 'fist' || (T === 'bomb' && this.busy > .2 && this.busy < .55)) return;
     const J = A.joints[T === 'launcher' ? 'spine_05' : 'hand_r'];
     if (T === 'launcher') {

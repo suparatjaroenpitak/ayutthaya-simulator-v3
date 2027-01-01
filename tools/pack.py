@@ -137,7 +137,7 @@ def soup(geos, bvh=None, reach=4.0, height=None):
                             h = bvh.ray_cast(o, D, reach)
                             if h[0] is not None:
                                 hit += w * (1 - h[3] / reach)
-                            elif D.z < 0 and o.z + D.z * reach < 0:
+                            elif D.z < 0 and not things.AIR and o.z + D.z * reach < 0:
                                 hit += w * .5
                     key[k] = 1 - .85 * hit / max(tot, 1e-6)
                 ao[i] = key[k]
@@ -364,7 +364,7 @@ class Pack:
         if not s.hd:
             slots += dress.dress(name, geos0 + slots, interiors.ROOMS or ([(0, 0, .2, None)] if name == "market" else []))
         s.v, s.i, s.nv, s.ni = [], [], 0, 0
-        things.EXACT = s.ns["PART"] in ("things", "houses") or name in things.OLD
+        things.EXACT, things.AIR = s.ns["PART"] in ("things", "houses", "arms") or name in things.OLD, s.ns["PART"] == "arms"
         planes = planes_of([g for g in geos0 if not getattr(g, "inside", False)], chunk, len(name)) if chunk else None
         e = s._ultra(name, geos0, [g for g in s._make(name, geos, True) if not isinstance(g, (dress.Slot, Door))], planes, reach) if s.hd else s._base(name, geos0, kind, planes, l1, l2, lods, reach, meta)
         if rooms and not s.hd:
