@@ -1,4 +1,5 @@
 import { Fresh } from './fresh.js';
+import { Stats } from './stats.js';
 import { Pace } from './pace.js';
 import { Coins } from './coins.js';
 import { FLEET } from './fleet.js';
@@ -264,7 +265,7 @@ class Game {
 
   /** net = a room with friends: another saved game, the clock of the room, an own farm, and a random place to wake up. */
   begin(cont, net) {
-    this.on = true; this.net = !!net; this.gone = 0;
+    this.on = true; this.net = !!net; this.gone = 0; this.stats?.count();
     if (net) { this.online.settle(); this.tell(this.online.clock); }
     if (this.news) { this.ui.toast(this.news); this.news = null; }
     this.sound.start();
@@ -582,7 +583,7 @@ async function main() {
   g.apply();
   g.render(.001); g.warm();                                       // the first picture sets sky and lights, which the shaders depend on
   g.ui.title(!!(store.get(KEY) ?? store.get(KEY + '.bak')));
-  g.loop(); g.fresh = new Fresh(g);
+  g.loop(); g.fresh = new Fresh(g); g.stats = new Stats();
   g.ready = true;
 }
 main();

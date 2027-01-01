@@ -34,6 +34,7 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
   try {
     await new Promise((r) => setTimeout(r, 1200));
     await fetch(`${DB}/.json?${NS}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
+    await fetch(`${DB}/stats.json?${NS}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
     const [a, b] = await Promise.all([open(), open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })]);
     await Promise.all([login(a, 'a@example.com', 'Real Name A'), login(b, 'b@example.com', 'Real Name B')]);
     ok(true, 'sign in, computer and phone'); await shot(a, 'list');
@@ -109,6 +110,11 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
     await b.evaluate(() => { window.hitting = setInterval(() => game.player.attack({}), 50); }); await a.waitForFunction('game.player.hp < 95', null, { timeout: 8000 }); await a.waitForFunction('/Punch|Kick/.test([...game.online.others.values()][0].man.clip)', null, { timeout: 8000 }); await a.evaluate(() => { const o = [...game.online.others.values()][0]; game.cam.yaw = Math.atan2(o.x - game.player.x, o.z - game.player.z) + .9; }); await shot(a, 'fight'); await a.waitForFunction('game.player.clip === "Fall"', null, { timeout: 8000 }); await b.evaluate(() => clearInterval(window.hitting));
     await b.waitForFunction('["Fall", "Lie"].includes([...game.online.others.values()][0].man.clip)', null, { timeout: 8000 }); ok(true, 'punches and a kick hurt the friend, both see it'); await a.evaluate(() => { game.player.hp = 100; }); await a.waitForTimeout(1500);
     await b.evaluate(() => game.online.toggleSay()); await b.click('#say [data-i="1"]'); await a.waitForFunction('document.querySelector("#names i").textContent === "ตามมาเลย"', null, { timeout: 8000 }); ok(true, 'phrases arrive');
+    // the totals: two players, two games; anybody may add one, nobody may set them
+    for (let i = 0; i < 20 && (await admin('stats'))?.plays !== 2; i++) await a.waitForTimeout(250);
+    ok(JSON.stringify(await admin('stats')) === '{"players":2,"plays":2}', 'both players were counted once', await admin('stats'));
+    const s5 = [await send('PUT', 'stats/plays', 900), await send('PUT', 'stats/plays', 1), await send('PUT', 'stats', { plays: 3 }), await send('DELETE', 'stats'), await send('DELETE', 'stats/plays'), await send('PUT', 'stats/x', 1), await send('PUT', 'stats/players', 'x')]; ok(s5.every((s) => s === 401), 'the totals cannot be set or deleted', s5);
+    ok(await send('GET', 'stats') === 200 && await send('GET', 'room') === 401, 'everybody may read the totals, and nothing else');
     // what is stored, and what the rules refuse
     ok(!/example\.com|Real Name/.test(JSON.stringify(await admin())), 'no e-mail or real name in the database');
     const G = await Promise.all(Array.from({ length: 19 }, (_, i) => guest(`g${i}@example.com`))), last = G[18], free = Array.from({ length: 20 }, (_, i) => i).filter((i) => ![A.seat, B2.seat].includes(i)), R = `room/${code}`, [t, u] = await a.evaluate(async () => [await game.online.user.getIdToken(), game.online.user.uid]), v = await b.evaluate(() => game.online.user.uid);
@@ -155,7 +161,7 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
     ok(await n.evaluate(() => game.player.kind) === await b.evaluate(() => [...game.online.others.values()].find((o) => o.name === 'น้องใหม่').man.kind), 'name and person chosen in the lobby reach the others'); await n.reload(); await light(n); await n.waitForFunction((c) => game.online.on && game.online.code === c && document.querySelector('.seats'), code, { timeout: 20000 }); ok(true, 'loading the page again leads back to the lobby');
     await n.click('[data-n=leave]'); await n.waitForSelector('[data-n=new]:not([disabled])', { timeout: 15000 }); ok(!(await n.evaluate(() => location.search)).includes('room='), 'leaving forgets the room'); await n.goto(`${URL}&room=ZZZZZ`); await light(n); await n.waitForFunction('document.querySelector(".msg")?.textContent.includes("ไม่พบห้อง")', null, { timeout: 20000 }); ok(true, 'an invitation to a room that is gone is told'); await n.evaluate(() => game.online.signOut()); await n.close();
     await a2.close(); await b.waitForFunction('game.online.others.size === 0', null, { timeout: 15000 }); ok(true, 'closing the page removes the player');
-    await b.evaluate(() => game.online.signOut()); await b.waitForTimeout(500); ok(await admin() === null, 'nothing is left behind', await admin());
+    await b.evaluate(() => game.online.signOut()); await b.waitForTimeout(500); { const { stats, ...rest } = await admin() ?? {}; ok(stats && !Object.keys(rest).length, 'nothing but the totals is left behind', rest); }
     ok(!errs.length, 'no browser errors', errs.slice(0, 3)); console.log('PASS online');
   } catch (e) { bad = 1; console.log(`FAIL online: ${String(e.message).slice(0, 900)}`, errs.slice(0, 3)); if (process.env.SHOTS) for (const [i, b] of B.entries()) await b.contexts()[0].pages()[0]?.screenshot({ path: path.join(process.env.SHOTS, `fail${i}.png`) })?.catch(() => {}); }
   for (const b of B) await b.close();

@@ -97,6 +97,17 @@ const T = {
     await Promise.all([p.waitForNavigation(), ev(() => document.querySelector('#fresh').click())]); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); ok(await ev(() => !!document.querySelector('[data-a=go]')), 'the game was saved');
     await Promise.all([p.waitForNavigation({ timeout: 20000 }), ev(() => { game.fresh.look(); })]); await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await ev(() => game.fresh.look()); await p.waitForSelector('#fresh'); ok(true, 'loaded once by itself, not again and again');
   },
+  /** The totals on the title screen and in the menu: one player once, a game again only after a pause, nothing when the database does not answer. */
+  async stats({ ev, p }) {
+    ok(await ev(() => game.stats.url === '' && !game.stats.html), 'tests are not counted');
+    const d = { players: 1233, plays: 5677 }, sent = []; let down = true;
+    await p.route('**/fakestats', async (r) => { if (down) return r.fulfill({ status: 200, body: 'null' }); const q = r.request(); if (q.method() === 'PATCH') { const b = q.postDataJSON(); sent.push(Object.keys(b).sort().join()); for (const k in b) d[k] += b[k]['.sv'].increment; } await r.fulfill({ json: d }); });
+    const r = await ev(async () => { localStorage.removeItem('ayutthaya.counted'); const s = game.stats; s.url = location.origin + '/fakestats'; await s.count(); return [s.html, localStorage.getItem('ayutthaya.counted')]; }); ok(r[0] === '' && r[1] === null, 'no answer: nothing shown, tried again the next time', r); down = false;
+    await ev(async () => { const s = game.stats; await s.count(); await s.count(); localStorage.setItem('ayutthaya.counted', Date.now() - 36e5); await s.count(); });
+    ok(sent.join('|') === 'players,plays|plays' && d.players === 1234 && d.plays === 5679, 'one player, two games', [sent, d]);
+    await ev(() => game.ui.menu()); const t = await p.textContent('.menu .stat'); ok(t.includes('1,234') && t.includes('5,679') && await p.isVisible('.menu .stat'), 'in the menu', t);
+    d.players = '<img src=x>'; await ev(() => game.stats.load()); ok(!(await p.$('.stat img')), 'only numbers are shown');
+  },
   async beds({ ev }) {
     const c = await ev(() => { const g = game, E = g.eat, q = g.player, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; g.police.spawn = () => {}; g.crowd.vendors.clear();
       o.n = Object.values(g.A.seats).flat().length; o.bad = Object.entries(g.A.seats).filter(([m, L]) => !g.A.models[m] || L.some((s) => s.length !== 7 || s.some((v, i) => i && !Number.isFinite(v)))).map(([m]) => m);
