@@ -18,4 +18,4 @@ export function __L(q, ...v) {
 }
 
 document.documentElement.lang = LANG;
-if (on) document.title = 'Ayutthaya Simulator';
+if (on) document.title = 'Ayutthaya simulator';
