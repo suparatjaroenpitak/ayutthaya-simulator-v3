@@ -3,7 +3,7 @@ const { chromium } = require(process.env.NODE_PATH ? process.env.NODE_PATH + '/p
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await (await b.newContext({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 1 })).newPage();
   p.on('pageerror', (e) => console.log('ERR', e.message));
-  await p.goto('http://localhost:5320/look.html?fov=10'); await p.waitForFunction('window.ready', null, { timeout: 80000 });
+  await p.goto((process.env.DEV_URL ?? 'http://localhost:5320/') + 'look.html?fov=10'); await p.waitForFunction('window.ready', null, { timeout: 80000 });
   const d = await p.evaluate(async () => {
     const { ICONS } = await import('/src/arms.js'), { loadDense } = await import('/src/assets.js'); await A.late; await loadDense(['arms', 'props']);
     const s = w.scene, W = 1100, H = 700, tall = 2 * Math.tan(5 * Math.PI / 180) * 20, k = tall / H;              // metres of a pixel
