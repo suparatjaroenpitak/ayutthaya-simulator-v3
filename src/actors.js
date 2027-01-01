@@ -332,7 +332,8 @@ export class Crowd {
       M.show.forEach(([k, x, z, yaw], i) => { const s = 's' + i; if (!this.used.has(s) && Math.hypot(x - px, z - pz) < 200) { this.used.add(s); const c = new Vehicle(k, x, z, yaw, FLEET[k].c[0]); c.spot = s; V.push(c); } });
       M.piers.forEach((p, i) => { const k = 'b' + i; if (!this.used.has(k) && Math.hypot(p.bx - px, p.bz - pz) < 220) { this.used.add(k); const c = new Vehicle('boat', p.bx, p.bz, p.byaw); c.spot = k; V.push(c); } });
       const wp = Math.round(this.maxPeds * g.online.room * night * clamp(.2 + M.density(px, pz) * .9, .15, 1));
-      for (let i = 0; this.peds.length < wp && i < (first ? 60 : 2); i++) this.spawnPed(px, pz, first ? 8 : 45);
+      let np = this.peds.reduce((k, p) => k + (p.shopkeeper || p.state === 'rest' ? 0 : 1), 0);      // cooks and guests who sit come on top of those who walk
+      for (let i = 0; np < wp && i < (first ? 60 : 2); i++) if (this.spawnPed(px, pz, first ? 8 : 45)) np++;
       this.peds = this.peds.filter((p) => p.keep || !(p.gone < 0) && Math.hypot(p.x - px, p.z - pz) < 120);
       for (const [i, v] of this.vendors) if (v.state !== 'work' && Math.hypot(M.stalls[i].x - px, M.stalls[i].z - pz) > 130) this.vendors.delete(i);      // somebody else takes over the stall
       M.stalls.forEach((o, i) => { const v = this.vendors.get(i), near = Math.hypot(o.x - px, o.z - pz) < 100; if (near && !v && !o.gone) { const p = vary(new Person(i % 3 ? 'vendor' : 'woman', o.x - Math.sin(o.yaw) * 1.0, o.z - Math.cos(o.yaw) * 1.0, o.yaw), R); p.state = 'work'; p.stall = o; p.keep = true; this.vendors.set(i, p); this.peds.push(p); } else if (v && (!near || o.gone) && v.state === 'work') { if (!near) { this.vendors.delete(i); this.peds = this.peds.filter((q) => q !== v); } else { v.keep = false; this.scare(v, px, pz); } } });
