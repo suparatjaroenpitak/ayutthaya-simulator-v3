@@ -116,7 +116,7 @@ const SHAFT = COMMON + /* glsl */`
 out vec4 o0; uniform vec2 uSunUv;
 void main(){ vec2 s = (uSunUv - vUv) / 26. * .9, u = vUv + s * ign(gl_FragCoord.xy + uFrame * 3.); float a = 0.; for (int i = 0; i < 26; i++) { if (textureLod(tDepth, u, 0.).r >= .99999) a += 1. - float(i) / 40.; u += s; } vec2 d = vUv - uSunUv; d.x *= uRes.x / uRes.y; o0 = vec4(a / 18. * exp(-dot(d, d) * 3.2), 0., 0., 1.); }`;
 const TAA = COMMON + /* glsl */`
-out vec4 o0; uniform sampler2D tHist, tShaft; uniform mat4 uPrev, uCamW; uniform vec2 uJit, uOut; uniform float uReset, uShaftK; uniform vec3 uSunC;
+out vec4 o0; uniform sampler2D tHist, tShaft; uniform mat4 uPrev, uCamW; uniform vec2 uJit, uOut; uniform float uReset, uShaftK, uMean; uniform vec3 uSunC;
 vec3 yc(vec3 c){ return vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0., -.5)), dot(c, vec3(-.25, .5, -.25))); }
 vec3 rg(vec3 c){ float t = c.x - c.z; return vec3(t + c.y, c.x + c.z, t - c.y); }
 vec3 tm(vec3 c){ return c / (1. + max(c.r, max(c.g, c.b))); }
@@ -143,6 +143,7 @@ void main(){
     float a = mix(.035, .13, close) + .10 * clamp(mv / 30., 0., 1.);
     c = mix(h, cur, a);
   }
+  if (uMean > 0.) c = uMean < 1. ? mix(yc(tm(textureLod(tHist, vUv, 0.).rgb)), cur, uMean) : cur;      // films: the plain mean of some pictures of one moment
   o0 = vec4(itm(clamp(rg(c), 0., .999)), 1.);
 }`;
 const DOWN = COMMON + /* glsl */`
@@ -181,7 +182,7 @@ export class Post {
     const V2 = () => new THREE.Vector2(), M4 = () => new THREE.Matrix4();
     this.m = {
       trace: mk(TRACE, { uRays: 2 }), blur: mk(BLUR, { tA: null, tB: null, uStep: V2() }), compose: mk(COMPOSE, { tA: null, tB: null, uAO: 1 }), ssr: mk(SSR, { uSteps: 34, tColor: null }), shaft: mk(SHAFT, { uSunUv: V2() }),
-      taa: mk(TAA, { tHist: null, tColor: null, uPrev: M4(), uCamW: M4(), uJit: V2(), uOut: V2(), uReset: 1 }), down: mk(DOWN, { uPx: V2(), uFirst: 0, tColor: null }), up: mk(UP, { uPx: V2(), tColor: null }, { blending: THREE.AdditiveBlending, transparent: true }),
+      taa: mk(TAA, { tHist: null, tColor: null, uPrev: M4(), uCamW: M4(), uJit: V2(), uOut: V2(), uReset: 1, uMean: 0 }), down: mk(DOWN, { uPx: V2(), uFirst: 0, tColor: null }), up: mk(UP, { uPx: V2(), tColor: null }, { blending: THREE.AdditiveBlending, transparent: true }),
       final: new THREE.ShaderMaterial({ vertexShader: VS.replace('out vec2', 'varying vec2'), fragmentShader: FINAL.replace('in vec2 vUv;', 'varying vec2 vUv;'), uniforms: { ...S, tColor: v(null), tBloom: v(null), tShaft: v(null), uPx: v(V2()), uBloom: v(.09), uSharp: v(.8) }, depthTest: false, depthWrite: false }),
     };
     this.black = new THREE.DataTexture(new Uint8Array(4), 1, 1); this.black.needsUpdate = true;
@@ -213,7 +214,10 @@ export class Post {
 
   pass(m, to, u = {}) { for (const k in u) { const q = m.uniforms[k]; if (q.value?.isVector2 && Array.isArray(u[k])) q.value.set(...u[k]); else q.value = u[k]; } this.quad.material = m; this.R.setRenderTarget(to); this.R.render(this.quad, this.cam); }
 
-  render(scene, cam, env) {
+  /** One moment drawn n times and averaged: smooth edges without the trails that moving things leave in the history. For films (tools/ad). */
+  still(scene, cam, env, n) { for (let i = 1; i <= n; i++) { this.m.taa.uniforms.uMean.value = 1 / i; this.render(scene, cam, env, i < n); } this.m.taa.uniforms.uMean.value = 0; }
+
+  render(scene, cam, env, half = false) {
     const R = this.R, T = this.t, S = this.S, m = this.m, f = this.frame++, auto = R.autoClear, n = 1 + f % (this.up === 'native' ? 8 : 24);
     const jx = halton(n, 2) - .5, jy = halton(n, 3) - .5, P = cam.projectionMatrix, keep = [P.elements[8], P.elements[9]];
     const VP = new THREE.Matrix4().multiplyMatrices(P, cam.matrixWorldInverse);
@@ -245,10 +249,12 @@ export class Post {
     this.pass(m.taa, A, { tColor: out.textures[0], tHist: B.texture, uJit: [-jx, -jy], uOut: [this.w, this.h], uReset: this.reset });
     m.taa.uniforms.uPrev.value.copy(VP);
     this.reset = 0;
+    if (!half) {
     let src = A;
     T.bl.forEach((t, i) => { this.pass(m.down, t, { tColor: src.texture, uPx: [1 / src.width, 1 / src.height], uFirst: i ? 0 : 1 }); src = t; });
     for (let i = T.bl.length - 1; i > 0; i--) this.pass(m.up, T.bl[i - 1], { tColor: T.bl[i].texture, uPx: [1 / T.bl[i].width, 1 / T.bl[i].height] });
     this.pass(m.final, null, { tColor: A.texture, tBloom: T.bl[0].texture, tShaft: sk > .001 ? T.shaft.texture : this.black, uPx: [1 / this.w, 1 / this.h], uSharp: this.up === 'native' ? .45 : .85 });
+    }
     P.elements[8] = keep[0]; P.elements[9] = keep[1]; cam.projectionMatrixInverse.copy(P).invert();
     (this.last ??= new THREE.Vector3()).copy(cam.position);
     R.autoClear = auto; R.shadowMap.autoUpdate = true;

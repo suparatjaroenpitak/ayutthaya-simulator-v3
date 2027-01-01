@@ -1,5 +1,5 @@
 """Cuts the logo picture into moving parts (backing, prang, tuk-tuk, speed lines, letters, SIMULATOR plate) and animates them.
-python tools/ad/logo.py OUT_DIR [--sheet]   -> frames 0000.png ... with alpha, 24 per second, 1280 x 720"""
+python tools/ad/logo.py OUT_DIR [--sheet]   -> frames 0000.png ... with alpha, 24 per second, 1920 x 1080"""
 import math
 import sys
 from pathlib import Path
@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 
-W, H, FPS, SECONDS = 1280, 720, 24, 5.6
+W, H, FPS, SECONDS = 1920, 1080, 24, 5.6
 GREEN = np.array((5, 58, 37), float)
 
 
@@ -123,13 +123,13 @@ def frame(L, t):
         if 0 < x < 1:
             a = np.asarray(im).astype(float)
             X, Y = np.meshgrid(np.arange(W), np.arange(H))
-            d = np.exp(-(((X + Y * .5) - (x * 1.6 - .2) * (W + H * .5)) / 46) ** 2)[..., None]
+            d = np.exp(-(((X + Y * .5) - (x * 1.6 - .2) * (W + H * .5)) / 69) ** 2)[..., None]
             a[..., :3] += (255 - a[..., :3]) * d * .55
             im = Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
     return im
 
 
-VIEW = (.565, W / 2 - 876 * .565, 74.)                             # scale and place of the logo on the screen
+VIEW = (W / 1280 * .565, W / 2 - 876 * W / 1280 * .565, 74. * W / 1280)                             # scale and place of the logo on the screen
 
 if __name__ == "__main__":
     out = Path(sys.argv[1])

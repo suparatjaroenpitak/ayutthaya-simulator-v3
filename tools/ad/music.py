@@ -1,15 +1,18 @@
-"""Music and sounds of the advertisement, made from sine waves and noise. No recordings. python tools/ad/music.py out.wav cuts...  (cuts = start of every scene in seconds; the last one is the logo)"""
+"""Music and sounds of the advertisement, made from sine waves and noise. No recordings. python tools/ad/music.py out.wav   (the scenes stand in plan.json)"""
+import json
 import sys
 import wave
+from pathlib import Path
 
 import numpy as np
 
 SR = 44100
 rng = np.random.default_rng(7)
-out, cuts = sys.argv[1], [float(v) for v in sys.argv[2:]]
-LOGO, END = cuts[-1], cuts[-1] + 5.6
+out, PLAN = sys.argv[1], json.loads(Path(__file__).with_name("plan.json").read_text())
+BEAT = PLAN["beat"]
+cuts = [float(v) for v in np.cumsum([0, *PLAN["shots"].values()]) * BEAT]
+LOGO, END = cuts[-1], cuts[-1] + PLAN["logo"]
 mix = np.zeros((int(END * SR) + SR, 2))
-BEAT = 60 / 118
 
 
 def put(x, t, v=1., pan=0.):
@@ -110,7 +113,7 @@ def engine(d, f):
     return np.tanh(2 * (np.sin(p) + .6 * np.sin(2 * p + 1) + .4 * np.sin(3.02 * p))) * np.minimum(1, t * 6) * np.minimum(1, (d - t) * 6)
 
 
-names = "temple farm food street room boat chase boom".split()
+names = list(PLAN["shots"])
 at = dict(zip(names, cuts))
 end = dict(zip(names, cuts[1:]))
 put(engine(end["street"] - at["street"], 46), at["street"], .09)
@@ -118,6 +121,20 @@ d = end["chase"] - at["chase"]
 q = T(d)
 put(engine(d, 82), at["chase"], .1)
 put(np.sin(2 * np.pi * np.cumsum(820 + 330 * np.sin(2 * np.pi * 2.4 * q)) / SR) * np.minimum(1, q * 5) * np.minimum(1, (d - q) * 5), at["chase"], .07, .3)
+
+
+def shot(f=900):
+    t = T(.5)
+    return np.tanh(5 * noise(.5, 5200) * np.exp(-t * 30)) * .8 + np.tanh(4 * noise(.5, f)) * np.exp(-t * 13) * .7 + np.sin(2 * np.pi * 75 * t) * np.exp(-t * 20)
+
+
+click = lambda: (noise(.05, 9000) - noise(.05, 2500)) * np.exp(-T(.05) * 90)  # noqa: E731
+put(click(), at["guns"] + .5, .5), put(click(), at["guns"] + .62, .6)
+for k, a, gap in (("guns", .98, .1), ("gang", 1.53, .085)):
+    while a < end[k] - at[k] - .12:
+        put(shot(), at[k] + a, .2, .1)
+        a += gap
+put(noise(.3, 1400) * np.exp(-T(.3) * 9) * np.sin(2 * np.pi * 7 * T(.3)), at["home"] + 1.5, .5)      # the door
 for i, a in enumerate((.45, .75, 1.0, 1.3, 1.55, 1.9)):
     put(boom(), at["boom"] + a, .5 if i in (0, 2) else .3, (-.3, .3)[i % 2])
 # logo: every part lands on a note
