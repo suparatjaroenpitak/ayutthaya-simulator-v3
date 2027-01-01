@@ -127,7 +127,10 @@ export class Eat {
       const P = p.sit.place;
       if (!this.meal && P && this.whole(P) && this.man(P)) return { label: 'สั่งอาหาร', run: () => this.menu(P) };
       if (!this.meal && p.sit.bed && !p.sit.lie && !this.taken(p.sit.bed)) return { label: 'นอนบนโซฟา', run: () => this.lie(p.sit.bed) };
-      return { label: this.meal ? ({ cook: 'รออาหาร · ลุกขึ้น', bring: 'อาหารกำลังมา · ลุกขึ้น', eat: 'กำลังกิน · ลุกขึ้น' })[this.meal.state] ?? 'ลุกขึ้น' : 'ลุกขึ้น', run: () => this.rise() };
+      const m = this.meal, st = m?.state;
+      if (st === 'ready') return { label: `กิน${m.d.n}`, run: () => this.start() };
+      if (st === 'cook' || st === 'bring' || st === 'eat') return { label: { cook: 'รออาหาร', bring: 'อาหารกำลังมา', eat: 'กำลังกิน' }[st], run: () => this.g.ui.toast('เดินหรือกระโดดเพื่อลุกขึ้น') };       // pressing again must not throw the food away
+      return { label: 'ลุกขึ้น', run: () => this.rise() };
     }
     if (this.meal) return null;
     const P = this.here(p);
@@ -170,7 +173,7 @@ export class Eat {
     const g = this.g, p = g.player, s = p.sit, m = this.meal;
     if (!s) return;
     p.sit = null; p.busy = 0;
-    if (m) { if (m.state === 'cook' || m.state === 'bring') this.refund('ยกเลิกแล้ว ได้เงินคืน'); else { if (m.state === 'eat') g.ui.toast('ลุกก่อนกินหมด'); this.meal = null; } }
+    if (m) { if (m.state === 'cook' || m.state === 'bring' || m.state === 'ready') this.refund('ยกเลิกแล้ว ได้เงินคืน'); else { if (m.state === 'eat') g.ui.toast('ลุกก่อนกินหมด'); this.meal = null; } }
     if (s.up || dist(p, s) > 1) return;
     if (s.lie) { Object.assign(p, s.up0 ?? s.from); return; }                       // where the player came from there is room
     const fits = (q) => { const w = { ...q }; g.phys.walls(w, .34, s.y + .5, s.y + 1.7); if (dist(w, q) > .04 || Math.abs(g.phys.floor(q.x, q.z, s.y + .1, .5) - s.y) > .35) return false; for (const o of g.world.postsNear(q.x, q.z, .26)) { void o; return false; } return true; };
@@ -191,7 +194,7 @@ export class Eat {
       s.in = Math.min(1, s.in + dt / (s.lie ? .9 : .55)); const u = s.in * s.in * (3 - 2 * s.in);
       p.x = lerp(s.from.x, s.x, u); p.z = lerp(s.from.z, s.z, u); p.yaw = s.from.yaw + wrap(s.yaw - s.from.yaw) * u; p.y = lerp(s.from.y, this.seatY(s, T), u);
     } else { p.x = s.x; p.z = s.z; p.yaw = s.yaw; p.y = this.seatY(s, T); }
-    p.play(s.lie ? (s.in < .4 && !s.up0 ? 'Sit' : s.lie) : s.up ? 'EatUp' : eating ? 'Eat' : 'Sit');
+    p.play(s.up && this.meal?.state === 'ready' ? 'Hold' : s.lie ? (s.in < .4 && !s.up0 ? 'Sit' : s.lie) : s.up ? 'EatUp' : eating ? 'Eat' : 'Sit');
     p.energy = Math.min(100, p.energy + dt * (s.lie ? 2 : .5)); if (s.lie && s.in >= 1) p.hp = Math.min(100, p.hp + dt * .7); p.stamina = clamp(p.stamina + 12 * dt, 0, 100);
     // moving gets up, but not by accident from a meal that has been paid for
     this.moved = Math.hypot(I.x, I.z) > .35 ? this.moved + dt : 0;
@@ -276,9 +279,12 @@ export class Eat {
     }
   }
 
+  /** The food stands there: the player says when to eat. */
+  start() { const m = this.meal; if (m?.state !== 'ready') return; m.state = 'eat'; m.t = -.35; m.n = 0; this.moved = 0; }
+
   served(m) {
     const g = this.g, p = g.player;
-    m.state = 'eat'; m.t = -.35; m.n = 0; g.sound.tap();
+    m.state = 'ready'; m.t = 0; g.sound.tap(); g.ui.toast(`${m.d.n}มาแล้ว กด ${g.input.touch ? '"ทำ"' : 'E'} เพื่อกิน`);
     if (m.s) return;
     p.duck(false); p.sit = { x: p.x, y: p.y, z: p.z, yaw: Math.atan2(m.man.x - p.x, m.man.z - p.z), from: { x: p.x, y: p.y, z: p.z, yaw: p.yaw }, in: 1, up: true, h: 0 }; this.moved = 0;
   }
@@ -287,12 +293,13 @@ export class Eat {
   draw(w) {
     const g = this.g, m = this.meal, p = g.player, put = (k, x, y, z, yaw = 0) => w.batch(k, 0).push(mat(x, y, z, yaw));
     for (const P of this.near ?? []) { const q = P.stall ? g.crowd.vendors.get(P.i) : P.man; if (q?.state === 'serve' && q.work?.has && m?.man === q) { const a = mix(joint(q, 'hand_l', .08), joint(q, 'hand_r', -.08), .5); put(m.d.m, a[0], a[1] - .015, a[2], q.yaw); } }
-    if (m && (m.state === 'eat' || m.state === 'done')) {
+    if (m && m.state === 'ready' && p.sit?.up && p.clip === 'Hold') { const a = mix(joint(p, 'hand_l', .08), joint(p, 'hand_r', -.08), .5); put(m.d.m, a[0], a[1] - .015, a[2], p.yaw); }
+    if (m && (m.state === 'eat' || m.state === 'done' || m.state === 'ready')) {
       if (m.s) {
         const b = m.s.bowl, c = Math.cos(m.s.yaw), s = Math.sin(m.s.yaw);
         put(m.state === 'done' ? m.d.left : m.d.m, b.x, b.y, b.z, m.s.yaw);
         if (m.d.tea) put('icetea', b.x - c * .19 + s * .02, b.y, b.z + s * .19 + c * .02, m.s.yaw + 2);
-        if (m.state === 'done' && m.d.tool !== 'rotiroll') w.batch(m.d.tool, 0).push(m.d.tool === 'spoon' ? mat(b.x - c * .03, b.y + .024, b.z + s * .03, m.s.yaw - 2.2) : along([b.x + c * .1 + s * .03, b.y + .073, b.z - s * .1 + c * .03], [b.x - c * .14, b.y + .075, b.z + s * .14]));          // across the bowl, never upright in it
+        if (m.state !== 'eat' && m.d.tool !== 'rotiroll') w.batch(m.d.tool, 0).push(m.d.tool === 'spoon' ? mat(b.x - c * .03, b.y + .024, b.z + s * .03, m.s.yaw - 2.2) : along([b.x + c * .1 + s * .03, b.y + .073, b.z - s * .1 + c * .03], [b.x - c * .14, b.y + .075, b.z + s * .14]));          // across the bowl, never upright in it
       }
       if (m.state === 'eat' && p.sit && (p.clip === 'Eat' || p.clip === 'EatUp')) this.tools(w, p, m.d, m.s?.bowl);
     }

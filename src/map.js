@@ -468,10 +468,17 @@ export const camps = [];
   }
   // food carts: parasol, stools, charcoal grill, ice box
   for (const o of stalls) {
-    const y = PAVED, side = d() < .5 ? 1 : -1;
-    if (sample(roadD, o.x, o.z) < .6) continue;                // a cart at a corner: no room for more
+    const y = PAVED, side = d() < .5 ? 1 : -1, yaw = o.yaw, c = Math.cos(yaw), t = Math.sin(yaw), x0 = o.x, z0 = o.z;
+    const at = (a, b) => [o.x + a * c + b * t, o.z - a * t + b * c], room = (s) => clear(...at(s * 2.3, .3), .95, .15) && [[2.7, 1], [2.7, -.5], [1.8, 1]].every(([a, b]) => sample(roadD, ...at(s * a, b)) > .6), pick1 = () => (sample(roadD, o.x, o.z) < .6 ? 0 : room(side) ? side : room(-side) ? -side : 0);
+    let s = pick1();
+    // no room for a table, or at a corner: the cart moves along its pavement to the nearest free place, every one has its table
+    for (let k = 1; !s && k <= 60; k++) {
+      const a = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.5, x = x0 + a * c, z = z0 - a * t, w = sample(roadD, x, z);
+      if (w < 2 || w > 3.6 || stalls.some((q) => q !== o && Math.hypot(q.x - x, q.z - z) < 7)) continue;
+      o.x = -9e3; if (!clear(x, z, .95, .15)) { o.x = x0; continue; }
+      o.x = x; o.z = z; s = pick1(); if (s) file(o, 2); else { o.x = x0; o.z = z0; }
+    }
     o.y = y;
-    const c = Math.cos(o.yaw), t = Math.sin(o.yaw), at = (a, b) => [o.x + a * c + b * t, o.z - a * t + b * c], room = (s) => clear(...at(s * 2.3, .3), .95, .15), s = room(side) ? side : room(-side) ? -side : 0;
     if (!s) { group(o.x, o.z, o.yaw, [['umbrella', side * 2.2, .5], ['cooler', -side * 1.5, .1]], y, { road: .15 }); continue; }
     // a table under the parasol with three stools: here the guests are served, see eat.js
     const set = (m, a, b, w = 0) => { const q = put(m, ...at(a, b), o.yaw + w, undefined, y); file(q, 2); return q; };
