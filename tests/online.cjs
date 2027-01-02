@@ -8,7 +8,7 @@ const ok = (c, m, v = '') => { if (!c) throw new Error(`${m} ${JSON.stringify(v)
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required'];
 
 (async () => {
-  const sv = spawn(process.execPath, [path.join(__dirname, '../node_modules/vite/bin/vite.js'), 'preview', '--port', PORT, '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
+  const sv = spawn(process.execPath, [path.join(__dirname, '../node_modules/vite/bin/vite.js'), 'preview', '--outDir', process.env.OUT_DIR || 'dist', '--port', PORT, '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   const B = [], errs = []; let bad = 0;
   /** The game runs as usual but draws only for pictures: two pages without a graphics card would take minutes. */
   const light = async (p) => { await p.waitForFunction('window.game?.ready', null, { timeout: 60000 }); await p.evaluate(() => { game.manual = true; game.crowd.maxCars = game.crowd.maxPeds = 0; setInterval(() => { if (game.on && !game.paused) game.step(.05); game.online.update(.05); game.ui.update(.05); }, 50); }); };
@@ -151,6 +151,8 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
     ok(await b.evaluate(() => game.player.money === 7777 && game.farm.tiles[0].g < 3), 'joining a running game with the saved farm');
     // second window with the same account
     const a2 = await a.context().newPage(); await a2.goto(`${URL}&room=${code}`); await light(a2);
+    const told = (p) => p.waitForFunction('document.querySelector(".msg")?.textContent.includes("กำลังเล่นห้องนี้อยู่ที่อีกเครื่อง")', null, { timeout: 20000 });
+    await told(a2); ok(await a.evaluate(() => game.online.on && game.net), 'the same account on a second device is told, and the first one plays on'); await a2.click('[data-n=code]');
     await a2.waitForFunction((c) => game.online.on && game.online.code === c && document.querySelector('.seats .seat') && !game.on, code, { timeout: 20000 }); ok(await a2.textContent('[data-n=go]') === 'เข้าเกม', 'the link leads into the lobby of that room, still signed in'); await a.waitForFunction('!game.online.on && document.querySelector("[data-n=lobby]")', null, { timeout: 15000 }); await a2.waitForFunction('game.online.on'); ok(true, 'a second window takes over from the first');
     // somebody new with the link: signs in and stands in the same lobby, picks a name and a person there
     const n = await open(); await n.goto(`${URL}&room=${code}&openExternalBrowser=1`); await light(n); await n.waitForSelector('[data-n=in]:not([disabled])', { timeout: 20000 }); ok((await n.textContent('.box')).includes(code) && !await n.$('[data-n=new]'), 'an invitation shows its room'); await shot(n, 'invite');
@@ -160,6 +162,11 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
     await b.waitForFunction(() => [...game.online.others.values()].some((o) => o.name === 'น้องใหม่'), null, { timeout: 8000 });
     ok(await n.evaluate(() => game.player.kind) === await b.evaluate(() => [...game.online.others.values()].find((o) => o.name === 'น้องใหม่').man.kind), 'name and person chosen in the lobby reach the others'); await n.reload(); await light(n); await n.waitForFunction((c) => game.online.on && game.online.code === c && document.querySelector('.seats'), code, { timeout: 20000 }); ok(true, 'loading the page again leads back to the lobby');
     await n.click('[data-n=leave]'); await n.waitForSelector('[data-n=new]:not([disabled])', { timeout: 15000 }); ok(!(await n.evaluate(() => location.search)).includes('room='), 'leaving forgets the room'); await n.goto(`${URL}&room=ZZZZZ`); await light(n); await n.waitForFunction('document.querySelector(".msg")?.textContent.includes("ไม่พบห้อง")', null, { timeout: 20000 }); ok(true, 'an invitation to a room that is gone is told'); await n.evaluate(() => game.online.signOut()); await n.close();
+    // alone in the room, the same account from another device: the room is there, and the second press moves the game
+    const x = await open(), y = await open(); for (const q of [x, y]) { await login(q, 'x@example.com', 'X'); await q.fill('[data-m=name]', q === x ? 'Inwza007' : 'Inwza008'); }
+    await x.click('[data-n=new]'); await x.waitForSelector('[data-n=go]'); await x.click('[data-n=go]'); await x.waitForFunction('game.on && game.net'); const cx = await x.evaluate(() => [game.online.code, game.online.at]);
+    await y.click('[data-n=again]'); await y.waitForSelector(`[data-c="${cx[0]}"]`); ok((await y.textContent('.rooms')).includes('บัญชีนี้อยู่ในห้องแล้ว'), 'the list marks the room this account is in'); await y.click(`[data-c="${cx[0]}"]`); await told(y); await shot(y, 'sameaccount'); ok(await x.evaluate(() => game.online.on && game.online.up), 'alone in a room: not "no such room" but why');
+    await y.click(`[data-c="${cx[0]}"]`); await y.waitForFunction((c) => game.online.on && game.online.code === c[0] && game.online.at === c[1], cx, { timeout: 20000 }); await x.waitForFunction('!game.online.on', null, { timeout: 15000 }); ok(true, 'pressed again, the game moves to this device with the clock of the room'); await y.evaluate(() => game.online.signOut()); await x.close(); await y.close();
     await a2.close(); await b.waitForFunction('game.online.others.size === 0', null, { timeout: 15000 }); ok(true, 'closing the page removes the player');
     await b.evaluate(() => game.online.signOut()); await b.waitForTimeout(500); { const { stats, ...rest } = await admin() ?? {}; ok(stats && !Object.keys(rest).length, 'nothing but the totals is left behind', rest); }
     ok(!errs.length, 'no browser errors', errs.slice(0, 3)); console.log('PASS online');

@@ -903,7 +903,7 @@ export default {
   "ตอนนี้ยังไม่มีคนออนไลน์": "Nobody is online right now",
   "ไม่นับห้องที่ซ่อนไว้": "hidden rooms not counted",
   "โหลดใหม่": "Refresh",
-  "{0}/{1} คน · {2}": "{0}/{1} players · {2}",
+  "{0}/{1} คน · {2}{3}": "{0}/{1} players · {2}{3}",
   "กำลังเล่น": "playing",
   "รอในล็อบบี้": "waiting in the lobby",
   "เต็ม": "Full",
@@ -1034,4 +1034,6 @@ export default {
   "ไก่เนื้อ": "meat chickens",
   "ตัว": "birds",
   "ป้าจันทร์": "Auntie Chan",
+  "บัญชี Google นี้กำลังเล่นห้องนี้อยู่ที่อีกเครื่อง ถ้าจะเล่นด้วยกันสองเครื่อง ให้ออกจากระบบแล้วใช้บัญชี Google อื่น หรือกดเข้าอีกครั้งเพื่อย้ายมาเล่นที่เครื่องนี้": "This Google account is already playing in this room on another device. To play together on two devices, sign out and use another Google account, or press Join again to move to this device",
+  "· บัญชีนี้อยู่ในห้องแล้ว": "· this account is in the room",
 };

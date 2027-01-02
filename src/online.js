@@ -83,7 +83,7 @@ const LOBBY = 'krungkao-lobby', DO = { t: 'till', w: 'water', r: 'reap' };
 
 export class Online {
   constructor(g) {
-    this.g = g; this.on = false; this.others = new Map(); this.cars = []; this.folk = []; this.user = null; this.n = 0; this.off = []; this.at = 0; this.skew = 0;
+    this.g = g; this.on = false; this.others = new Map(); this.cars = []; this.folk = []; this.user = null; this.n = 0; this.off = []; this.at = 0; this.skew = 0; this.move = ''; this.dead = new Set();       // dead = rooms of the list that turned out to be empty
     this.me = { name: '', shirt: 6, open: true, ...g.set.net, kind: Math.max(0, LOOKS.findIndex((l) => l[0] === g.player.kind)) };
     const ui = document.getElementById('ui').querySelector('#hud');
     ui.insertAdjacentHTML('beforeend', `<div id="names"></div><div id="net" class="hide"></div><div id="say" class="hide"></div><button id="mic" aria-label="กดค้างเพื่อพูด">${MIC}<span>${g.input.touch ? 'พูด' : '<kbd>P</kbd> พูด'}</span></button>`);
@@ -135,7 +135,7 @@ export class Online {
   async rooms() {
     this.D.goOnline(this.db);
     const s = (await this.D.get(this.ref('open'))).val() ?? {};
-    return Object.entries(s).filter(([c]) => CODE.test(c)).map(([code, p]) => { const L = Object.values(p).map(String); return { code, n: L.length, names: L.slice(0, 4).map((v) => clean(v.slice(1))).join(', ') + (L.length > 4 ? ` +${L.length - 4}` : ''), play: L.some((v) => v[0] === '1') }; }).sort((a, b) => (a.n >= SEATS) - (b.n >= SEATS) || b.n - a.n);
+    return Object.entries(s).filter(([c]) => CODE.test(c) && !this.dead.has(c)).map(([code, p]) => { const L = Object.values(p).map(String); return { code, mine: this.user?.uid in p, n: L.length, names: L.slice(0, 4).map((v) => clean(v.slice(1))).join(', ') + (L.length > 4 ? ` +${L.length - 4}` : ''), play: L.some((v) => v[0] === '1') }; }).sort((a, b) => (a.n >= SEATS) - (b.n >= SEATS) || b.n - a.n);
   }
 
   // ---------------------------------------------------------------- the clock of the room
@@ -164,8 +164,11 @@ export class Online {
     D.goOnline(this.db);
     await D.get(this.ref('open'));                                  // tells missing rules from a full room
     const seat = await this.seatIn(code), place = this.ref(`room/${code}/seat/${seat}`), all = this.ref(`room/${code}/p`), mine = D.child(all, id), sig = this.ref(`sig/${code}/${id}`), key = Math.random().toString(36).slice(2, 12);
-    const there = Object.entries((await D.get(all)).val() ?? {}).filter(([k]) => k !== id).map(([, v]) => v);
-    if (!fresh && !there.length) { await D.remove(place).catch(() => {}); throw new Error('ไม่พบห้องนี้ ตรวจรหัสอีกครั้ง หรือสร้างห้องใหม่'); }
+    // One account is one player. When it is in this room already, on another device, the room is not empty: say so, and move here when asked again.
+    const in_ = (await D.get(all)).val() ?? {}, own = in_[id], there = Object.values(in_), moved = this.move === code; this.move = '';
+    if (own && own.s !== sessionStorage.getItem('krungkao-seat') && this.now - own.t < GONE && !moved) { this.move = code; throw new Error('บัญชี Google นี้กำลังเล่นห้องนี้อยู่ที่อีกเครื่อง ถ้าจะเล่นด้วยกันสองเครื่อง ให้ออกจากระบบแล้วใช้บัญชี Google อื่น หรือกดเข้าอีกครั้งเพื่อย้ายมาเล่นที่เครื่องนี้'); }
+    if (!fresh && !there.length) { await Promise.all([place, this.ref(`open/${code}/${id}`)].map((p) => D.remove(p).catch(() => {}))); this.dead.add(code); throw new Error('ไม่พบห้องนี้ ตรวจรหัสอีกครั้ง หรือสร้างห้องใหม่'); }
+    sessionStorage.setItem('krungkao-seat', key);
     Object.assign(this, { code, seat, key, mine, last: '', lastF: '', at: Math.min(...there.map((v) => +v.a || Infinity)), born: 0, rdy: false, in: false });
     if (!Number.isFinite(this.at)) this.at = 0;
     const list = this.me.open ? this.ref(`open/${code}/${id}`) : null;
@@ -496,7 +499,7 @@ export class Online {
           <h3>ห้องที่เปิดอยู่ <button data-n="again" class="small">โหลดใหม่</button></h3><div class="rooms"></div>${foot}${back}<button data-n="out" class="quiet">ออกจากระบบ</button>`);
         const all = (rooms ?? []).reduce((a, r) => a + r.n, 0);          // players in rooms that are not hidden; a hidden room is known only to those in it
         $('.now').innerHTML = !rooms ? '' : all ? `<b>ออนไลน์อยู่ ${all} คน ใน ${rooms.length} ห้อง</b> <small>ไม่นับห้องที่ซ่อนไว้</small>` : '<b>ตอนนี้ยังไม่มีคนออนไลน์</b> <small>ไม่นับห้องที่ซ่อนไว้</small>';
-        $('.rooms').innerHTML = rooms?.length ? rooms.slice(0, 30).map((r) => `<div><span><b>${esc(r.names)}</b><small>${r.n}/${SEATS} คน · ${r.play ? 'กำลังเล่น' : 'รอในล็อบบี้'}</small></span><button data-c="${r.code}" ${r.n >= SEATS || busy ? 'disabled' : ''}>${r.n >= SEATS ? 'เต็ม' : 'เข้า'}</button></div>`).join('') : `<p>${rooms ? 'ยังไม่มีห้องที่เปิดอยู่ สร้างห้องแรกได้เลย' : ''}</p>`;
+        $('.rooms').innerHTML = rooms?.length ? rooms.slice(0, 30).map((r) => `<div><span><b>${esc(r.names)}</b><small>${r.n}/${SEATS} คน · ${r.play ? 'กำลังเล่น' : 'รอในล็อบบี้'}${r.mine ? ' · บัญชีนี้อยู่ในห้องแล้ว' : ''}</small></span><button data-c="${r.code}" ${r.n >= SEATS || busy ? 'disabled' : ''}>${r.n >= SEATS ? 'เต็ม' : 'เข้า'}</button></div>`).join('') : `<p>${rooms ? 'ยังไม่มีห้องที่เปิดอยู่ สร้างห้องแรกได้เลย' : ''}</p>`;
         for (const b of box.querySelectorAll('[data-n=new],[data-n=code]')) b.disabled = !!busy;
       }
       const m = $('.msg'); if (m) m.textContent = busy || msg;
@@ -512,7 +515,7 @@ export class Online {
       me.name = clean($('[data-m=name]')?.value ?? me.name);
       if (!me.name) { msg = 'ตั้งชื่อเล่นก่อน'; show(); $('[data-m=name]')?.focus(); return; }
       me.kind = Math.max(0, LOOKS.findIndex((l) => l[0] === g.player.kind)); g.keep('net', { name: me.name, shirt: me.shirt, open: me.open });
-      run('กำลังเข้าห้อง…', async () => { await this.join(c); [g.player.kind, g.player.shirt] = looks(lookOf(me)); });
+      run('กำลังเข้าห้อง…', async () => { try { await this.join(c); } catch (e) { await count().catch(() => {}); throw e; } [g.player.kind, g.player.shirt] = looks(lookOf(me)); });
     };
     // an invitation leads straight to the lobby of that room; who has no name yet gets one and can change it there
     const answer = () => {
