@@ -95,10 +95,10 @@ class Bird {
   /** ox, oz: middle of the yard; d: metres to the camera; near: metres in which the parts move */
   draw(w, ox, oz, d, near) {
     const s = this.size, x = ox + this.x, z = oz + this.z, y = M.LAND + this.y, go = Math.min(1, this.v / .3), step = Math.sin(this.ph), C = BREEDS[this.k], n = this.k + 1;
-    if (this.small) { const e = mat(x, y + .008 * Math.abs(step) * go, z, this.yaw, s, s, s); w.batch('chick', w.hi && d < 4 ? 'h' : d < near ? 0 : d < 22 ? 1 : 2).push(joint(e, 0, 0, 0, this.nod * .75, step * .1 * go)); return; }
+    if (this.small) { const e = mat(x, y + .008 * Math.abs(step) * go, z, this.yaw, s, s, s); w.batch('chick', w.hi && d < 4 ? 'h' : d < near ? 0 : d < 22 ? 1 : 2)?.push(joint(e, 0, 0, 0, this.nod * .75, step * .1 * go)); return; }
     const down = this.sit * .098;
-    if (d > near) { w.batch('hen' + n, d < 26 ? 1 : 2).push(joint(mat(x, y - down * s, z, this.yaw, s, s, s), 0, 0, 0, Math.max(0, this.nod) * .45, 0)); return; }
-    const l = w.hi && d < 5 ? 'h' : 0, put = (m, e, c) => w.batch(m, l).push(e, c), root = mat(x, y - down * s + (.007 * Math.abs(Math.cos(this.ph)) - .003) * go * s, z, this.yaw, s, s, s);
+    if (d > near) { w.batch('hen' + n, d < 26 ? 1 : 2)?.push(joint(mat(x, y - down * s, z, this.yaw, s, s, s), 0, 0, 0, Math.max(0, this.nod) * .45, 0)); return; }
+    const l = w.hi && d < 5 ? 'h' : 0, put = (m, e, c) => w.batch(m, l)?.push(e, c), root = mat(x, y - down * s + (.007 * Math.abs(Math.cos(this.ph)) - .003) * go * s, z, this.yaw, s, s, s);
     const nod = this.nod, a = Math.max(0, nod) * .52 + this.tip * 1.4, body = joint(joint(root, 0, HIP, 0, a, step * .055 * go), 0, -HIP, 0);
     put(`hen${n}b`, body);
     // the head stays where it is while the body moves on, then catches up: that is how hens walk
@@ -331,16 +331,16 @@ export class Hens {
   draw(w, cx, cz) {
     for (let k = 0; k < this.all.length; k++) {
       const F = this.all[k], o = at(k, { x: 0, z: 0 }), d = Math.hypot(o.x - cx, o.z - cz); if (d > 95 * Math.max(.6, w.detail)) continue;
-      const near = w.lean ? 6.5 : 15 * Math.min(1, w.detail), T = this.things(k), Y = M.LAND, l = d < 14 ? 0 : 1;
-      for (const b of F.birds) { const x = o.x + b.x, z = o.z + b.z, e = Math.hypot(x - cx, z - cz); if (e < 62 && w.sees(x, Y + b.y + .25, z, .5)) b.draw(w, o.x, o.z, e, near); }
+      const far = (b) => Math.hypot(o.x + b.x - cx, o.z + b.z - cz), near = w.lean ? Math.min(6.5, F.birds.map(far).sort((a, b) => a - b)[6] ?? 99) : 15 * Math.min(1, w.detail), T = this.things(k), Y = M.LAND, l = d < 14 ? 0 : 1;
+      for (const b of F.birds) { const x = o.x + b.x, z = o.z + b.z, e = far(b); if (e < 62 && w.sees(x, Y + b.y + .25, z, .5)) b.draw(w, o.x, o.z, e, near); }          // on a phone only the six nearest move part by part
       if (d > 45) continue;
-      const q = T.henfeeder[0]; if (q && !q.gone) w.batch('henstep', l).push(joint(mat(q.x, q.y + .245, q.z + .186, 0), 0, 0, 0, .05 + .10 * (F.step ?? 0)));
-      const t = T.henwater[0]; if (t && !t.gone && F.water > .5) { const e = mat(t.x, t.y + .566, t.z, 0); for (let i = 4; i < 7; i++) e[i] *= .002 * F.water; w.batch('waterfill', l).push(e); }
-      for (let i = 0; i < F.eggs; i++) { const n = T.nestbox[i % 3]; if (n && !n.gone) { const j = Math.floor(i / 3), a = j * 1.15 + i; w.batch('egg', d < 9 ? 0 : 1).push(mat(n.x + (j ? .066 : 0) * Math.cos(a), n.y + .197 + (j ? .006 : 0), n.z + .05 + (j ? .060 : 0) * Math.sin(a), a * 2)); } }
+      const q = T.henfeeder[0]; if (q && !q.gone) w.batch('henstep', l)?.push(joint(mat(q.x, q.y + .245, q.z + .186, 0), 0, 0, 0, .05 + .10 * (F.step ?? 0)));
+      const t = T.henwater[0]; if (t && !t.gone && F.water > .5) { const e = mat(t.x, t.y + .566, t.z, 0); for (let i = 4; i < 7; i++) e[i] *= .002 * F.water; w.batch('waterfill', l)?.push(e); }
+      for (let i = 0; i < F.eggs; i++) { const n = T.nestbox[i % 3]; if (n && !n.gone) { const j = Math.floor(i / 3), a = j * 1.15 + i; w.batch('egg', d < 9 ? 0 : 1)?.push(mat(n.x + (j ? .066 : 0) * Math.cos(a), n.y + .197 + (j ? .006 : 0), n.z + .05 + (j ? .060 : 0) * Math.sin(a), a * 2)); } }
       if (k === this.f.seat) {
-        const s = this.spot(STOCK), n = Math.min(8, this.f.store.egg); if (this.loose || n) w.batch('eggbasket', l).push(mat(s.x, Y, s.z, 1.3));
-        for (let i = 0; i < n; i++) w.batch('eggcarton', l).push(mat(s.x + .06, Y + .062 * (i >> 1), s.z + .45 + .15 * (i & 1), Math.PI / 2));
-        for (let i = 0; i < Math.min(2, this.f.store.hen); i++) w.batch('box_hen', l).push(mat(...Object.values(this.spot({ x: CRATE.x + .1, z: CRATE.z - .8 - .55 * i })).toSpliced(1, 0, Y), 1.57));
+        const s = this.spot(STOCK), n = Math.min(8, this.f.store.egg); if (this.loose || n) w.batch('eggbasket', l)?.push(mat(s.x, Y, s.z, 1.3));
+        for (let i = 0; i < n; i++) w.batch('eggcarton', l)?.push(mat(s.x + .06, Y + .062 * (i >> 1), s.z + .45 + .15 * (i & 1), Math.PI / 2));
+        for (let i = 0; i < Math.min(2, this.f.store.hen); i++) w.batch('box_hen', l)?.push(mat(...Object.values(this.spot({ x: CRATE.x + .1, z: CRATE.z - .8 - .55 * i })).toSpliced(1, 0, Y), 1.57));
         const m = this.man, c = this.work.item; if (c && dist(m, { x: cx, z: cz }) < 45 && ['Tote', 'Feed', 'Gather', 'Walk', 'Water'].includes(m.clip)) this.held(w, m, c, l);
       }
     }
@@ -349,8 +349,8 @@ export class Hens {
   /** What hangs from a hand: a basket from the left one, upright whatever the arm does, and the watering can in the right one. */
   held(w, q, m, l = 0) {
     const b = m === 'can' ? 'hand_r' : 'hand_l', J = A.joints[b], e = [...ONE]; e[12] = J[0] + (m === 'can' ? -.10 : .085); e[13] = J[1] - .03; e[14] = J[2] + .015;
-    const h = q.held(b, e); if (m === 'can') { w.batch('can', l).push(h); return; }
-    w.batch(m, l).push(mat(h[12], h[13] - .392, h[14], q.yaw + Math.PI / 2));
+    const h = q.held(b, e); if (m === 'can') { w.batch('can', 0)?.push(h); return; }
+    w.batch(m, l)?.push(mat(h[12], h[13] - .392, h[14], q.yaw + Math.PI / 2));
   }
 
   // ---------------------------------------------------------------- saved and sent

@@ -121,7 +121,7 @@ BREED = [
     dict(name="black", body=("1d1b1d", "26231f"), sheen=("17302c", "1c3b38"), neck=("24150f", "a9552a"), tail=("141517", "1a2b2a"), belly=("2a2422", "1d1b1d"), leg=S2, beak="3b322e", lobe="b93236", comb=.85),
     dict(name="buff", body=("cf9652", "d9a566"), neck=("b76a24", "cf8a3c"), tail=("d9ad78", "eed9bb"), belly=("dcb482", "e2c094"), wing=("c98c48", "d8a364"), leg="cf9d84", beak="cfa578", lobe="c05046", comb=.85),
     dict(name="red", body=("8f421d", "9f5127"), neck=("9b4a1f", "cf8f4b"), tail=("8c4522", "efdcc8"), belly=("b97a4e", "a8622f"), wing=("7f3c1c", "99502a"), leg=Y, beak="c99557", lobe="bb3b3a", comb=1.),
-    dict(name="white", body=("eeebe6", "f5f3ef"), neck=("f0ede7", "f6f4f0"), tail=("f1eee9", "f8f6f2"), belly=("ece8e2", "f2efea"), wing=("efece7", "f7f5f1"), leg="dfa83d", beak="d6a850", lobe="ece7e2", comb=1.65, lean=True),
+    dict(name="white", body=("eeebe6", "f5f3ef"), neck=("f0ede7", "f6f4f0"), tail=("f1eee9", "f8f6f2"), belly=("ece8e2", "f2efea"), wing=("efece7", "f7f5f1"), leg="dfa83d", beak="d6a850", lobe="ece7e2", comb=2.15, lean=True),
 ]
 
 
@@ -206,10 +206,10 @@ def comb(k, flop, r):
     """Single comb: a blade with five points; the big one falls over."""
     L, H = .058 * (.8 + .2 * k), .030 * k
     P = [(-.5, -.18), (-.56, .10), (-.50, .36), (-.43, .62), (-.34, .34), (-.27, .48), (-.19, .88), (-.09, .46), (-.02, .58), (.05, 1.), (.15, .52), (.22, .60), (.29, .88), (.37, .44), (.43, .44), (.50, .56), (.52, .22), (.44, -.02), (.2, -.25), (-.2, -.28)]
-    g = g0.prism([(x * L, z * H) for x, z in P], .0075, .0016, n(1, 2), "Leather#c4262b").rot("Z", 90)
+    g = g0.prism([(x * L, z * H) for x, z in P], .0075, .0016, n(1, 2), "Plastic#b8242a").rot("Z", 90)
     for v in g.bm.verts:
         h = max(0, v.co.z / H)
-        v.co.x += (flop * H * .80 * h * h * (1 - .2 * h) + .0016 * sin(v.co.y * 260)) if flop else .0012 * sin(v.co.y * 220) * h
+        v.co.x += (flop * H * .62 * h * h * (1 - .2 * h) + .0016 * sin(v.co.y * 260)) if flop else .0012 * sin(v.co.y * 220) * h
         v.co.z *= 1 - (.12 * h if flop else 0)
         v.co.x *= 1 + .6 * max(0, .4 - h)
     g.smooth = 50
@@ -229,7 +229,7 @@ def head(b, r):
     o += C.done()
     for s in (-1, 1):
         q = g0.sphere(1, n(10, 20), n(7, 12), red).scale(.0085, .0225, .0205).rot("Z", s * 10).move(s * .0205, -.212, .391)      # bare face
-        o += [q, g0.sphere(1, n(8, 14), n(6, 10), "Leather#" + b["lobe"]).scale(.0055, .0078 * (1.5 if b.get("lean") else 1), .0095 * (1.35 if b.get("lean") else 1)).move(s * .0262, -.196, .380)]
+        o += [q, g0.sphere(1, n(8, 14), n(6, 10), "Leather#" + b["lobe"]).scale(.0055, .0078 * (1.5 if b.get("lean") else 1), .0095 * (1.5 if b.get("lean") else 1)).move(s * (.0305 if b.get("lean") else .0280), -.199, .380)]
         o += [g0.sphere(.0066, n(9, 16), n(6, 12), "Plastic#d08a2a").scale(.62, 1, 1).move(s * .0278, -.215, .3965), g0.sphere(.0040, n(8, 14), n(5, 10), "Plastic#0b0908").scale(.5, 1, 1).move(s * .0312, -.2155, .3967)]
         if T.hd():
             o += [g0.sweep([(s * .0290, -.215 + .0074 * cos(a), .3965 + .0070 * sin(a)) for a in np.linspace(0, 2 * PI, 17)[:-1]], .0012, 6, "Leather#a82c30", closed=True), g0.sphere(.0009, 6, 4, "Plastic#ffffff").move(s * .0330, -.2170, .3986)]
