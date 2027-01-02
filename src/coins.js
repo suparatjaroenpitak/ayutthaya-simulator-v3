@@ -98,7 +98,7 @@ export class Coins {
   draw(w) {
     const t = this.g.time, e = w.eye;
     this.drops.forEach((l, i) => {
-      const up = Math.sin(l.fall * 2 * Math.PI) * .45, c = Math.cos(l.yaw), s = Math.sin(l.yaw);
+      const up = Math.sin(l.fall * 2 * Math.PI) * .45;
       if (l.k === 'coin') w.batch('coin', 0).push(mat(l.x, l.y + .05 + up + .035 * Math.sin(t * 2.4 + i), l.z, t * 2 + i));
       else if (l.k === 'ammo') w.hand('ammobox', Math.hypot(l.x - e.x, l.z - e.z))?.push(mat(l.x, l.y + up, l.z, l.yaw));
       else { const k = mat(l.x, l.y + .30 + up + .03 * Math.sin(t * 2.2 + i), l.z, t * 1.3 + l.yaw); for (let j = 0; j < 12; j++) k[j] *= 1.35; w.hand(l.id, Math.hypot(l.x - e.x, l.z - e.z))?.push(k); }      // hovers and turns like the coins: dark steel on dark asphalt is easy to miss
