@@ -1,4 +1,4 @@
-// The thirty guns of the two reference sheets: numbers for the game, in the order of the sheets. Models: tools/arms.py.
+// The thirty guns of the two reference sheets, in their order, and the MP5 of the police: numbers for the game. Models: tools/arms.py.
 // id, name, what it is like, hands (P both hands on a grip, L long gun), sort, magazine, seconds between shots, seconds to load, damage, range, spread, kick, price, box, price of a box, telescope
 const T = [
   ['m1911', 'M1911A1', 'แรงกว่าปืนพกทั่วไป แม็กเล็ก', 'P', 'pistol', 7, .28, 1.3, 36, 80, .010, .014, 2400, 28, 150],
@@ -31,6 +31,7 @@ const T = [
   ['ak47', 'AK-47', 'ทน แรง ดีดพอตัว', 'L', 'auto', 30, .10, 1.9, 29, 160, .017, .010, 12000, 60, 320],
   ['svd', 'SVD', 'กึ่งอัตโนมัติ มีกล้องเล็ง', 'L', 'semi', 10, .34, 2.1, 70, 220, .003, .020, 27000, 30, 420, 1],
   ['ak74', 'AK-74', 'ดีดน้อย ยิงนิ่งกว่า AK-47', 'L', 'auto', 30, .09, 1.8, 24, 165, .013, .006, 13500, 60, 300],
+  ['mp5', 'MP5', 'ปืนกลมือของตำรวจ เบา นิ่ง แม่น', 'L', 'smg', 30, .075, 1.7, 20, 90, .012, .0045, 11500, 60, 240],
 ];
 /** Groups in the shop and in the bag. */
 export const SORT = { pistol: 'ปืนสั้น', shotgun: 'ปืนลูกซอง', smg: 'ปืนกลมือ', semi: 'ไรเฟิลกึ่งอัตโนมัติ', auto: 'ไรเฟิลอัตโนมัติ', bolt: 'ไรเฟิลลูกเลื่อน', mg: 'ปืนกล', heavy: 'ปืนลำกล้องใหญ่' };

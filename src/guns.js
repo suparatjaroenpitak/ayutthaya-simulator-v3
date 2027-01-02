@@ -76,7 +76,7 @@ function land(g, h, e, d, G) {
 /** On touch screens (and only there) a shot near an opponent finds him. */
 export function assist(g, o, d) {
   let b = null, m = .17;
-  for (const t of [...g.gang.thugs.filter((q) => q.hp > 0), ...g.police.men.filter((q) => !(q.downT > 0)), ...g.gang.targets().filter((q) => !q.down)]) {
+  for (const t of [...g.gang.thugs.filter((q) => q.hp > 0), ...g.crowd.peds.filter((q) => q.state === 'fight'), ...g.police.men.filter((q) => !(q.downT > 0)), ...g.gang.targets().filter((q) => !q.down)]) {
     const x = t.x - o.x, y = t.y + 1.15 - o.y, z = t.z - o.z, l = Math.hypot(x, y, z), a = Math.acos(clamp((x * d.x + y * d.y + z * d.z) / l, -1, 1));
     if (l < 60 && a < m && g.phys.ray(o.x, o.y, o.z, x / l, y / l, z / l, l).t >= l - .4) { m = a; b = { x: x / l, y: y / l, z: z / l, t }; }
   }
@@ -107,7 +107,7 @@ export function fire(g, p, id) {
   flash(g, id, p.gunMat(), ends);
   C.pitch = clamp(C.pitch - G.kick, -.75, 1.25); C.shakeV = Math.min(.5, C.shakeV + G.kick * 1.6);
   if (!g.gang.quiet(p)) { g.crime(.14, p.x, p.z); }
-  if (!free) g.crowd.panic(p.x, p.z, 45);
+  if (!free) g.crowd.panic(p.x, p.z, 45, !g.gang.quiet(p));
   if (s.mag <= 0 && p.ammo[id] > 0) reload(g, p, id);
   return true;
 }
@@ -120,11 +120,11 @@ export function reload(g, p, id) {
   g.sound.reload(G.sort, G.load, p);
 }
 
-/** Somebody of the gang shoots at the player. acc 0..1 */
-export function shootAt(g, t, id, acc) {
-  const G = GUNS[id], p = g.player, m = (shot(t), t.gunMat()), q = p.car ?? p, o = { x: t.x, y: t.y + 1.42, z: t.z }, hit = Math.random() < acc, k = hit ? .1 : .9;
+/** Somebody of the gang, an officer or a walker shoots at the player. acc 0..1, miss = how far a bad shot goes astray */
+export function shootAt(g, t, id, acc, miss = .9) {
+  const G = GUNS[id], p = g.player, m = (shot(t), t.gunMat()), q = p.car ?? p, o = { x: t.x, y: t.y + 1.42, z: t.z }, hit = Math.random() < acc, k = hit ? .1 : miss;
   const x = q.x + R() * k * 2 - o.x, y = q.y + (p.car ? .9 : p.low ? .7 : 1.15) + R() * k - o.y, z = q.z + R() * k * 2 - o.z, l = Math.hypot(x, y, z), d = { x: x / l, y: y / l, z: z / l }, h = trace(g, o, d, G.far, 'thug');
   const e = { x: o.x + d.x * h.t, y: o.y + d.y * h.t, z: o.z + d.z * h.t };
-  if (h.kind === 'player') p.shot(G.n > 1 ? clamp(26 - h.t, 6, 18) : id === 'rifle' ? 4 : 6); else if (h.kind === 'car') { h.q.damage(g, 2.2, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 3); } else if (h.kind === 'wall') g.fx.dust(e.x, e.y, e.z, .25, 1);
+  if (h.kind === 'player') p.shot(G.n > 1 ? clamp(26 - h.t, 6, 18) : id === 'rifle' ? 4 : id === 'mp5' ? 3.5 : 6); else if (h.kind === 'car') { h.q.damage(g, 2.2, e.x, e.z); g.fx.sparks(e.x, e.y, e.z, 3); } else if (h.kind === 'wall') g.fx.dust(e.x, e.y, e.z, .25, 1);
   flash(g, t.arm ?? id, m, [e]);
 }

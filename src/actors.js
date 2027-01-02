@@ -1,4 +1,5 @@
 // People and vehicles: the player's own ones and the crowd.
+import { anger, arm, brawl, POCKET, SHARE } from './armed.js';
 import { A } from './assets.js';
 import { FLEET, kindOf, paint } from './fleet.js';
 import { ease, write } from './grip.js';
@@ -7,6 +8,7 @@ import { ONE as AS_IS, cast, vary } from './people.js';
 import { deck } from './physics.js';
 import { clamp, damp, lerp, lin, mat, rng, wrap } from './util.js';
 
+export { arm };
 const R = rng(Date.now() & 0xffff);
 const SHIRT = [0xf4f4f0, 0x3a6ea5, 0xc9302c, 0xe0b23a, 0x4b8b5a, 0x20252b, 0xe89ab5, 0x7a4f9a, 0x9fc4d8, 0xf28c38].map(lin);
 const FPS = 30, pack = (c) => { const [r, g, b] = c.map((v) => Math.round(Math.sqrt(clamp(v, 0, 1)) * 255)); return r * 65536 + g * 256 + b; };   // 3 colours in 3 floats: only 16 vertex attributes exist
@@ -309,6 +311,7 @@ export class Crowd {
       p.walk = { e: best.e, s: best.s, dir: R() < .5 ? 1 : -1, side, off: best.e.w / 2 + 1.1 + R() * 1.7 };
       const [x, z] = this.spot(p.walk);
       if (Math.hypot(x - px, z - pz) < near * .8 || M.lift(best.e, best.s) > .1) continue;
+      if (R() < SHARE) arm(p, R.pick(POCKET));
       p.x = x; p.z = z; p.speed = lerp(1.05, 1.55, R());
       this.peds.push(p);
       return p;
@@ -343,13 +346,14 @@ export class Crowd {
 
   scare(p, x, z, t = 7) { if (p.state === 'fall' || p.state === 'lie' || p.dead || p.keep) return; if (p.state !== 'flee' && R() < .35) this.g.sound.scream(p); p.state = 'flee'; p.wait = t; p.fx = p.x - x; p.fz = p.z - z; const l = Math.hypot(p.fx, p.fz) || 1; p.fx /= l; p.fz /= l; }
 
-  panic(x, z, r) { for (const p of this.peds) if (Math.hypot(p.x - x, p.z - z) < r) this.scare(p, x, z, 6 + R() * 5); }
+  /** mine: the player attacks somebody. Who has a weapon may fight instead of running away. */
+  panic(x, z, r, mine = false) { for (const p of this.peds) if (Math.hypot(p.x - x, p.z - z) < r && !(mine && anger(this.g, p)) && p.state !== 'fight') this.scare(p, x, z, 6 + R() * 5); }
 
   /** Somebody is thrown over. n = how much it hurts (100 kills), mine = the player did it. */
   knock(p, vx, vz, n = 0, mine = false) {
     if (p.dead) return;
-    p.hp -= n;
-    if (p.hp <= 0) { p.dead = true; p.gone = 25; if (mine) p.cop ? this.g.coins.spill(p) : this.g.reward(p); }
+    p.hp -= n; p.drawn = false; if (mine) p.struck = true;
+    if (p.hp <= 0) { p.dead = true; p.gone = 25; if (mine) { if (p.cop) this.g.coins.spill(p); else { this.g.reward(p); if (p.arm && p.arm !== 'bat') this.g.coins.spill(p, false); } } }
     if (p.state === 'fall' || p.state === 'lie') return;
     p.state = 'fall'; this.g.sound.scream(p); p.keep = false; p.vx = vx; p.vz = vz; p.yaw = Math.atan2(-vx, -vz); p.play('Fall', 1.2); this.g.blood.hit(p, Math.hypot(vx, vz) / 9, { x: vx / 7, z: vz / 7 });
   }
@@ -383,13 +387,13 @@ export class Crowd {
       p.yaw = turn(p.yaw, Math.atan2(p.fx, p.fz), 9 * dt);
       p.play('Run', 1.35);
       if (p.wait < 0) { const n = nearestRoad(p.x, p.z), e = [n, n.e]; p.state = 'walk'; p.speed ??= 1.3; p.walk = { e: e[1], s: clamp(e[0].s, 9, e[1].L - 9), dir: R() < .5 ? 1 : -1, side: R() < .5 ? 1 : -1, off: e[1].w / 2 + 2 }; p.wait = 0; }
-    } else if (p.state === 'fall') {
+    } else if (p.state === 'fight') brawl(g, p, dt); else if (p.state === 'fall') {
       p.x += p.vx * dt; p.z += p.vz * dt; p.vx *= Math.exp(-3 * dt); p.vz *= Math.exp(-3 * dt);
       g.phys.walls(p, .3, p.y + .3, p.y + 1);
       if (p.done()) { p.state = 'lie'; p.wait = 4 + R() * 4; p.play('Lie'); }
     } else if (p.state === 'lie') { p.wait -= dt; if (!p.dead && p.wait < 0) { p.play('Idle'); this.scareUp(p); } } else if (p.state === 'work') p.play('Work'); else if (p.state === 'rest') { p.x = p.seat.x; p.z = p.seat.z; p.yaw = p.seat.yaw; p.play(p.pose); } else if (p.state === 'wave') p.play('Wave');
     if (p.state !== 'ride' && p.state !== 'rest') p.y = damp(p.y, g.phys.floor(p.x, p.z, p.y, .4), 12, dt);
-    if (p.state === 'walk' || p.state === 'flee' || p.state === 'work' || p.state === 'serve' || p.state === 'rest' || p.state === 'wave') for (const c of g.vehicles) {
+    if (p.state === 'walk' || p.state === 'flee' || p.state === 'fight' || p.state === 'work' || p.state === 'serve' || p.state === 'rest' || p.state === 'wave') for (const c of g.vehicles) {
       const sp = Math.hypot(c.vx ?? 0, c.vz ?? 0);
       if (sp < 2.2) continue;
       const dx = p.x - c.x, dz = p.z - c.z, f = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), l = dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw);
@@ -397,7 +401,7 @@ export class Crowd {
     }
   }
 
-  scareUp(p) { p.state = 'x'; this.scare(p, this.g.player.x, this.g.player.z, 5); }
+  scareUp(p) { p.state = 'up'; if (p.struck && anger(this.g, p)) return; p.state = 'x'; this.scare(p, this.g.player.x, this.g.player.z, 5); }
 }
 const near2 = (e, x, z) => { let d = 1e9, s = 0; for (let i = 1; i < e.pts.length; i++) { const [ax, az] = e.pts[i - 1], [bx, bz] = e.pts[i], ux = bx - ax, uz = bz - az, l = ux * ux + uz * uz, t = clamp(((x - ax) * ux + (z - az) * uz) / l, 0, 1), q = Math.hypot(x - ax - ux * t, z - az - uz * t); if (q < d) { d = q; s = e.len[i - 1] + t * Math.sqrt(l); } } return { d, s }; };
 const nearS = (e, x, z) => near2(e, x, z).s;

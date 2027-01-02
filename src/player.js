@@ -3,6 +3,7 @@ import { A } from './assets.js';
 import { mul, nearestRoad, Person, turn } from './actors.js';
 import { HEAL } from './eat.js';
 import { gunAt } from './grip.js';
+import { arm } from './armed.js';
 import { fire, GUNS } from './guns.js';
 import * as M from './map.js';
 import { clamp, damp, lerp, wrap } from './util.js';
@@ -154,7 +155,7 @@ export class Player extends Person {
       const p = c.driver, s = Math.cos(c.yaw), k = -Math.sin(c.yaw);
       p.x = c.x - s * (c.W / 2 + .8); p.z = c.z - k * (c.W / 2 + .8); p.y = c.y; p.state = 'x';
       g.crowd.peds.push(p);
-      if (c.cop) { p.kind = 'officer'; p.shirt = p.pants = p.skin = [1, 1, 1]; p.cop = true; }
+      if (c.cop) { p.kind = 'officer'; p.shirt = p.pants = p.skin = [1, 1, 1]; p.cop = true; arm(p, 'pistol'); }
       g.crowd.scare(p, c.x, c.z, 9);
       g.crime(c.kind === 'police' ? 2 : .8, c.x, c.z);
     } else if (c.kind === 'police') g.crime(1.2, c.x, c.z);
@@ -210,7 +211,7 @@ export class Player extends Person {
     g.after(B.at, () => {
       if (this.down > 0 || this.car) return;
       const k = B.kick ? 1.15 : .95, x = this.x + fx * k, z = this.z + fz * k, y = this.y + (B.kick ? .95 : 1.35) + clamp(dir.y, -.5, .4); let on = false;
-      for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < B.r && Math.abs(p.y - this.y) < 1.5) { const was = p.dead; g.crowd.knock(p, fx * (B.kick ? 5 : 3), fz * (B.kick ? 5 : 3), B.n, true); if (was) continue; on = true; g.crime(p.cop ? (B.kick ? 1.3 : .8) : B.kick ? .6 : .35, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
+      for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < B.r && Math.abs(p.y - this.y) < 1.5) { const was = p.dead; g.crowd.knock(p, fx * (B.kick ? 5 : 3), fz * (B.kick ? 5 : 3), B.n, true); if (was) continue; on = true; g.crime(p.cop ? (B.kick ? 1.3 : .8) : B.kick ? .6 : .35, p.x, p.z); g.crowd.panic(p.x, p.z, 18, true); }
       if (g.gang.strike(x, z, B.r + .1, B.gang, { x: fx, z: fz })) on = true;
       if (g.online.strike(x, z, B.r, B.kick ? 'w' : 't', B.friend)) on = true;
       if (on) { g.sound.hit({ x, z }, B.kick ? .7 : .5); return; }
@@ -228,7 +229,7 @@ export class Player extends Person {
       this.yaw = yaw; this.busy = .85; g.after(.25, () => g.sound.swing(this)); this.play('Swing', 1.15); this.t = 0;
       g.after(.42, () => {
         const x = this.x + Math.sin(yaw) * 1.25, z = this.z + Math.cos(yaw) * 1.25, y = this.y + 1.05 + clamp(dir.y, -.5, .7);
-        for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < 1.1 && Math.abs(p.y - this.y) < 1.5) { { const was = p.dead; g.crowd.knock(p, Math.sin(yaw) * 4, Math.cos(yaw) * 4, 55, true); if (was) continue; } g.sound.hit(p, .5); g.crime(p.cop ? 1.3 : .6, p.x, p.z); g.crowd.panic(p.x, p.z, 18); }
+        for (const p of g.crowd.peds) if (Math.hypot(p.x - x, p.z - z) < 1.1 && Math.abs(p.y - this.y) < 1.5) { { const was = p.dead; g.crowd.knock(p, Math.sin(yaw) * 4, Math.cos(yaw) * 4, 55, true); if (was) continue; } g.sound.hit(p, .5); g.crime(p.cop ? 1.3 : .6, p.x, p.z); g.crowd.panic(p.x, p.z, 18, true); }
         const friend = g.online.strike(x, z, 1.1, 't', 30);
         if (g.gang.strike(x, z, 1.25, 45, { x: Math.sin(yaw), z: Math.cos(yaw) }) || friend) g.sound.hit(this, .6);
         for (const c of g.vehicles) if (Math.hypot(c.x - x, c.z - z) < c.W * .5 + 1) { c.damage(g, 16, x, z); g.crime(.25, x, z); }

@@ -377,7 +377,7 @@ class Game {
     const p = this.player, d = Math.hypot(p.x - x, p.y + 1 - y, p.z - z) || 1;
     if (d < 6 * k && !p.car) p.fall((p.x - x) / d * 7, (p.z - z) / d * 7, 65 * (1 - d / (6 * k)));
     if (by === 'player') this.crime(.35, x, z);
-    this.crowd.panic(x, z, 70);
+    this.crowd.panic(x, z, 70, by === 'player');
   }
 
   updateShots(dt) {
@@ -483,8 +483,8 @@ class Game {
     for (const d of this.phys.damaged.values()) if (A.models[d.o.m].doors && d.left) { const q = Math.hypot(d.o.x - cx, d.o.z - cz) - A.models[d.o.m].reach; if (q < 95 * D) this.doors.draw(d.o, Math.max(0, q), D); }
     this.destroy.draw(w, c.position, D);
     for (const v of this.vehicles) { v.draw(w, cx, cz, D); if (v.driver && v.driver !== p) { v.seat(v.driver); v.driver.tick(dt); if (Math.hypot(v.x - cx, v.z - cz) < 80) v.driver.draw(w, cx, cz, D); } }
-    for (const q of this.crowd.peds) q.draw(w, cx, cz, D);
-    for (const q of this.police.men) q.draw(w, cx, cz, D);
+    for (const q of this.crowd.peds) { q.draw(w, cx, cz, D); q.gear?.(w); }
+    for (const q of this.police.men) { q.draw(w, cx, cz, D); q.gear?.(w); }
     this.online.draw(w, cx, cz, D);
     this.farm.draw(w, cx, cz);
     this.hens.draw(w, cx, cz);
@@ -563,7 +563,7 @@ async function main() {
   await new Promise((r) => setTimeout(r, 30));
   g.scene = new THREE.Scene();
   g.world = new W.World(g.scene, R);
-  g.phys = new P.Physics(g.world); g.doors = g.world.doors = g.phys.doors = new Dr.Doors(g); g.destroy = new D.Destroy(g); g.fx = new Fx.Fx(g.scene); g.blood = new Bl.Blood(g); g.sound = new So.Sound(); g.cam = new Cam(g); g.crowd = new Ac.Crowd(g); g.police = new Po.Police(g); g.jobs = new J.Jobs(g); g.weather = new We.Weather(g);
+  g.phys = new P.Physics(g.world); g.doors = g.world.doors = g.phys.doors = new Dr.Doors(g); g.destroy = new D.Destroy(g); g.fx = new Fx.Fx(g.scene); g.blood = new Bl.Blood(g); g.sound = new So.Sound(); g.cam = new Cam(g); g.crowd = new Ac.Crowd(g); g.arm = Ac.arm; g.police = new Po.Police(g); g.jobs = new J.Jobs(g); g.weather = new We.Weather(g);
   g.player = new Pl.Player(g, M.lm.sanphet.x + 60, M.lm.sanphet.z + 60);
   g.farm = new Fa.Farm(g);
   g.hens = new He.Hens(g, g.farm);

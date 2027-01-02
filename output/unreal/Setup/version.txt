@@ -4,7 +4,7 @@ houses bf21bc8155f9f6ef
 people c94e8ccdfcdcb4c6
 props bac2c03c8c745fd7
 things 3295d1ea4e8c2228
-u_arms 6a1b76c8deca89e0
+u_arms 4da9a2eabcc822ef
 u_buildings 3af724c545fd0018
 u_farm b89ca6fa9a39b6a2
 u_houses 4216be77af3ca8a4

@@ -1,8 +1,11 @@
-// Crime and police. Officers do not shoot: they chase what they can see, look around where they saw the player last, and arrest when they stay close.
+// Crime and police. Officers chase what they can see, look around where they saw the player last, and arrest when they stay close.
+// Up to four stars the pistol stays in the holster. With five they shoot, and who gets out of a car then has an MP5.
 import { nearestRoad, Person, Vehicle, turn } from './actors.js';
+import { arm, duel, sees, window as fromCar } from './armed.js';
 import * as M from './map.js';
 import { clamp, wrap } from './util.js';
 
+const HOT = 5, MANY = 3;                                            // stars from which they shoot; how many of them at the same time
 // by number of stars
 const CARS = [0, 1, 1, 2, 3, 4], WAIT = [0, 14, 12, 10, 8, 6], RUN = [0, 3.4, 3.6, 3.9, 4.2, 4.5], TOP = [0, 17, 21, 25, 29, 33];
 
@@ -39,14 +42,17 @@ export class Police {
     if (S && this.rt < 0) { this.rt = 1.5; this.route(); }
     if (S && !this.lost && this.t < 0 && this.cars.length < CARS[S]) { this.t = WAIT[S]; this.spawn(); }
     for (const c of this.cars) this.chase(c, dt, S);
-    let close = false;
+    const hot = S >= HOT && !this.lost; let close = false, firing = 0;
+    if (hot && !this.hot) { this.hot = true; g.ui.toast('5 ดาว: ตำรวจยิงแล้ว หาที่กำบังหรือหนีให้พ้นสายตา'); } else if (S < HOT - 1) this.hot = false;
     for (const m of this.men) {
       m.tick(dt);
       const L = this.last ?? p, dx = L.x - m.x, dz = L.z - m.z, d = Math.hypot(dx, dz) || 1, near = Math.hypot(p.x - m.x, p.z - m.z);
       if (m.dead) m.gone ||= (m.goneT -= dt) < 0;
+      if (!m.arm) arm(m, 'pistol');
+      m.aim = false; m.drawn = hot || m.arm === 'mp5';
       if (m.stun > 0) { m.stun -= dt; continue; }                                  // hit by a bullet: stops for a moment
       if (m.downT > 0) { m.downT -= dt; if (m.clip === 'Fall' && m.done()) m.play('Lie'); continue; }
-      if (S && !this.lost && !p.car && d < 45) {
+      if (hot && sees(g, m, dt, 50) && near < (m.arm === 'mp5' ? 30 : 24) && near > (p.car ? 0 : 1.5)) { duel(g, m, dt, { acc: m.arm === 'mp5' ? .48 : .55, hold: ++firing > MANY }); if (near < 1.8) close = true; } else if (S && !this.lost && !p.car && d < 45) {
         m.puff = ((m.puff ?? 0) + dt) % 12;                                       // out of breath now and then
         const v = d > 1.3 ? RUN[S] * (m.puff > 9 ? .55 : 1) : 0; m.x += dx / d * v * dt; m.z += dz / d * v * dt; m.yaw = turn(m.yaw, Math.atan2(dx, dz), 9 * dt); m.play(v ? 'Run' : this.seen ? 'Work' : 'Idle', v ? v / 3.1 : 1.5);
         if (near < 1.8) close = true;
@@ -97,7 +103,7 @@ export class Police {
   thrown(c, m) { c.driver = m; this.leave(c); m.downT = 1e9; m.play('Fall', 1.2); this.hurt(m, 1e3); }
 
   /** The driver stands beside the car. */
-  leave(c) { const m = c.driver, p = { x: c.x - Math.cos(c.yaw) * 1.6, z: c.z + Math.sin(c.yaw) * 1.6 }; this.g.phys.walls(p, .35, c.y + .5, c.y + 1.6); c.driver = null; m.car = c; m.x = p.x; m.z = p.z; m.y = c.y; m.play('Run'); this.men.push(m); return m; }
+  leave(c) { const m = c.driver, p = { x: c.x - Math.cos(c.yaw) * 1.6, z: c.z + Math.sin(c.yaw) * 1.6 }; this.g.phys.walls(p, .35, c.y + .5, c.y + 1.6); c.driver = null; m.car = c; if (!m.arm || this.stars >= HOT) arm(m, this.stars >= HOT ? 'mp5' : 'pistol'); m.x = p.x; m.z = p.z; m.y = c.y; m.play('Run'); this.men.push(m); return m; }
 
   /** The player floors an officer. */
   knock(x, z) { for (const m of this.men) if (!(m.downT > 0) && Math.hypot(m.x - x, m.z - z) < 1.5) { m.downT = 10; m.play('Fall', 1.2); this.g.blood.hit(m, .4, { x: 0, z: 0 }); this.g.crime(1.2, x, z); } }
@@ -138,11 +144,12 @@ export class Police {
     if (!S) { c.ai.want = 11; c.calm = (c.calm ?? 0) + dt; if (c.driver) g.crowd.drive(c, dt); if (c.calm > 12) c.cop = d < 90; return; }
     c.calm = 0; c.ai.want = TOP[S];
     if (!c.driver) { c.drive(dt, 0, 0, true); return; }
-    if (!p.car && (d < 15 || (c.out && d < 42))) {                                       // get out and run
+    if (!p.car && (d < (S >= HOT && this.seen ? 27 : 15) || (c.out && d < 42))) {                                       // get out and run
       c.drive(dt, 0, 0, true);
       if (Math.abs(c.v) < 1.5) this.leave(c);
       return;
     }
+    if (S >= HOT && this.seen && p.car && d < 26 && !g.losing && (c.shotT = (c.shotT ?? 1.5) - dt) < 0) { c.shotT = 1 + Math.random() * 1.3; fromCar(g, c); }
     if (d < 55) {
       const lead = clamp(d / 22, 0, 1.2), mv = this.seen ? p.car : null, tx = L.x + (mv?.vx ?? 0) * lead, tz = L.z + (mv?.vz ?? 0) * lead, e = wrap(Math.atan2(tx - c.x, tz - c.z) - c.yaw);
       c.stuckT = Math.abs(c.v) < 1 ? (c.stuckT ?? 0) + dt : 0;

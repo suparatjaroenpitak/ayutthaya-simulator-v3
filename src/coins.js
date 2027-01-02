@@ -31,9 +31,9 @@ export class Coins {
     return L;
   }
 
-  /** A dead officer loses a pistol, a tin of cartridges and two to four coins; they lie around for two minutes. */
-  spill(q) {
-    const g = this.g, n = 2 + Math.floor(Math.random() * 3), L = [{ k: 'gun', id: 'pistol' }, { k: 'ammo', id: 'pistol', n: 6 + Math.floor(Math.random() * 13) }, ...Array.from({ length: n }, () => ({ k: 'coin', n: Math.round(25 + 75 * Math.random() ** 1.4) }))], a0 = q.yaw - 1.7;                                        // he lies on his back: nothing under him
+  /** A dead officer loses the gun he carried, a tin of its cartridges and two to four coins; a walker (coins = false) only the first two. They lie around for two minutes. */
+  spill(q, coins = true) {
+    const g = this.g, n = coins ? 2 + Math.floor(Math.random() * 3) : 0, id = q.arm ?? 'pistol', L = [{ k: 'gun', id }, { k: 'ammo', id, n: id === 'mp5' ? 15 + Math.floor(Math.random() * 31) : 6 + Math.floor(Math.random() * 13) }, ...Array.from({ length: n }, () => ({ k: 'coin', n: Math.round(25 + 75 * Math.random() ** 1.4) }))], a0 = q.yaw - 1.7;                                        // he lies on his back: nothing under him
     L.sort(() => Math.random() - .5).forEach((l, i) => {
       const a = a0 + (i + Math.random() * .4) / (L.length - .6) * 3.4, r = .6 + Math.random() * .4, p = { x: q.x + Math.sin(a) * r, z: q.z + Math.cos(a) * r };
       g.phys.walls(p, .3, q.y + .3, q.y + .9);
@@ -45,15 +45,15 @@ export class Coins {
 
   /** Picks up everything that lies within reach. */
   grab(L) {
-    const g = this.g, p = g.player, got = []; let cash = 0, shots = 0, gun = false;
+    const g = this.g, p = g.player, got = []; let cash = 0, shots = 0; const guns = [];
     this.drops = this.drops.filter((l) => !L.includes(l));
     for (const l of L) {
       if (l.k === 'coin') cash += l.n; else if (l.k === 'ammo') { p.ammo[l.id] += l.n; shots += l.n; } else {
         const s = p.guns[l.id], m = GUNS[l.id].mag;
-        if (s.own) { p.ammo[l.id] += m; shots += m; } else { s.own = true; s.mag = m; gun = true; }        // a second gun of the same kind: only its cartridges
+        if (s.own) { p.ammo[l.id] += m; shots += m; } else { s.own = true; s.mag = m; guns.push(GUNS[l.id].name); }        // a second gun of the same kind: only its cartridges
       }
     }
-    if (gun) got.push(GUNS.pistol.name); if (shots) got.push(`กระสุน ${shots} นัด`);
+    got.push(...guns); if (shots) got.push(`กระสุน ${shots} นัด`);
     if (cash) { p.money += cash; got.push(`฿${cash}`); g.ui.pop(`+฿${cash}`); g.sound.coin(); } else g.sound.click();
     g.gang.check(); g.ui.toast(`เก็บได้: ${got.join(' · ')}`);
   }

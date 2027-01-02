@@ -465,6 +465,56 @@ const T = {
     ok(a[0] === 0 && Math.abs(a[1] - (m0 + 100 * a[4]) * .9) <= 10 * a[4] + 1 && a[2] === 0 && !a[3], 'arrest', [m0, ...a]);
   },
   /** Officers can be shot, on foot and behind the wheel, by mouse and with the help of the touch screen; the dead lose a gun, cartridges and coins. */
+  /** Pistols stay in the holster up to four stars; with five the police shoot, those who get out carry an MP5; everybody loses what he carried. Some walkers have weapons and fight back. */
+  async armed({ p, ev }) {
+    await p.waitForFunction(() => !game.A.models.ammobox.wait && !game.A.models.mp5.wait, null, { timeout: 60000 });
+    const shot = async (n) => { if (process.env.SHOTS) { await ev(() => game.render(.02)); await p.screenshot({ path: path.join(process.env.SHOTS, `armed_${n}.png`), timeout: 60000 }).catch(() => {}); } };
+    await ev(() => {
+      const g = game, q = g.player, P = g.police; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0; P.spawn = () => {}; const n = g.near(700, -188), e = g.M.along(n.e, 20), y = Math.atan2(e[2], e[3]);
+      window.K = { e, n, y, at: (d, s = 0) => [e[0] + Math.sin(y) * d + Math.cos(y) * s, e[1] + Math.cos(y) * d - Math.sin(y) * s], reset() { g.heat = 0; P.clear(); P.hot = false; g.vehicles.length = g.crowd.peds.length = 0; g.coins.drops = []; go(e[0], e[1], y); q.armor = 0; q.hp = 100; g.losing = false; run(.2); },
+        cop(d, s) { const [x, z] = K.at(d, s), m = new g.Person('officer', x, z, y + Math.PI); m.y = q.y; m.car = new g.Vehicle('police', x + 30, z, 0); m.car.cop = true; P.men.push(m); return m; },
+        car(d, s) { const [x, z] = K.at(d, s), c = new g.Vehicle('police', x, z, y + Math.PI); c.driver = new g.Person('officer', x, z); c.cop = true; c.ai = { want: 0, e: n.e, s: 30, dir: 1 }; g.vehicles.push(c); P.cars.push(c); return c; } };
+      g.hurtWas = q.hurt; q.hurt = function (v) { K.hurt = (K.hurt ?? 0) + v; g.hurtWas.call(this, Math.min(v, this.hp - 1)); };
+    });
+    const r = await ev(() => {
+      const g = game, q = g.player, P = g.police, o = {}, hold = (h) => () => { g.heat = h; P.arrest = 0; };
+      K.reset(); g.heat = 4.3; const a = K.cop(14, 1); K.hurt = 0; run(4, {}, hold(4.3)); o.four = [K.hurt, a.arm, a.drawn, !!a.wield(), P.stars];
+      K.reset(); g.heat = 5.2; const c = K.car(22, 1); K.hurt = 0; let first = 0, t = 0; run(9, {}, () => { hold(5.2)(); t += 1 / 40; if (!first && K.hurt) first = t; }); const m = P.men[0]; o.five = [+K.hurt.toFixed(1), m?.arm, !!m?.wield(), m?.clip, +first.toFixed(1), c.driver === null]; window.M5 = m; return o;
+    });
+    await ev(() => { const m = M5, g = game; g.cam.yaw = K.y; g.cam.pitch = .05; run(.1, {}, () => { g.heat = 5.2; }); }); await shot('mp5');
+    Object.assign(r, await ev(() => {
+      const g = game, q = g.player, P = g.police, C = g.coins, o = {};
+      P.hurt(M5, 999); run(1); o.drop5 = C.drops.map((l) => l.k + (l.id ?? '')).sort().join(); const was = q.ammo.mp5; q.guns.mp5.own = false; for (let i = 0; i < 9 && C.drops.length; i++) { q.x = C.drops[0].x; q.z = C.drops[0].z; C.action()?.run(); } o.took = [q.guns.mp5.own, q.guns.mp5.mag, q.ammo.mp5 > was, C.drops.length]; o.toast = document.querySelector('#toast').innerText.includes('MP5');
+      K.reset(); g.heat = 4.2; const a = K.cop(8); run(.1); P.hurt(a, 999); o.drop4 = C.drops.map((l) => l.k + (l.id ?? '')).sort().join();
+      // three officers with an MP5, four times: how long does one live who stands, and one who runs?
+      const live = (inp) => { let s = 0; for (let k = 0; k < 4; k++) { K.reset(); K.hurt = 0; g.heat = 5.3; for (const u of [-4, 0, 4, 7]) { const m = K.cop(17, u); g.arm(m, 'mp5'); } let t = 0; run(40, inp, () => { g.heat = 5.3; P.arrest = 0; t += 1 / 40; return K.hurt >= 100; }); s += t / 4; } return +s.toFixed(1); };
+      o.stand = live({}); o.run = live({ x: 1, run: true });
+      // in a car: they shoot at the car, and a driver does too
+      K.reset(); const c = new g.Vehicle('pickup', ...K.at(0), K.y); g.vehicles.push(c); c.keep = true; q.enter(c); const w = K.car(12, 3); g.heat = 5.3; K.cop(10, -4); let shots = 0; const f = g.sound.shot; g.sound.shot = (...v) => { shots++; return f.apply(g.sound, v); }; run(9, {}, () => { g.heat = 5.3; P.arrest = 0; c.v = 0; }); g.sound.shot = f; o.car = [shots, Math.round(c.hp), w.driver !== null]; q.leave(); return o;
+    }));
+    if (process.env.SHOW) console.log(JSON.stringify(r));
+    ok(r.four[0] === 0 && r.four[1] === 'pistol' && !r.four[3] && r.four[4] === 4, 'four stars: nobody shoots', r.four); ok(r.five[0] > 0 && r.five[1] === 'mp5' && r.five[2] && r.five[4] > .8 && r.five[5], 'five stars: an MP5', r.five);
+    ok(/ammomp5/.test(r.drop5) && /gunmp5/.test(r.drop5) && !/pistol/.test(r.drop5) && r.took[0] && r.took[1] === 30 && r.took[2] && !r.took[3] && r.toast && /gunpistol/.test(r.drop4) && /coin/.test(r.drop4), 'what an officer loses', [r.drop5, r.took, r.toast, r.drop4]);
+    ok(r.stand > 6 && r.run > r.stand * 1.3, 'fair', [r.stand, r.run]); ok(r.car[0] > 3 && r.car[1] < 100 && r.car[1] > 20, 'shots at a car', r.car);
+    const w = await ev(() => {
+      const g = game, q = g.player, C = g.crowd, o = {}; K.reset(); g.police.spawn = () => {};
+      C.maxPeds = 60; let n = 0, k = 0, kinds = {}; for (let i = 0; i < 14; i++) { C.peds.length = 0; C.warm = false; C.t = 0; run(.05); for (const p of C.peds) if (p.walk) { k++; if (p.arm) { n++; kinds[p.arm] = 1; } } } C.maxPeds = 0; o.share = [n, k, +(n / k).toFixed(3), Object.keys(kinds).sort().join()];
+      const put = (id, d, s = 0) => { const [x, z] = K.at(d, s), p = new g.Person('man', x, z); Object.assign(p, { y: q.y, state: 'walk', speed: 1.2, walk: { e: K.n.e, s: 20 + d, dir: 1, side: 1, off: 4 } }); if (id) g.arm(p, id); C.peds.push(p); return p; };
+      K.reset(); const calm = put('pistol', 9); K.hurt = 0; run(4); o.calm = [calm.state, K.hurt, !!calm.wield()];
+      K.reset(); const a = put('pistol', 9), b = put(null, 9, 3), c = put('pistol', 9, -3); a.brave = true; c.brave = false; C.panic(q.x, q.z, 45, true); o.mood = [a.state, b.state, c.state]; K.hurt = 0; let t = 0; run(9, {}, () => { t += 1 / 40; return K.hurt > 0; }); o.hit = [+K.hurt.toFixed(1), !!a.wield(), a.clip]; window.PA = a; return o;
+    }); await shot('walker');
+    Object.assign(w, await ev(() => {
+      const g = game, q = g.player, C = g.crowd, o = {}, a = PA; g.coins.drops = []; C.knock(a, 2, 0, 999, true); o.drop = g.coins.drops.map((l) => l.k + (l.id ?? '')).sort().join();
+      const put = (id, d) => { const [x, z] = K.at(d), p = new g.Person('man', x, z); Object.assign(p, { y: q.y, state: 'walk', speed: 1.2, walk: { e: K.n.e, s: 20 + d, dir: 1, side: 1, off: 4 } }); g.arm(p, id); C.peds.push(p); return p; };
+      K.reset(); const b = put('bat', 4); b.brave = true; C.panic(q.x, q.z, 18, true); K.hurt = 0; run(7, {}, () => K.hurt > 0); o.bat = [b.state, K.hurt]; g.coins.drops = []; C.knock(b, 2, 0, 999, true); o.nobat = g.coins.drops.length;
+      // who was knocked down gets up and fights, and gives up in the end
+      K.reset(); const c = put('pistol', 6); c.brave = false; C.knock(c, 1, 0, 20, true); let t = 0; run(20, {}, () => { t += 1 / 40; return c.state === 'fight'; }); o.up = [c.state, +t.toFixed(1)]; run(40, {}, () => c.state !== 'fight'); o.end = [c.state, !!c.wield()];
+      // not more than two; an explosion of somebody else or the shooting range makes nobody angry
+      K.reset(); const L = [5, 7, 9, 11].map((d) => Object.assign(put('pistol', d), { brave: true })); C.panic(q.x, q.z, 45, true); o.two = L.filter((p) => p.state === 'fight').length; K.reset(); const e = Object.assign(put('pistol', 6), { brave: true }); C.panic(q.x, q.z, 45); o.other = e.state; q.hurt = g.hurtWas; return o;
+    }));
+    if (process.env.SHOW) console.log(JSON.stringify(w));
+    ok(w.share[2] > .07 && w.share[2] < .22 && /bat/.test(w.share[3]) && /pistol/.test(w.share[3]) && w.calm[1] === 0 && !w.calm[2] && w.mood.join() === 'fight,flee,flee' && w.hit[0] > 0 && w.hit[1], 'walkers with weapons', w); ok(w.drop === 'ammopistol,gunpistol' && w.bat[1] > 0 && !w.nobat && w.up[0] === 'fight' && ['flee', 'walk'].includes(w.end[0]) && !w.end[1] && w.two === 2 && w.other === 'flee', 'their fights', w);
+  },
   async cops({ p, ev }) {
     await p.waitForFunction(() => !game.A.models.ammobox.wait);
     const r = await ev(() => {
@@ -684,12 +734,12 @@ const T = {
       g.ui.tm = 0; g.ui.update(.05); o.list = document.querySelectorAll('#tools div').length; o.cur = document.querySelector('#tools .on')?.textContent;
       g.key('KeyB'); o.bag = document.querySelectorAll('#panel .gi').length; return o;
     });
-    ok(r.ids.length === 30 && !r.bad.length, 'thirty guns', r.bad); ok(r.pics === 33 && r.bag === 30 && r.list === 9 && r.cur.includes('AK-74'), 'lists', r); await shot('bag');
+    ok(r.ids.length === 31 && !r.bad.length, 'thirty-one guns', r.bad); ok(r.pics === 34 && r.bag === 31 && r.list === 9 && r.cur.includes('MP5'), 'lists', r); await shot('bag');
     await p.locator('#panel li', { hasText: 'SVD' }).locator('button').click();
     const h = await ev(() => { const g = game, q = g.player, k = q.gunId, look = () => { run(.3, { aim: true }); g.I.aim = true; for (let i = 0; i < 40; i++) g.cam.update(1 / 30); return g.cam.c.fov; }, f = look(); q.take(q.toolOf('ak47')); look(); return [k, f, g.cam.c.fov]; });
     ok(h[0] === 'svd' && h[1] < 24 && h[2] > 40, 'bag and telescope', h);
     const w = await ev(() => { const g = game, q = g.player, G = g.gang, c = G.spot(G.shopO, -4.6, -.9); go(c.x, c.z, G.shopO.yaw + Math.PI); q.take(q.toolOf('m4')); run(.6); const n = G.show.filter((s) => s.k !== 'gunboard'), o = G.show.find((s) => s.k === 'gunboard'); const at = n.map((s) => G.local(s)); return { n: new Set(n.map((s) => s.k)).size, out: at.filter(([u, v]) => u > -1 || u < -7.9 || v > -2.5 || v < -5.9).length, low: Math.min(...n.map((s) => s.y - G.shopO.y)), o: !!o }; });
-    ok(w.n === 30 && !w.out && w.low > .9 && w.o, 'guns on show', w); await shot('room');
+    ok(w.n === 31 && !w.out && w.low > .9 && w.o, 'guns on show', w); await shot('room');
     const t = await ev(() => { const g = game, G = g.gang, seen = new Set(), bad = []; Object.assign(G, { q: 4, on: true, prog: {}, thugs: [] }); for (let i = 0; i < 25; i++) { G.clear(); G.spawn(); for (const t of G.thugs) if (t.gun) { seen.add(t.arm); if (g.GUNS[t.arm]?.clip !== g.GUNS[t.gun].clip) bad.push(t.arm); } } const T = G.thugs.length; G.clear(); G.q = 0; G.on = false; return [seen.size, bad, T]; });
     ok(t[0] >= 3 && !t[1].length, 'gang guns', t);
     await ev(() => { game.player.ammo.m60 = 123; game.player.take(game.player.toolOf('m60')); game.save(); });

@@ -266,7 +266,7 @@ export class Gang {
     const o = this.shopO, c = Math.cos(o.yaw), s = Math.sin(o.yaw), L = [], all = Object.keys(GUNS).filter((k) => GUNS[k].no), put = (k, u, v, y) => { const q = this.spot(o, u, v, 0); L.push({ k, x: q.x, y: o.y + y, z: q.z }); return L[L.length - 1]; };
     const long = all.filter((k) => GUNS[k].clip === 'Rifle').sort((a, b) => A.models[a].size[2] - A.models[b].size[2]), short = all.filter((k) => GUNS[k].clip === 'Gun');
     let y = 3.3;
-    const few = [...long].sort((a, b) => A.models[a].size[1] - A.models[b].size[1]).slice(0, 5), rest = long.filter((k) => !few.includes(k));      // the five shortest share a row
+    const few = [...long].sort((a, b) => A.models[a].size[1] - A.models[b].size[1]).slice(0, 6), rest = long.filter((k) => !few.includes(k));      // the six shortest share a row
     for (const row of [0, 1, 2, 3, 4].map((r) => rest.slice(r * 4, r * 4 + 4)).concat([few]).filter((r) => r.length)) {
       const H = Math.max(...row.map((k) => A.models[k].size[2])), W = row.reduce((n, k) => n + A.models[k].size[1], 0), gap = (5.36 - W) / row.length; let u = -4.6 - 2.68 + gap / 2;
       for (const k of row) { const m = A.models[k], q = put(k, u - m.min[2], -5.5, y - H / 2 - (m.min[1] + m.max[1]) / 2); q.m = mat(q.x, q.y, q.z, o.yaw + Math.PI / 2); u += m.size[1] + gap; }      // muzzle to the right
