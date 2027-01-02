@@ -34,6 +34,8 @@ function along(a, b) {
   return [...x, 0, ...d, 0, ...z, 0, ...a, 1];
 }
 
+export const HEAL = { lie: 8, sofa: 5, seat: 3, wait: 5 };                 // health a second, and how long after a wound it starts
+
 export class Eat {
   constructor(g) {
     this.g = g; this.meal = null; this.t = 0; this.menus = KIND; this.guests = [];
@@ -215,6 +217,16 @@ export class Eat {
 
   refund(why) { const m = this.meal; if (!m) return; this.g.player.money += m.d.c; this.g.sound.coin(); this.g.ui.toast(why); this.meal = null; }
 
+  /** Rest heals: most in bed, less on a sofa, least on a chair or bench. Not in the middle of a fight, and standing at a stall is no rest. */
+  heal(dt, s) {
+    const p = this.g.player;
+    p.healing = !s.up && s.in >= 1 && p.hp < 100 && !(p.hurtT > 0);
+    if (!p.healing) return;
+    if (!s.told) { s.told = true; this.g.ui.toast(s.lie ? 'นอนพัก เลือดฟื้นเร็ว' : 'นั่งพัก เลือดค่อย ๆ ฟื้น'); }
+    p.hp = Math.min(100, p.hp + dt * (s.lie ? HEAL.lie : s.bed ? HEAL.sofa : HEAL.seat));
+    if (p.hp >= 100) { p.healing = false; this.g.ui.toast('เลือดเต็มแล้ว'); this.g.sound.good(); }
+  }
+
   /** Called by the player in place of walking. -> still sitting */
   hold(dt, I) {
     const g = this.g, p = g.player, s = p.sit, T = p.tall;
@@ -227,7 +239,7 @@ export class Eat {
       p.x = lerp(s.from.x, s.x, u); p.z = lerp(s.from.z, s.z, u); p.yaw = s.from.yaw + wrap(s.yaw - s.from.yaw) * u; p.y = lerp(s.from.y, this.seatY(s, T), u);
     } else { p.x = s.x; p.z = s.z; p.yaw = s.yaw; p.y = this.seatY(s, T); }
     p.play(s.up && this.meal?.state === 'ready' ? 'Hold' : s.lie ? (s.in < .4 && !s.up0 ? 'Sit' : s.lie) : s.up ? 'EatUp' : eating ? 'Eat' : 'Sit');
-    p.energy = Math.min(100, p.energy + dt * (s.lie ? 2 : .5)); if (s.lie && s.in >= 1) p.hp = Math.min(100, p.hp + dt * .7); p.stamina = clamp(p.stamina + 12 * dt, 0, 100);
+    p.energy = Math.min(100, p.energy + dt * (s.lie ? 2 : .5)); this.heal(dt, s); p.stamina = clamp(p.stamina + 12 * dt, 0, 100);
     // moving gets up, but not by accident from a meal that has been paid for
     this.moved = Math.hypot(I.x, I.z) > .35 ? this.moved + dt : 0;
     const busy = this.meal && this.meal.state !== 'done';

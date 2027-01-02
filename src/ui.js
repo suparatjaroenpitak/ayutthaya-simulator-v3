@@ -112,6 +112,7 @@ export class Ui {
     this.tm = .1;
     const set = (s, v) => { const e = this.q(s); if (e._v !== v) { e._v = v; e.innerHTML = v; } }, show = (s, v) => this.q(s).classList.toggle('hide', !v);
     for (const k of ['hp', 'food', 'energy']) this.q(`.bar.${k} i`).style.width = `${p[k]}%`;
+    this.q('.bar.hp').classList.toggle('heal', !!p.healing);
     set('#money', `฿${Math.round(p.money).toLocaleString('th-TH')}`);
     set('#rank', g.farm.rank);
     set('#clock', `วันที่ ${g.day} · ${String(Math.floor(g.hour)).padStart(2, '0')}:${String(Math.floor(g.hour % 1 * 60)).padStart(2, '0')}`);

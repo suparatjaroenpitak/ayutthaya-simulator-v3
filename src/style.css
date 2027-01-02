@@ -115,3 +115,4 @@ kbd{font:700 .8em Sarabun,sans-serif;background:var(--paper);color:var(--ink);bo
 .touch.online #note{bottom:52px}
 #load .stat{margin-top:16px;font-size:16px;color:#fff;text-shadow:0 1px 4px #000}.menu .stat{margin:-4px 0 10px;font-size:15px}.stat b{font-variant-numeric:tabular-nums}
 @media (max-height:430px){#load h1 img{width:min(620px,84vw,80vh)}#load .stat{margin-top:10px}}
+.bar.hp.heal{box-shadow:0 0 0 2px #7fd08a}.bar.hp.heal span::after{content:' +';font-weight:700;color:#b9f5c1}

@@ -40,6 +40,9 @@ const ok = (c, m, v = '') => { if (!c) throw new Error(`${m} ${JSON.stringify(v)
     await look('street', () => { const P = game.player; P.x = 560; P.z = 205; P.y = game.M.LAND + .1; game.cam.yaw = P.yaw = 2.6; game.cam.pitch = .12; });
     await look('temple', () => { const q = game.M.lm.sanphet, P = game.player; P.x = q.x + 60; P.z = q.z + 60; P.y = game.M.LAND + .1; game.cam.yaw = P.yaw = -2.35; game.cam.pitch = .05; });
     await look('night', () => { const P = game.player; P.x = 560; P.z = 205; game.cam.yaw = 2.6; game.hour = 21; });
+    // rest heals in the Unreal project as well: E sits down, sent the way the engine sends it
+    await ev(() => { const g = game, P = g.player, o = g.M.items.find((i) => i.m === 'shop3' && !i.gone); for (const s of g.eat.fixed(o)) { if (s.lie || P.sit) continue; for (const r of [.7, .9, 1.1]) for (let a = 0; a < 16; a++) { const t = { x: s.bx + Math.sin(a * .3927) * r, z: s.bz + Math.cos(a * .3927) * r }, w = { ...t }; g.phys.walls(w, .34, s.y + .5, s.y + 1.7); if (Math.hypot(w.x - t.x, w.z - t.z) > .04) continue; P.x = t.x; P.z = t.z; P.y = s.y; if (g.eat.rest()) { P.hp = 30; P.hurtT = 0; return; } } } });
+    await tell({ k: 'key', code: 'KeyE', down: true }); await sleep(200); await tell({ k: 'key', code: 'KeyE', down: false }); await p.waitForFunction(() => game.player.sit && game.player.healing && game.player.hp > 34, null, { timeout: 15000 }); await ev(() => { game.eat.rise(); game.player.x = 560; game.player.z = 205; });
     const n = await say('stat'); ok(n.night > .9 && n.lamps > 3, 'lamps', [n.night, n.lamps]);
     // standing still costs nearly nothing
     await ev(() => { game.crowd.maxCars = game.crowd.maxPeds = 0; game.vehicles.length = 0; game.crowd.peds.length = 0; }); await sleep(600); const q0 = await say('stat'); await sleep(1500); const q1 = await say('stat'); const each = (q1.bytes - q0.bytes) / Math.max(1, q1.messages - q0.messages); ok(each < 400000, 'too much is sent', each);

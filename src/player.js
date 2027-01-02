@@ -1,6 +1,7 @@
 // The player: walking, swimming, driving, tools, needs, crime.
 import { A } from './assets.js';
 import { mul, nearestRoad, Person, turn } from './actors.js';
+import { HEAL } from './eat.js';
 import { gunAt } from './grip.js';
 import { fire, GUNS } from './guns.js';
 import * as M from './map.js';
@@ -62,7 +63,7 @@ export class Player extends Person {
   update(dt, I) {
     const g = this.g;
     this.tick(dt);
-    this.busy = Math.max(0, this.busy - dt);
+    this.busy = Math.max(0, this.busy - dt); this.hurtT = Math.max(0, (this.hurtT ?? 0) - dt); if (!this.sit) this.healing = false;
     if (this.busy <= 0) this.prop = null;
     this.gunT = Math.max(0, this.gunT - dt); this.aimT = Math.max(0, this.aimT - dt);
     if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) { const k = this.loading, s = this.guns[k], n = Math.min(GUNS[k].mag - s.mag, this.ammo[k]); s.mag += n; this.ammo[k] -= n; }
@@ -185,7 +186,7 @@ export class Player extends Person {
 
   fall(vx, vz, dmg) { this.vx = vx; this.vz = vz; this.yaw = Math.atan2(-vx, -vz); this.down = 2.6; this.play('Fall', 1.3); this.hurt(dmg); }
 
-  hurt(n) { this.hp = Math.max(0, this.hp - n); if (n > 1) { this.g.sound.ouch(); this.g.ui.flash(); this.g.blood.hit(this, n / 30); } }
+  hurt(n) { this.hp = Math.max(0, this.hp - n); this.hurtT = HEAL.wait; if (n > 1) { this.g.sound.ouch(); this.g.ui.flash(); this.g.blood.hit(this, n / 30); } }
 
   /** Hit by a bullet or a stick: a vest takes most of a bullet. */
   shot(n, bullet = true) { if (bullet && this.armor > 0) { const k = Math.min(this.armor, n * .65); this.armor -= k; n -= k; } this.hurt(n); }
