@@ -33,7 +33,21 @@ export class Sound {
     this.all = true;
   }
 
-  mute(v) { this.on = !v; if (this.v) this.v.gain.value = v ? 0 : .9; }
+  mute(v) { this.on = !v; if (this.v) this.v.gain.value = v ? 0 : .9 * (this.duck ?? 1); }
+
+  /** The game steps back a little while somebody talks (k = what is left of it). */
+  quiet(k) { if (!this.v || (this.duck ?? 1) === k) return; this.duck = k; if (this.on) this.v.gain.setTargetAtTime(.9 * k, this.c.currentTime, .12); }
+
+  /** The voice of a friend comes out of the same place as the game: where one is heard, the other is too. Gives the volume knob, or nothing without sound. */
+  voice(stream) {
+    const c = this.c; if (!c) return null;
+    if (!this.folks) { const m = this.folks = c.createDynamicsCompressor(); m.threshold.value = -18; m.ratio.value = 5; m.connect(c.destination); }
+    const s = c.createMediaStreamSource(stream), g = c.createGain(); g.gain.value = 0; s.connect(g); g.connect(this.folks);
+    return { set: (v) => g.gain.setTargetAtTime(v, c.currentTime, .05), end: () => { s.disconnect(); g.disconnect(); } };
+  }
+
+  /** A phone may stop the sound of a page when the microphone opens or a call comes: it is started again. */
+  awake() { const n = performance.now(); if (this.c && this.c.state !== 'running' && n - (this.woke ?? -9e9) > 700) { this.woke = n; this.c.resume()?.catch?.(() => {}); } return this.c?.state === 'running'; }
 
   dist(p) { const L = this.ear; return L ? 1 / (1 + (Math.hypot(p.x - L.x, p.z - L.z) / 14) ** 1.6) : 1; }
 

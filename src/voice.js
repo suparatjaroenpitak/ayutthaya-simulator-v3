@@ -9,7 +9,7 @@ export const FAR = 40, SEND = 50, loud = (d) => (d < 4 ? 1 : d < FAR ? (1 - (d -
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Voice {
-  /** me(): own id; send(to, text); say(text): a line for the player; on(talking): tell the others; far(id): metres to somebody (0 in the lobby, Infinity: cannot be heard); changed(): the state of somebody changed. */
+  /** me(): own id; send(to, text); say(text): a line for the player; on(talking): tell the others; sound: the sound of the game; touch: a phone or tablet; far(id): metres to somebody (0 in the lobby, Infinity: cannot be heard); changed(): the state of somebody changed. */
   constructor(o) { Object.assign(this, o); this.peers = new Map(); this.muted = new Set(); this.track = null; this.want = this.live = false; }
 
   static get able() { return !!(window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia); }
@@ -21,7 +21,7 @@ export class Voice {
     this.close(id);
     const pc = new RTCPeerConnection({ iceServers: ICE }), el = new Audio(), p = { pc, el, n, state: 'wait' };
     el.autoplay = true; el.playsInline = true; this.peers.set(id, p); this.hear(id, p);
-    pc.ontrack = (e) => { el.srcObject = new MediaStream([e.track]); el.play().catch(() => { p.still = true; }); };
+    pc.ontrack = (e) => { el.srcObject = p.stream = new MediaStream([e.track]); el.play().catch(() => { p.still = true; }); };
     pc.onconnectionstatechange = () => {
       if (this.peers.get(id) !== p) return;
       const s = pc.connectionState; p.state = s === 'connected' ? 'on' : s === 'failed' ? 'off' : 'wait'; if (s === 'connected') { p.n = 0; try { const q = p.tr.sender.getParameters(); if (q.encodings?.[0]) { q.encodings[0].maxBitrate = 24000; p.tr.sender.setParameters(q).catch(() => {}); } } catch { /* stays at the usual quality */ } }
@@ -63,25 +63,32 @@ export class Voice {
     } catch (e) { console.warn(e); }
   }
 
-  close(id) { const p = this.peers.get(id); if (!p) return; this.peers.delete(id); p.pc.onconnectionstatechange = p.pc.ontrack = null; p.pc.close(); p.el.srcObject = null; }
+  close(id) { const p = this.peers.get(id); if (!p) return; this.peers.delete(id); p.pc.onconnectionstatechange = p.pc.ontrack = null; p.pc.close(); p.knob?.end(); p.el.srcObject = null; }
 
   state(id) { return this.peers.get(id)?.state ?? 'off'; }
 
   mute(id) { const m = !this.muted.has(id); if (m) this.muted.add(id); else this.muted.delete(id); const p = this.peers.get(id); if (p) this.hear(id, p); return m; }
 
-  /** The volume of one friend. An iPhone does not let a page set it: there a voice is only on or off. */
-  hear(id, p) { const v = loud(this.far(id)), m = v < .01 || this.muted.has(id); if (Math.abs(p.el.volume - v) > .01) p.el.volume = v; if (p.el.muted !== m) p.el.muted = m; }
+  /** The volume of one friend. The voice runs through the sound of the game; the <audio> element, which a browser needs to keep the stream going, is silent then and only speaks when the game has no sound. */
+  hear(id, p) {
+    const v = this.muted.has(id) ? 0 : loud(this.far(id)) * (this.live && this.touch ? .4 : 1);       // a phone that is being spoken into: less of the others goes back into it
+    if (p.stream && !p.knob) try { p.knob = this.sound.voice(p.stream); } catch (e) { console.warn(e); }
+    const m = v < .01 || !!(p.knob && this.sound.c.state === 'running');
+    if (p.v !== v) { p.v = v; p.knob?.set(v * 1.5); p.el.volume = v; } else if (p.was !== p.knob) p.knob?.set(v * 1.5);
+    p.was = p.knob; if (p.el.muted !== m) p.el.muted = m;
+  }
 
   /** Every frame: volumes by distance, and the microphone only to those who are close enough. */
   tune() {
-    this.near = 0;
+    this.near = 0; this.sound.awake(); this.sound.quiet(this.live ? .35 : this.heard ? .6 : 1);
     for (const [id, p] of this.peers) {
       this.hear(id, p); const d = this.far(id), t = this.live && d < SEND ? this.track : null; if (d < FAR) this.near++;
       if (p.tr && (p.out ?? null) !== t) { p.out = t; p.tr.sender.replaceTrack(t).catch(() => {}); }
     }
   }
 
-  /** The key or button goes down and up. The browser asks for the microphone the first time only. */
+  /** With its echo filter on, a phone goes into the mode of a telephone call: the game moves to the small speaker at the ear or falls silent (AudioManagerAndroid in Chromium). So phones do without it: only who holds the button sends, and everything else is turned down meanwhile.
+   *  The key or button goes down and up. The browser asks for the microphone the first time only. */
   async talk(on) {
     this.want = on; clearTimeout(this.rest);
     if (!on && this.track) this.rest = setTimeout(() => { if (!this.want) { this.track?.stop(); this.track = null; } }, 25000);      // an open microphone keeps a phone busy (echo and noise filters) even in silence
@@ -92,9 +99,9 @@ export class Voice {
       if (this.asking) return;
       this.asking = true;
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), t = s.getAudioTracks()[0];
+        const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: !this.touch, noiseSuppression: true, autoGainControl: true } }), t = s.getAudioTracks()[0];
         if (this.gone) { t.stop(); return; }
-        t.enabled = false; this.track = t;
+        t.enabled = false; this.track = t; this.sound.start();
         if (!this.want) this.say('ไมค์พร้อมแล้ว กดค้างเพื่อพูด');
       } catch (e) { this.say(WHY[e?.name] ?? 'เปิดไมค์ไม่ได้'); this.want = false; } finally { this.asking = false; }
     }
@@ -105,5 +112,5 @@ export class Voice {
   show(v) { if (this.live === v) return; this.live = v; this.tune(); this.on(v); }
 
   /** Leaving the room: the microphone is switched off completely. */
-  end() { this.gone = true; clearTimeout(this.rest); for (const k of [...this.peers.keys()]) this.close(k); this.track?.stop(); this.track = null; this.want = this.live = false; }
+  end() { this.gone = true; clearTimeout(this.rest); for (const k of [...this.peers.keys()]) this.close(k); this.track?.stop(); this.track = null; this.want = this.live = false; this.sound.quiet(1); }
 }

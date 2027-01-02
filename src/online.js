@@ -173,7 +173,7 @@ export class Online {
     if (!Number.isFinite(this.at)) this.at = 0;
     const list = this.me.open ? this.ref(`open/${code}/${id}`) : null;
     this.paths = [place, mine, sig, ...(list ? [list] : [])];
-    this.voice = new Voice({ me: () => id, send: (to, t) => D.set(this.ref(`sig/${code}/${to}/${id}`), t), say: (t) => this.tell(t), on: (v) => this.put({ v }), far: (k) => this.far(k), changed: () => this.changed?.() });
+    this.voice = new Voice({ me: () => id, send: (to, t) => D.set(this.ref(`sig/${code}/${to}/${id}`), t), say: (t) => this.tell(t), on: (v) => this.put({ v }), far: (k) => this.far(k), sound: this.g.sound, touch: this.g.input.touch, changed: () => this.changed?.() });
     const enter = async () => {                                     // also after every lost connection
       if (this.key !== key) return;
       await D.set(place, id);
@@ -390,7 +390,7 @@ export class Online {
 
   // ---------------------------------------------------------------- every frame, also while a menu is open
   update(dt) {
-    const now = performance.now(), v = this.voice; if (this.on) { v.tune(); if (v.near !== this.nigh) { this.nigh = v.near; this.changed?.(); } }
+    const now = performance.now(), v = this.voice; if (this.on) { v.heard = [...this.others.values()].some((o) => o.mic && !v.muted.has(o.id) && this.far(o.id) < FAR); v.tune(); if (v.near !== this.nigh) { this.nigh = v.near; this.changed?.(); } }
     const L = this.on ? [...(v.live ? [v.near || !this.others.size ? 'คุณ' : 'คุณ (ไม่มีใครอยู่ใกล้พอจะได้ยิน)'] : []), ...[...this.others.values()].filter((o) => o.mic && !v.muted.has(o.id) && this.far(o.id) < FAR).map((o) => o.name)] : [];
     const t = this.on && this.g.net ? `<b>ห้อง ${this.code}</b> · ${this.others.size + 1}/${SEATS} คน${this.up ? '' : ' · กำลังต่อใหม่…'}${L.length ? `<br>${MIC} ${esc(L.slice(0, 4).join(', ') + (L.length > 4 ? ` +${L.length - 4}` : ''))}` : ''}` : '';
     if (this.text !== t) { this.text = t; this.elNet.innerHTML = t; this.elNet.classList.toggle('hide', !t); document.body.classList.toggle('online', !!t); document.body.classList.toggle('talking', !!v?.live); }
