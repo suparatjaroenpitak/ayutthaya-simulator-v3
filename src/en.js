@@ -697,6 +697,7 @@ export default {
   "เริ่มใหม่": "New game",
   "เริ่มเล่น": "Start",
   "ต่อไป": "Next",
+  "กำลังเล่นอยู่ตอนนี้ {0} คน": "Playing right now: {0}",
   "ผู้เล่นทั้งหมด {0} คน · เล่นไปแล้ว {1} ครั้ง": "Players so far: {0} · Games played: {1}",
   "เข้าเกม": "Play",
   "บ้านไร่": "Farm",

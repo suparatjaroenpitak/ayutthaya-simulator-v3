@@ -265,7 +265,7 @@ class Game {
 
   /** net = a room with friends: another saved game, the clock of the room, an own farm, and a random place to wake up. */
   begin(cont, net) {
-    this.on = true; this.net = !!net; this.gone = 0; this.stats?.count();
+    this.on = true; this.net = !!net; this.gone = 0; this.stats?.count(); this.stats?.live.play();
     if (net) { this.online.settle(); this.tell(this.online.clock); }
     if (this.news) { this.ui.toast(this.news); this.news = null; }
     this.sound.start();

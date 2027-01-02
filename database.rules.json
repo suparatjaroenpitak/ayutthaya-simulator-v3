@@ -7,6 +7,13 @@
       "plays": { ".write": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1" },
       "players": { ".write": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1" }
     },
+    "clock": { ".write": "newData.val() === now" },
+    "live": {
+      ".read": true,
+      "$id": {
+        ".write": "$id.matches(/^[0-9a-f]{16}$/) && (!newData.exists() || newData.val() === now)"
+      }
+    },
     "open": {
       ".read": "auth != null",
       "$room": {
