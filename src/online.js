@@ -9,7 +9,7 @@ import { CAST } from './people.js';
 import { BLOW } from './player.js';
 import { Pick } from './pick.js';
 import { clamp, lin, wrap } from './util.js';
-import { Voice } from './voice.js';
+import { Voice, FAR } from './voice.js';
 import * as M from './map.js';
 
 export const SEATS = M.steads.length;                               // twenty: also in database.rules.json, which is what really keeps one more out
@@ -173,7 +173,7 @@ export class Online {
     if (!Number.isFinite(this.at)) this.at = 0;
     const list = this.me.open ? this.ref(`open/${code}/${id}`) : null;
     this.paths = [place, mine, sig, ...(list ? [list] : [])];
-    this.voice = new Voice({ me: () => id, send: (to, t) => D.set(this.ref(`sig/${code}/${to}/${id}`), t), say: (t) => this.tell(t), on: (v) => this.put({ v }), changed: () => this.changed?.() });
+    this.voice = new Voice({ me: () => id, send: (to, t) => D.set(this.ref(`sig/${code}/${to}/${id}`), t), say: (t) => this.tell(t), on: (v) => this.put({ v }), far: (k) => this.far(k), changed: () => this.changed?.() });
     const enter = async () => {                                     // also after every lost connection
       if (this.key !== key) return;
       await D.set(place, id);
@@ -385,9 +385,13 @@ export class Online {
     o.thank = performance.now();
   }
 
+  /** Metres to a friend, for the voice. In the lobby all sit together; who plays does not hear the lobby and the other way round. */
+  far(k) { const o = this.others.get(k), g = this.g, q = g.player; return !o || !!o.in !== !!g.net ? Infinity : !g.net ? 0 : o.x === undefined ? Infinity : Math.hypot(o.x - q.x, o.z - q.z); }
+
   // ---------------------------------------------------------------- every frame, also while a menu is open
   update(dt) {
-    const now = performance.now(), v = this.voice, L = this.on ? [...(v.live ? ['คุณ'] : []), ...[...this.others.values()].filter((o) => o.mic && !v.muted.has(o.id)).map((o) => o.name)] : [];
+    const now = performance.now(), v = this.voice; if (this.on) { v.tune(); if (v.near !== this.nigh) { this.nigh = v.near; this.changed?.(); } }
+    const L = this.on ? [...(v.live ? [v.near || !this.others.size ? 'คุณ' : 'คุณ (ไม่มีใครอยู่ใกล้พอจะได้ยิน)'] : []), ...[...this.others.values()].filter((o) => o.mic && !v.muted.has(o.id) && this.far(o.id) < FAR).map((o) => o.name)] : [];
     const t = this.on && this.g.net ? `<b>ห้อง ${this.code}</b> · ${this.others.size + 1}/${SEATS} คน${this.up ? '' : ' · กำลังต่อใหม่…'}${L.length ? `<br>${MIC} ${esc(L.slice(0, 4).join(', ') + (L.length > 4 ? ` +${L.length - 4}` : ''))}` : ''}` : '';
     if (this.text !== t) { this.text = t; this.elNet.innerHTML = t; this.elNet.classList.toggle('hide', !t); document.body.classList.toggle('online', !!t); document.body.classList.toggle('talking', !!v?.live); }
     this.cars = []; this.folk = [];
@@ -487,7 +491,7 @@ export class Online {
         once('room', () => `<h2>ห้อง <span class="code">${this.code}</span></h2>${g.net ? '' : `<div class="who"><label>ชื่อเล่นในเกม <input data-m="name" type="text" maxlength="16" autocomplete="off" value="${esc(me.name)}"></label><button data-n="who" class="quiet">เลือกตัวละคร</button></div>`}<div class="seats"></div><p class="tip"></p>${foot}<div class="row"><button data-n="mic" class="mic">${MIC} ${g.input.touch ? 'กดค้างเพื่อพูด' : 'กดค้างหรือกด P เพื่อพูด'}</button><button data-n="share" class="quiet">คัดลอกลิงก์ชวนเพื่อน</button></div>${g.net ? '<button data-n="x">กลับเข้าเกม</button>' : '<button data-n="go"></button>'}<button data-n="leave" class="quiet">ออกจากห้อง</button>`);
         const host = this.host, id = this.user?.uid, mine = host === id, wait = [...this.others.entries()].filter(([k, o]) => k !== host && !o.rdy && !o.in).length, V = { on: 'ได้ยินเสียง', wait: 'กำลังต่อเสียง', off: 'ต่อเสียงไม่ได้' };
         const L = [{ id, name: me.name, seat: this.seat, rdy: this.rdy, in: g.net, self: true, mic: this.voice.live }, ...[...this.others].map(([k, o]) => ({ id: k, name: o.name, seat: o.seat, rdy: o.rdy, in: o.in, mic: o.mic }))].sort((a, b) => a.seat - b.seat);
-        $('.seats').innerHTML = L.map((o) => { const i = o.seat; return `<div class="seat ${o.mic ? 'mic' : ''}"><b>${o.mic ? MIC : ''}${esc(o.name)}${o.self ? ' (คุณ)' : ''}</b><small>ไร่ ${i + 1} · ${o.in ? 'อยู่ในเกม' : o.id === host ? 'หัวหน้าห้อง' : o.rdy ? 'พร้อมแล้ว' : 'ยังไม่พร้อม'}</small>${o.self ? '' : `<small>${V[this.voice.state(o.id)]}</small><button data-u="${esc(o.id)}">${this.voice.muted.has(o.id) ? 'เปิดเสียง' : 'ปิดเสียง'}</button>`}</div>`; }).join('') + (L.length < SEATS ? `<div class="seat none"><b>ว่างอีก ${SEATS - L.length} ที่</b><small>${L.length}/${SEATS} คน</small></div>` : '');
+        $('.seats').innerHTML = L.map((o) => { const i = o.seat; return `<div class="seat ${o.mic ? 'mic' : ''}"><b>${o.mic ? MIC : ''}${esc(o.name)}${o.self ? ' (คุณ)' : ''}</b><small>ไร่ ${i + 1} · ${o.in ? 'อยู่ในเกม' : o.id === host ? 'หัวหน้าห้อง' : o.rdy ? 'พร้อมแล้ว' : 'ยังไม่พร้อม'}</small>${o.self ? '' : `<small>${this.voice.state(o.id) === 'on' && this.far(o.id) >= FAR ? 'อยู่ไกล ไม่ได้ยินเสียง' : V[this.voice.state(o.id)]}</small><button data-u="${esc(o.id)}">${this.voice.muted.has(o.id) ? 'เปิดเสียง' : 'ปิดเสียง'}</button>`}</div>`; }).join('') + (L.length < SEATS ? `<div class="seat none"><b>ว่างอีก ${SEATS - L.length} ที่</b><small>${L.length}/${SEATS} คน</small></div>` : '');
         $('.tip').textContent = g.net ? '' : this.at ? 'ห้องนี้เริ่มเล่นแล้ว เข้าไปสมทบได้เลย' : mine ? (wait ? `รอเพื่อนอีก ${wait} คนกดพร้อม` : this.others.size ? 'ทุกคนพร้อมแล้ว' : 'ส่งรหัสห้องให้เพื่อน หรือเริ่มก่อนแล้วให้เพื่อนตามมาก็ได้') : 'เกมเริ่มพร้อมกันเมื่อหัวหน้าห้องกดเริ่ม';
         const b = $('[data-n=go]'); if (b) { b.textContent = this.at ? 'เข้าเกม' : mine ? 'เริ่มเกม' : this.rdy ? 'ยกเลิกพร้อม' : 'พร้อม'; b.disabled = !this.at && mine && wait > 0; }
       } else if (!this.user) {

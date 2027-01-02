@@ -1,12 +1,15 @@
 // Talking to the friends in the room while a key or a button is held. The sound goes straight from computer to computer (WebRTC);
 // the database only carries the few lines with which two computers find each other. Nothing is recorded.
+// In the game a voice carries as far as in the street: loud beside each other, weaker with every metre, and nothing is even sent to somebody far away. In the lobby all hear all.
 // There is no relay server (those cost money): behind some company or mobile networks two players cannot hear each other, and the list of players says so.
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const WHY = { NotAllowedError: 'ยังไม่ได้อนุญาตให้ใช้ไมค์ เปิดสิทธิ์ไมโครโฟนของเว็บนี้ในเบราว์เซอร์แล้วลองใหม่', NotFoundError: 'ไม่พบไมโครโฟนในเครื่องนี้', NotReadableError: 'ไมโครโฟนกำลังถูกแอปอื่นใช้อยู่' };
+/** How loud somebody d metres away is heard (0..1), and up to where the voice is sent: a little further, so that it is there already when two walk towards each other. */
+export const FAR = 40, SEND = 50, loud = (d) => (d < 4 ? 1 : d < FAR ? (1 - (d - 4) / (FAR - 4)) ** 1.6 : 0);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Voice {
-  /** me(): own id; send(to, text); say(text): a line for the player; on(talking): tell the others; changed(): the state of somebody changed. */
+  /** me(): own id; send(to, text); say(text): a line for the player; on(talking): tell the others; far(id): metres to somebody (0 in the lobby, Infinity: cannot be heard); changed(): the state of somebody changed. */
   constructor(o) { Object.assign(this, o); this.peers = new Map(); this.muted = new Set(); this.track = null; this.want = this.live = false; }
 
   static get able() { return !!(window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia); }
@@ -17,7 +20,7 @@ export class Voice {
   make(id, n = 0) {
     this.close(id);
     const pc = new RTCPeerConnection({ iceServers: ICE }), el = new Audio(), p = { pc, el, n, state: 'wait' };
-    el.autoplay = true; el.playsInline = true; el.muted = this.muted.has(id); this.peers.set(id, p);
+    el.autoplay = true; el.playsInline = true; this.peers.set(id, p); this.hear(id, p);
     pc.ontrack = (e) => { el.srcObject = new MediaStream([e.track]); el.play().catch(() => { p.still = true; }); };
     pc.onconnectionstatechange = () => {
       if (this.peers.get(id) !== p) return;
@@ -36,7 +39,7 @@ export class Voice {
     if (!n) await wait(Math.min(2400, (this.peers.size - 1) * 120));      // a full room: one after the other
     if (!now()) return;
     try {
-      p.tr = p.pc.addTransceiver(this.live && this.track ? this.track : 'audio', { direction: 'sendrecv' }); p.id = Math.random().toString(36).slice(2, 10);
+      p.tr = p.pc.addTransceiver('audio', { direction: 'sendrecv' }); this.tune(); p.id = Math.random().toString(36).slice(2, 10);
       await p.pc.setLocalDescription(await p.pc.createOffer());
       const sdp = await this.gathered(p.pc);
       if (now()) await this.send(id, JSON.stringify({ i: p.id, k: 'offer', sdp }));
@@ -53,7 +56,7 @@ export class Voice {
       p = this.make(id); const now = () => this.peers.get(id) === p;
       await p.pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
       p.tr = p.pc.getTransceivers()[0]; if (!p.tr) return;
-      p.tr.direction = 'sendrecv'; if (this.live && this.track) await p.tr.sender.replaceTrack(this.track);
+      p.tr.direction = 'sendrecv'; this.tune();
       await p.pc.setLocalDescription(await p.pc.createAnswer());
       const sdp = await this.gathered(p.pc);
       if (now()) await this.send(id, JSON.stringify({ i: m.i, k: 'answer', sdp }));
@@ -64,7 +67,19 @@ export class Voice {
 
   state(id) { return this.peers.get(id)?.state ?? 'off'; }
 
-  mute(id) { const m = !this.muted.has(id); if (m) this.muted.add(id); else this.muted.delete(id); const p = this.peers.get(id); if (p) p.el.muted = m; return m; }
+  mute(id) { const m = !this.muted.has(id); if (m) this.muted.add(id); else this.muted.delete(id); const p = this.peers.get(id); if (p) this.hear(id, p); return m; }
+
+  /** The volume of one friend. An iPhone does not let a page set it: there a voice is only on or off. */
+  hear(id, p) { const v = loud(this.far(id)), m = v < .01 || this.muted.has(id); if (Math.abs(p.el.volume - v) > .01) p.el.volume = v; if (p.el.muted !== m) p.el.muted = m; }
+
+  /** Every frame: volumes by distance, and the microphone only to those who are close enough. */
+  tune() {
+    this.near = 0;
+    for (const [id, p] of this.peers) {
+      this.hear(id, p); const d = this.far(id), t = this.live && d < SEND ? this.track : null; if (d < FAR) this.near++;
+      if (p.tr && (p.out ?? null) !== t) { p.out = t; p.tr.sender.replaceTrack(t).catch(() => {}); }
+    }
+  }
 
   /** The key or button goes down and up. The browser asks for the microphone the first time only. */
   async talk(on) {
@@ -87,7 +102,7 @@ export class Voice {
   }
 
   /** Nothing at all is sent while nobody speaks: with nineteen friends even silence would be a lot. */
-  show(v) { if (this.live === v) return; this.live = v; for (const p of this.peers.values()) p.tr?.sender.replaceTrack(v ? this.track : null).catch(() => {}); this.on(v); }
+  show(v) { if (this.live === v) return; this.live = v; this.tune(); this.on(v); }
 
   /** Leaving the room: the microphone is switched off completely. */
   end() { this.gone = true; clearTimeout(this.rest); for (const k of [...this.peers.keys()]) this.close(k); this.track?.stop(); this.track = null; this.want = this.live = false; }

@@ -827,6 +827,8 @@ export default {
   "ออกจากห้อง": "Leave room",
   "กดค้างหรือกด P เพื่อพูด": "Hold this or P to talk",
   "ได้ยินเสียง": "Voice connected",
+  "อยู่ไกล ไม่ได้ยินเสียง": "Too far away to hear",
+  "คุณ (ไม่มีใครอยู่ใกล้พอจะได้ยิน)": "You (nobody is close enough to hear)",
   "กำลังต่อเสียง": "Connecting voice",
   "ต่อเสียงไม่ได้": "No voice connection",
   "ไร่ {0} · {1}": "Farm {0} · {1}",
