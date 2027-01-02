@@ -1057,7 +1057,7 @@ const T = {
   /** Friends online are solid: people, cars that drive and cars that were left; cars, fists and feet hurt. The friend is made up here: only what would come over the network. */
   async friends({ p, ev }) {
     const r = await ev(() => { const g = game, O = g.online, M = g.M, q = g.player, o = {}, sent = []; while (g.ui.talking) g.ui.nextTalk(); g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles.length = g.crowd.peds.length = 0;
-      O.voice = { open() {}, close() {}, got() {}, end() {}, muted: new Set(), live: false }; O.early = new Map(); O.on = true; O.up = false; O.seat = 1; g.net = true; O.at = Date.now() - 6e5; O.t0 = 0; O.put = (v) => sent.push(v);
+      O.voice = { tune() {}, open() {}, close() {}, got() {}, end() {}, muted: new Set(), live: false }; O.early = new Map(); O.on = true; O.up = false; O.seat = 1; g.net = true; O.at = Date.now() - 6e5; O.t0 = 0; O.put = (v) => sent.push(v);
       let now = 1e6; performance.now = () => now;
       const n = g.near(700, -188), e = M.along(n.e, 60), fx = e[2], fz = e[3], yaw = Math.atan2(fx, fz), P = (d, s = 0) => [e[0] + fx * d + fz * s, e[1] + fz * d - fx * s], V = { n: 'ส้ม', l: '0-0', s: 'x', k: '2', r: true, g: true, j: 5 };
       const tell = (w) => O.got({ key: 'f', val: () => ({ ...V, ...w }) }), man = (d, c = 'Idle,1', s) => { const [x, z] = P(d, s); tell({ p: `${x},${z},2,${yaw},${c}` }); }, car = (d, v, s, k = 'songthaew') => { const [x, z] = P(d, s); tell({ p: `${x},${z},2,${yaw},=${k},${v},0,zz` }); };
@@ -1107,7 +1107,7 @@ const T = {
       const a = g.jobs.action(); o.job = a?.label; a?.run(); o.on = !!g.jobs.job || !!g.jobs.mark; q.leave();
       // online: every seat begins with another colour, and friends see the one that was chosen
       F.hue = undefined; const seat = F.seat; o.seats = [0, 1, 2, 3, 4, 5].map((i) => { F.seat = i; return F.tuk; }); F.seat = seat;
-      O.voice = { open() {}, close() {}, got() {}, end() {}, muted: new Set(), live: false }; O.early = new Map(); O.on = true; O.up = false; O.seat = 1; g.net = true; O.put = () => {}; let now = 1e6; performance.now = () => now; const { x, z } = q;
+      O.voice = { tune() {}, open() {}, close() {}, got() {}, end() {}, muted: new Set(), live: false }; O.early = new Map(); O.on = true; O.up = false; O.seat = 1; g.net = true; O.put = () => {}; let now = 1e6; performance.now = () => now; const { x, z } = q;
       for (let i = 0; i < 20; i++) { now += 100; O.got({ key: 'f', val: () => ({ n: 'ส้ม', l: '0-0', s: 'x', k: '2', r: true, g: true, j: 5, p: `${x + 6},${z},2,0,=huakob,0,0,${(0xe0558c).toString(36)}` }) }); O.update(.1); } const w = [...O.others.values()][0].car; o.friend = [w?.kind, near(w?.c ?? [9, 9, 9], [.77, .11, .3])];
       o.ok = near(o.first, o.cols[0]) && near(o.load[1], o.cols[2]); g.render(.03); return o; });
     if (process.env.SHOW) console.log(r);
