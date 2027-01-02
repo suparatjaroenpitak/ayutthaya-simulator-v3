@@ -17,6 +17,7 @@ import cars
 import interiors as it
 import things
 import hens
+import clay
 import houses
 from interiors import put, room, slab, part, Flight
 
@@ -752,7 +753,7 @@ def props(P):
     P.add("bridge", [B(0, 0, -.5, 11.4, 12, .42, "Concrete"), *[B(s * 5.45, 0, -.1, .3, 12, .95, "Concrete") for s in (-1, 1)], *[B(s * 3.4, 0, -1.7, .8, 12, 1.2, "Concrete") for s in (-1, 1)]], "prop0")
     P.add("bridgepier", [B(0, 0, -11, 9.6, 1.4, 9.4, "Concrete"), B(0, 0, -1.9, 10.6, 1.8, .4, "Concrete")], "prop0")
     P.add("rail", [B(s * .5, 0, .12, .07, 12, .14, "Steel#a58b78") for s in (-1, 1)] + [B(0, -5.6 + i * .8, 0, 2, .24, .13, "Concrete") for i in range(15)], "prop0")
-    P.add("haystack", [geo.lathe([(0, 0), (1.5, 0), (1.7, .6), (1.2, 1.7), (.2, 2.5), (0, 2.5)], 12, "GDirt#ffe39a")], "prop", radius=1.6, mass=80)
+    P.add("haystack", lambda: clay.haystack(HD), "prop", l1=(.7, .35), l2=(1.9, .09), radius=1.6, mass=80)
     P.add("rubble", [geo.box(*R.uniform(.25, 1.1, 3), 0, 1, str(R.choice(["Concrete", "BrickNew", "RuinBrick"]))).rot("X", R.uniform(0, 60)).rot("Z", R.uniform(0, 90)).move(R.normal(0, 1), R.normal(0, 1), .15) for _ in range(12)], "prop0")
     # tools
     P.add("hammer", [geo.cylinder(.022, .95, 8, 0, 1, "Wood").move(0, 0, -.2), geo.box(.13, .3, .13, .012, 1, "Steel").move(0, 0, .72)], "tool")
@@ -785,8 +786,15 @@ def cards(c, r, n, size, mat="Leaf", tint=""):
 def broadleaf(P, name, h, trunk, crowns, tint="", mat="Leaf", dens=1.0, card=1.5, **k):
     bk, lv = [], [[], [], []]
     top = h * .42
+    C_ = [(np.array(c) * h, np.array(r) * h) for c, r in crowns]
+    if len(C_) == 1:                                                # one round crown: three boughs into it
+        c, r = C_[0]
+        tips = [c + r * (.5 * math.cos(a), .5 * math.sin(a), .1) for a in (.4, 2.5, 4.6)]
+    else:
+        tips = [c * (1, 1, 1) for c, r in C_]
+    wood = clay.trunk(HD, top, trunk, tips, sum(map(ord, name)), 7 if name in ("bodhi", "raintree") else 5)
     if HD:
-        o = [ultra.trunk(top + .2, trunk, (.03 * h, 0))]
+        o = wood
         for c, r in crowns:
             c, r = np.array(c) * h, np.array(r) * h
             a = float(r[0] * r[1] + r[0] * r[2] * 2)
@@ -794,11 +802,10 @@ def broadleaf(P, name, h, trunk, crowns, tint="", mat="Leaf", dens=1.0, card=1.5
         P.add(name, o, "tree")
         return
     low = [geo.sweep([(0, 0, -.3), (.05 * h * .3, 0, top * .5), (0, 0, top)], trunk, 5, "Bark", taper=lambda t: 1.35 - .6 * t)]
-    bk.append(geo.sweep([(0, 0, -.3), (.05 * h * .3, 0, top * .5), (0, 0, top)], trunk, 8, "Bark", taper=lambda t: 1.35 - .6 * t))
+    bk += wood
     for c, r in crowns:
         c = np.array(c) * h
         r = np.array(r) * h
-        bk.append(geo.sweep([(0, 0, top * .8), tuple(np.array([0, 0, top]) * .5 + c * .5 - [0, 0, r[2] * .3]), tuple(c)], trunk * .5, 6, "Bark", taper=lambda t: 1 - .75 * t))
         low.append(geo.sweep([(0, 0, top * .8), tuple(c)], trunk * .5, 3, "Bark", taper=lambda t: 1 - .75 * t))      # boughs also from afar
         a = float(r[0] * r[1] + r[0] * r[2] * 2)
         for i, (n, s) in enumerate(((1.5, 1), (1.0, 1.22), (.42, 1.85))):        # fewer and larger, but the same leaf area and outline: the crown keeps its gaps
@@ -1151,38 +1158,6 @@ def banana(h, n, bunch=False):
     return o
 
 
-def buffalo(lie=False):
-    m = "Leather#8b817c"
-    se = lambda y, w, h, z: geo.superellipse(0, z, w, h, 2.4, 18, y=y)  # noqa: E731
-    dz = -.62 if lie else 0
-    o = [geo.loft([se(1.02, .2, .3, 1.12 + dz), se(.92, .5, .62, 1.06 + dz), se(.55, .74, .82, 1.0 + dz), se(.1, .82, .90, .96 + dz), se(-.4, .74, .84, 1.0 + dz), se(-.78, .52, .66, 1.08 + dz), se(-1.0, .34, .48, 1.12 + dz)], m)]
-    hy, hz = (-1.5, 1.12 + dz * .7) if lie else (-1.42, .74)
-    o += [geo.sweep([(0, -.85, 1.14 + dz), (0, -1.15, (1.14 + dz + hz) / 2 + .12), (0, hy + .1, hz + .08)], .25, 14, m, taper=lambda t: 1.15 - .42 * t)]
-    hd = geo.loft([geo.superellipse(0, 0, w, h, 2.4, 14, y=y) for y, w, h in ((.17, .2, .2), (.08, .30, .30), (-.06, .30, .31), (-.20, .23, .24), (-.31, .21, .19), (-.37, .22, .17), (-.41, .13, .1))], m)
-    o.append(hd.rot("X", 50 if not lie else 24).move(0, hy, hz))
-    for s in (-1, 1):
-        o += [geo.sweep([(s * .1, hy + .12, hz + .15), (s * .40, hy + .22, hz + .17), (s * .62, hy + .44, hz + .24), (s * .58, hy + .70, hz + .36), (s * .44, hy + .86, hz + .46)], .055, 8, "Plastic#5a5248", taper=lambda t: 1 - .8 * t)]
-        o += [geo.sphere(.1, 8, 6, m, .45).scale(1.2, .6, 1).move(s * .24, hy + .08, hz + .02), geo.sphere(.02, 6, 5, "Plastic#0c0a0a").move(s * .115, hy - .02, hz + .06)]
-        for y in (-.62, .72):
-            if lie:
-                o.append(geo.sweep([(s * .3, y, .35), (s * .5, y - .25, .16), (s * .42, y - .65, .09)], .1, 8, m, taper=lambda t: 1 - .45 * t))
-            else:
-                o += [geo.sweep([(s * .24, y, .95), (s * .24, y + (.05 if y > 0 else -.02), .5), (s * .24, y, .06)], .12, 10, m, taper=lambda t: 1.1 - .62 * t), geo.cylinder(.075, .09, 10, .01, 1, "Plastic#1c1a19").move(s * .24, y - .01, 0)]
-    o.append(geo.sweep([(0, 1.0, 1.2 + dz), (.02, 1.12, .95 + dz * .6), (0, 1.1, .55 + dz * .4)], .025, 6, m, taper=lambda t: 1 - .5 * t))
-    for g in o:
-        g.smooth = 70
-    return o
-
-
-def egret():
-    w = "Plastic#f7f6f1"
-    o = [geo.loft([geo.superellipse(0, z, a, b, 2.2, 10, y=y) for y, a, b, z in ((.26, .03, .02, .36), (.12, .10, .10, .39), (-.02, .13, .14, .42), (-.14, .06, .07, .47))], w), geo.sweep([(0, -.12, .47), (0, -.2, .56), (0, -.13, .68), (0, -.2, .76)], .019, 6, w), geo.sphere(.03, 8, 6, w).move(0, -.21, .77), geo.sweep([(0, -.23, .77), (0, -.34, .755)], .008, 5, "Plastic#e2a81f", taper=lambda t: 1 - .8 * t)]
-    o += [geo.cylinder(.007, .33, 5, 0, 1, "Plastic#1e1e1c").move(s * .03, 0, 0) for s in (-1, 1)]
-    for g in o:
-        g.smooth = 80
-    return o
-
-
 def tractor():
     p = "PaintedMetal#d9541e"
     o = [geo.loft([geo.superellipse(0, z, w, h, 5, 20, y=y) for y, w, h, z in ((-1.62, .5, .5, .98), (-1.55, .6, .62, .98), (-1.0, .64, .68, 1.0), (-.35, .66, .70, 1.02))], p), B(0, -1.1, .5, .5, 1.3, .3, "Steel#5a5d60"), B(0, .35, .55, .62, 1.3, .35, "Steel#5a5d60"), B(0, -.22, .72, .74, .2, .75, p, .03)]
@@ -1254,8 +1229,7 @@ def farm(P):
     P.add("flood", [fit_uv(geo.box(3, 3, .02, 0, 1, "Glass#8a7a5c", True).move(0, 0, .13))], "crop", lods=[[fit_uv(geo.box(3, 3, .02, 0, 1, "Glass#8a7a5c", True).move(0, 0, .13))]] * 2)
     P.add("bund", lambda: [geo.prism([(-.42, 0), (.42, 0), (.2, .24), (-.2, .24)], 3.1, .03, 1, "Soil#c9b98a").rot("Z", 90)] + ([blades([(x, y) for x, y in zip(R.uniform(-.3, .3, 40), R.uniform(-1.5, 1.5, 40))], .3, 7, "#9fc06a", .8, .009).move(0, 0, .12)] if HD else []), "crop", lods=[[geo.prism([(-.42, 0), (.42, 0), (.2, .24), (-.2, .24)], 3.1, 0, 1, "Soil#c9b98a").rot("Z", 90)]] * 2)
     # goods and tools
-    sack = lambda t="#efe6cf": [geo.loft([[(x, y, z) for x, _, y in geo.superellipse(0, 0, w, d, 3, 16)] for z, w, d in ((0, .40, .28), (.05, .50, .36), (.3, .54, .40), (.55, .50, .34), (.66, .34, .16), (.72, .40, .10))], "Fabric" + t)]  # noqa: E731
-    P.add("sack", sack(), "tool")
+    P.add("sack", lambda: clay.sack(HD), "tool")
     crate = [B(0, 0, 0, .62, .44, .03, "Wood#d9b98a")] + [B(0, s * .21, z, .62, .02, .09, "Wood#d9b98a") for s in (-1, 1) for z in (.04, .16)] + [B(s * .30, 0, z, .02, .44, .09, "Wood#d9b98a") for s in (-1, 1) for z in (.04, .16)]
     for n, c, r in (("mango", "Clay#ffb52e", .075), ("ban", "Plastic#e9c33a", .06), ("pine", "Clay#d98f2b", .09)):
         P.add("box_" + n, [g.copy() for g in crate] + [geo.sphere(r, 9, 6, c, 1.3).move(-.21 + .14 * (i % 4), -.12 + .12 * (i // 4 % 3), .12 + .1 * (i // 12)) for i in range(20)], "tool")
@@ -1266,13 +1240,13 @@ def farm(P):
     P.add("sickle", [geo.cylinder(.015, .17, 8, 0, 1, "Wood").move(0, 0, -.08), geo.sweep([(0, 0, .09), (0, .06, .2), (0, .02, .33), (0, -.12, .4), (0, -.24, .36)], .012, 5, "Steel", section=[(-.003, -.018), (.003, -.018), (.001, .018), (-.001, .018)], taper=lambda t: 1.1 - .8 * t)], "tool")
     P.add("bundle", lambda: [blades([(R.normal(0, .02), R.normal(0, .02)) for _ in range(14)], .42, 3, "#a8dc62", .35, .007).move(0, 0, -.1), geo.cylinder(.035, .03, 10, 0, 1, "Straw").move(0, 0, 0)], "tool")
     P.add("sheaf", lambda: [blades([(R.normal(0, .03), R.normal(0, .03)) for _ in range(16)], .7, 3, "#e0c45a", .35, .008).move(0, 0, -.3), ears([(0, 0)] * 6, .3, "#f1dc9c", 3, 8)], "tool")
-    P.add("scarecrow", [B(0, 0, 0, .06, .06, 1.9, "Wood"), geo.box(1.5, .05, .05, 0, 1, "Wood").move(0, 0, 1.35), geo.loft([[(x, y, z) for x, _, y in geo.superellipse(0, 0, w, d, 3, 12)] for z, w, d in ((.75, .52, .3), (1.2, .46, .26), (1.45, .4, .2))], "Fabric#3a6ea5"), geo.sweep([(-.68, 0, 1.33), (.68, 0, 1.36)], .09, 8, "Fabric#3a6ea5"), geo.sphere(.14, 10, 7, "Straw").move(0, 0, 1.68), geo.lathe([(0, .16), (.05, .15), (.3, 0), (.29, -.01), (0, .1)], 14, "Straw").move(0, 0, 1.76)], "prop", radius=.2, mass=20)
+    P.add("scarecrow", lambda: clay.scarecrow(HD), "prop", radius=.2, mass=20)
     P.add("pump", [B(0, 0, 0, 1.1, .7, .12, "Concrete"), B(-.1, 0, .12, .55, .42, .42, "PaintedMetal#2f6fb5", .04), geo.cylinder(.16, .2, 14, .01, 1, "Steel").rot("Y", 90).move(.22, 0, .36), geo.sweep([(.4, 0, .36), (.7, 0, .36), (.9, 0, .2), (1.6, 0, .1)], .07, 9, "Plastic#2b6ea8"), geo.sweep([(.32, 0, .5), (.32, 0, 1.2), (.32, .5, 1.3), (.32, 1.1, 1.0)], .06, 9, "Plastic#2b6ea8"), geo.sweep([(-.2, 0, .54), (-.2, 0, .8)], .03, 7, "Steel")], "prop", radius=.7, mass=120)
     P.add("board", [B(s * .8, 0, 0, .1, .1, 2.1, "Wood") for s in (-1, 1)] + [B(0, 0, .95, 1.8, .06, 1.05, "Wood"), slope(2.1, .4, .18, "RoofTile#a3532f", 0, .05).move(0, .05, 2.25), slope(2.1, .4, .18, "RoofTile#a3532f", 0, .05).rot("Z", 180).move(0, .05, 2.25)] + [B(-.55 + .4 * i, -.045, 1.1 + .45 * (i % 2), .32, .012, .4, f"Plastic#{c}") for i, c in enumerate(("f7f2df", "fbe9a8", "f7f2df", "dff0df"))], "prop", radius=.9, mass=60)
     P.add("forsale", [B(0, 0, 0, .08, .08, 1.5, "Wood"), B(0, -.05, .9, 1.0, .04, .55, "PaintedWood#f3e7c4")], "prop", radius=.2, mass=15)
-    P.add("buffalo", lambda: buffalo(), "prop", radius=.8, mass=600)
-    P.add("buffalo_lie", lambda: buffalo(True), "prop", radius=1.0, mass=600)
-    P.add("egret", lambda: egret(), "tool")
+    P.add("buffalo", lambda: clay.buffalo(HD), "prop", radius=.8, mass=600)
+    P.add("buffalo_lie", lambda: clay.buffalo(HD, True), "prop", radius=1.0, mass=600)
+    P.add("egret", lambda: clay.egret(HD), "tool")
     hens.add(P)
     if HD:
         geo.curvy = True

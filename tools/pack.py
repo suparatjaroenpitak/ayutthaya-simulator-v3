@@ -19,7 +19,7 @@ import hens
 import housekit
 from housekit import Door
 
-KEEP = ("puff", "smooth", "uvraw", "slot", "fine")
+KEEP = ("puff", "smooth", "uvraw", "slot", "fine", "field", "dye")
 LAYERS = {l["name"]: i for i, l in enumerate(json.loads((paths.OUT / "layers.json").read_text()))}
 TILE = {l["name"]: l["tile"] for l in json.loads((paths.OUT / "layers.json").read_text())}
 CAP = {"Plaster": "BrickNew", "PaintedWood": "Wood", "OldStucco": "RuinBrick", "PaintedMetal": "Steel", "Window": "Glass"}
@@ -69,9 +69,10 @@ def srgb_lin(c):
     return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 
 
-def decimate(bm, ratio):
-    """Planar dissolve, then collapse (what the game-ready-optimization skill does)."""
-    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(4), verts=bm.verts[:], edges=bm.edges[:], delimit={"UV"})
+def decimate(bm, ratio, flat=True):
+    """Planar dissolve, then collapse (what the game-ready-optimization skill does). flat=False: sculpted skin, only collapse."""
+    if flat:
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(4), verts=bm.verts[:], edges=bm.edges[:], delimit={"UV"})
     if ratio < 1 and len(bm.faces) > 40:
         me = bpy.data.meshes.new("d")
         bm.to_mesh(me)
@@ -126,6 +127,8 @@ def soup(geos, bvh=None, reach=4.0, height=None):
             d = co - np.array(g.puff)
             nr = d / (np.linalg.norm(d, axis=1, keepdims=True) + 1e-6) * .8 + np.array([0, 0, .45])
             nr /= np.linalg.norm(nr, axis=1, keepdims=True)
+        if hasattr(g, "field"):                                  # sculpted: the normals of the clay itself, whatever is left of its triangles
+            nr = g.field(co).astype(np.float32)
         v = np.zeros(nl, VT)
         cap = CAP.get(name, name)
         tile = np.where(lp, TILE[cap], TILE[name])[:, None]
@@ -159,6 +162,8 @@ def soup(geos, bvh=None, reach=4.0, height=None):
             if tint.max() > 1:
                 tint, flags = np.minimum(1, tint / 4), flags | LIFT
         v["c"][:, :3] = np.where(lp[:, None], 255, np.round(tint * 255))
+        if hasattr(g, "dye"):                                    # sculpted: a second and third tone run softly into the first
+            v["c"][:, :3] = np.round(np.clip(tint * g.dye(co), 0, 1) * 255)
         v["c"][:, 3] = 255
         v["l"][:, 0] = np.where(lp, LAYERS[cap], LAYERS[name])
         v["l"][:, 1] = np.where(lp, 0, flags) + (USED if NOW[1] and name not in CLEAN and not flags & 2 and not hasattr(g, "puff") else 0)
@@ -264,6 +269,8 @@ def fracture(geos, planes):
 def lod(geos, min_size, ratio):
     out = []
     for g in geos:
+        if getattr(g, "near", False):                            # loose straws: only a shimmer from further away
+            continue
         a, b = g.bounds()
         if (b - a).max() < min_size and not getattr(g, "keep", False):
             continue
@@ -278,7 +285,7 @@ def lod(geos, min_size, ratio):
             for v in q.bm.verts:
                 v.co[ax] = c[ax] + (.16 if v.co[ax] > c[ax] else -.16)
         if not hasattr(g, "puff"):
-            decimate(q.bm, ratio)
+            decimate(q.bm, ratio, not hasattr(g, "field"))
         out.append(q)
     return out
 
