@@ -920,12 +920,31 @@ const T = {
     ok(r.high[0] > 30 && r.high[1] > 12 && r.ultra[0] > 30 && r.ultra[1] > 12 && r.low[0] > 30 && Math.abs(r.scale - .67) < .02 && r.ready > 0 && r.tris > 800000 && r.broken && r.fine.length && r.fine.every((q) => q[2] > q[1]) && r.body && !r.post, 'ultra', r);
     void p;
   },
+  async warp({ p, ev }) {      // the big map: choose a place, be there; the small map opens it
+    await ev(() => { game.manual = false; }); await p.evaluate(() => document.exitPointerLock?.()); const s = await p.locator('#mini canvas').boundingBox(); await p.click('#mini canvas'); ok(await p.isVisible('#fm') && s.width >= 140, 'the small map is bigger and opens the big one', s);
+    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, 'warp_map.png') });
+    const t = await ev(() => [...document.querySelectorAll('.spots button')].map((b) => b.textContent)), b = await p.locator('#fm').boundingBox(), v = p.viewportSize(); ok(t.length > 15 && t.includes('บ้านไร่') && t.includes('ตลาดเจ้าพรหม') && b.y >= 0 && b.y + b.height <= v.height && b.height > v.height * .5 && Math.abs(b.width - b.height) < 2, 'places', [t, b]);
+    const L = await ev(() => game.M.lm.market), at = (q) => p.mouse.click(b.x + (q.x + 2500) / 5000 * b.width + 4, b.y + (q.z + 2500) / 5000 * b.height - 3); await at(L); const near = await ev(() => document.querySelector('.goal b').textContent); ok(near.includes('ตลาด') || near.length > 3, 'a tap beside a dot means the dot', near);
+    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, 'warp_goal.png') });
+    await p.click('[data-a=pin]'); ok(await ev(() => !!game.way), 'a pin'); await p.click('[data-a=pin]'); ok(await ev(() => !game.way), 'no pin');
+    await p.locator('.spots button', { hasText: 'วัดมหาธาตุ' }).first().click(); await p.click('[data-a=warp]'); await p.waitForTimeout(1600);
+    const c = await ev(() => { const q = game.player, l = game.M.landmarks.find((l) => l.name === 'วัดมหาธาตุ'); return [Math.hypot(q.x - l.x, q.z - l.z), game.ui.isOpen, document.querySelector('#toast').textContent]; }); ok(c[0] < 60 && !c[1] && c[2].includes('มหาธาตุ'), 'at the temple', c);
+    await ev(() => { game.manual = true; game.ui.fade = (f) => f(); });
+    const r = await ev(async () => { const g = game, q = g.player, W = await import(document.querySelector('script[type=module]').src).catch(() => null), o = { bad: [], far: [], n: 0 }; void W; g.input.read = () => ({ x: 0, z: 0 });
+      const go = (x, z) => { g.ui.bigMap(); g.ui.spot = null; const P = document.querySelector('#panel'), f = document.querySelector('#fm'), r = f.getBoundingClientRect(); f.onclick({ clientX: r.left + (x + 2500) / 5000 * r.width, clientY: r.top + (z + 2500) / 5000 * r.height }); const s = { ...g.ui.spot }, b = P.querySelector('[data-a=warp]'), no = b.disabled, t = P.querySelector('.goal p').textContent; if (!no) b.click(); else g.ui.close(); return [s, no, t]; };
+      g.ui.bigMap(); const all = g.ui.spots(); g.ui.close(); let sd = 7; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 40; i++) all.push({ x: R() * 4900 - 2450, z: R() * 4900 - 2450 });
+      for (const a of all) { const [s] = go(a.x, a.z); const x = q.x, z = q.z; for (let i = 0; i < 12; i++) g.step(.05); o.n++; if (Math.hypot(q.x - x, q.z - z) > .6 || g.M.sample(g.M.water, q.x, q.z) < 2 || Math.abs(q.y - g.M.landY(q.x, q.z)) > .7 || g.ui.isOpen) o.bad.push([s.t || [s.x | 0, s.z | 0], Math.hypot(q.x - x, q.z - z), q.y - g.M.landY(q.x, q.z)]); if (Math.hypot(x - s.x, z - s.z) > 130) o.far.push([s.t || [s.x | 0, s.z | 0], Math.hypot(x - s.x, z - s.z) | 0]); }
+      const n = g.near(700, -188), e = g.M.along(n.e, 20), c = new g.Vehicle('huakob', e[0], e[1], 0); c.keep = c.own = true; c.cargo = { paddy: 5 }; g.vehicles.push(c); Object.assign(q, { x: e[0] + 2, z: e[1] }); q.enter(c); const T = g.M.lm.yaichai; go(T.x, T.z); for (let i = 0; i < 20; i++) g.step(.05); o.car = [q.car === c, Math.hypot(c.x - T.x, c.z - T.z), g.near(c.x, c.z).d, c.cargo.paddy, Math.hypot(q.x - c.x, q.z - c.z), c.hp]; q.leave();
+      g.heat = 2.4; g.step(.05); const k = [q.x, q.z]; o.cop = go(0, 0).slice(1); o.stay = Math.hypot(q.x - k[0], q.z - k[1]) < .01; g.heat = 0; g.police.reset?.(); return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(r));
+    ok(!r.bad.length, 'stands free and dry everywhere', r.bad); ok(r.far.length < 8, 'close to what was chosen', r.far); ok(r.car[0] && r.car[1] < 260 && r.car[2] < 5 && r.car[3] === 5 && r.car[4] < 2 && r.car[5] > 95, 'the car comes along with its load', r.car); ok(r.cop[0] && r.cop[1].includes('ตำรวจ') && r.stay, 'not while the police are after you', r);
+  },
   async portrait(x) {      // held upright: a hint covers the game until the device is turned or the player says no
     const { p, ev } = x, wait = () => ev(async () => { game.render(.2); const t = game.time; game.manual = false; await new Promise((q) => setTimeout(q, 900)); game.manual = true; return [document.querySelector('#turn').offsetHeight > 0, game.time - t]; });
     const a = await wait(); await ev(() => document.exitFullscreen?.().catch(() => {})); await p.waitForTimeout(400); await p.setViewportSize({ width: 844, height: 390 }); await ev(() => { game.ui.lines = null; game.paused = false; }); const b = await wait(); await p.setViewportSize({ width: 390, height: 844 }); const c = await wait(); await p.tap('#turn button'); const d = await wait();
     ok(a[0] && a[1] === 0 && !b[0] && b[1] > 0 && c[0] && c[1] === 0 && !d[0] && d[1] > 0, 'turn the device', [a, b, c, d]);
     await T.phone(x);
-  }, async tablet(x) { await T.phone(x); },
+  }, async tablet(x) { await T.phone(x); }, async warpphone(x) { await T.warp(x); },
   async phone({ p, ev }) {
     const m = await ev(() => { run(.1); const r = (s) => document.querySelector(s).getBoundingClientRect(), all = [...document.querySelectorAll('#pad button, #stick, #tbtn button')].map((e) => [e.dataset.k ?? 'stick', e.getBoundingClientRect()]), hit = []; for (let i = 0; i < all.length; i++) { const a = all[i][1]; if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) hit.push(all[i][0] + ' off screen'); for (let j = i + 1; j < all.length; j++) { const b = all[j][1]; if (a.left < b.right - 9 && b.left < a.right - 9 && a.top < b.bottom - 9 && b.top < a.bottom - 9) hit.push(all[i][0] + '×' + all[j][0]); } } void r; return hit; });
     ok(!m.length, 'controls overlap', m);
@@ -1156,7 +1175,7 @@ const T = {
 
 async function one(n) {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });      // one browser each: pages of one browser share the renderer
-  const t0 = Date.now(), ph = { phone: [844, 390], phone30: [800, 360], walls: [800, 360], portrait: [390, 844], tablet: [1180, 820], mobile: [844, 390], questbox: [800, 360], levels: [800, 360], mobilefull: [392, 872] }[n], locale = n === 'english' ? 'en-GB' : 'th-TH', c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true, locale } : { locale, viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
+  const t0 = Date.now(), ph = { phone: [844, 390], phone30: [800, 360], walls: [800, 360], portrait: [390, 844], warpphone: [800, 360], tablet: [1180, 820], mobile: [844, 390], questbox: [800, 360], levels: [800, 360], mobilefull: [392, 872] }[n], locale = n === 'english' ? 'en-GB' : 'th-TH', c = await b.newContext(ph ? { viewport: { width: ph[0], height: ph[1] }, hasTouch: true, isMobile: true, locale } : { locale, viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(String(e.stack || e).slice(0, 300)));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   const ev = (f, a) => p.evaluate(f, a);

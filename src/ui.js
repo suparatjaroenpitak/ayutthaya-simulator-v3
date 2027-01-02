@@ -3,6 +3,7 @@ import { LANG, choose } from './lang.js';
 import { Pick } from './pick.js';
 import { CAST } from './people.js';
 import { FLEET, TUK } from './fleet.js';
+import { held, warp } from './warp.js';
 import * as M from './map.js';
 import { baht } from './farm.js';
 import { Online } from './online.js';
@@ -23,7 +24,7 @@ export class Ui {
     const r = this.r = document.getElementById('ui');
     r.innerHTML = `
     <div id="hud" class="hide">
-      <div id="mini"><canvas width="220" height="220"></canvas><div id="place"></div></div>
+      <div id="mini"><canvas width="${touch ? 330 : 440}" height="${touch ? 330 : 440}" role="button" aria-label="เปิดแผนที่ใหญ่"></canvas><div id="place"></div></div>
       <div id="bars">${[['hp', 'เลือด'], ['food', 'อิ่ม'], ['energy', 'แรง'], ['armor', 'เกราะ']].map(([k, n]) => `<div class="bar ${k}"><i></i><span>${n}</span></div>`).join('')}</div>
       <div id="side"><button id="nav" class="hide" aria-label="เปลี่ยนเป้าหมายนำทาง"><i></i><span><b></b><small></small></span></button><div id="quest" class="hide"></div></div><div id="tags"></div><div id="note" class="hide"></div><div id="fps" class="hide"></div>
       <div id="top"><div id="money"></div><div id="rank"></div><div id="clock"></div><div id="stars" aria-label="ระดับตำรวจ"></div></div>
@@ -39,7 +40,7 @@ export class Ui {
     <div id="turn"><i></i><b>หมุนเครื่องเป็นแนวนอน</b><span>เกมนี้เล่นแนวนอน ถ้าหมุนแล้วภาพไม่ตาม ให้ปิดล็อกการหมุนหน้าจอของเครื่อง</span><button>เล่นแนวตั้งต่อ</button></div><div id="red"></div><div id="black"></div><div id="panel" class="hide"></div><div id="talk" class="hide" role="dialog"><b></b><p></p><small></small></div>
     <div id="load"><h1><img src="./logo.webp" width="1200" height="608" alt="Ayutthaya simulator"></h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังสร้างเมือง…</small></div>`;
     this.q = (s) => r.querySelector(s);
-    this.mini = this.q('#mini canvas').getContext('2d');
+    this.mini = this.q('#mini canvas').getContext('2d'); this.mini.scale(touch ? 1.5 : 2, touch ? 1.5 : 2); this.q('#mini canvas').onclick = () => { if (this.g.on && !this.isOpen && !this.talking) this.bigMap(); };
     this.queue = [];
     this.q('#quest').addEventListener('scroll', () => this.scrollQuest(this.q('#quest')._v), { passive: true });
     this.q('#nav').onclick = (e) => { e.currentTarget.blur(); this.g.nav.next(); };
@@ -237,12 +238,34 @@ export class Ui {
   }
 
   bigMap() {
-    const p = this.open(`<h2>แผนที่อยุธยา <small>แตะเพื่อปักหมุด</small></h2><canvas id="fm" width="1000" height="1000"></canvas><button data-a="x">ปิดแผนที่</button>`);
+    const p = this.open(`<canvas id="fm" width="1000" height="1000"></canvas><div class="side"><h2>แผนที่อยุธยา</h2><button data-a="x">ปิดแผนที่</button><div class="goal" aria-live="polite"></div><div class="spots"></div></div>`);
     p.querySelector('.box').classList.add('mapbox');
     this.panelMap = p.querySelector('#fm');
-    this.panelMap.onclick = (e) => { const r = this.panelMap.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 5000 - 2500, z = (e.clientY - r.top) / r.height * 5000 - 2500; this.g.way = this.g.way && Math.hypot(this.g.way.x - x, this.g.way.z - z) < 120 ? null : { x, z }; this.fullMap(); };
-    p.onclick = (e) => { if (e.target.dataset?.a === 'x') this.close(); };
-    this.fullMap();
+    this.spot = null; const g = this.g, L = this.spots(); let why = '';
+    const show = () => {
+      const s = this.spot, no = why || held(g), pin = s && g.way && Math.hypot(g.way.x - s.x, g.way.z - s.z) < 120;
+      p.querySelector('.goal').innerHTML = s ? `<b></b><div><button data-a="warp" ${no ? 'disabled' : ''}>วาร์ปไปที่นี่</button><button data-a="pin" class="quiet">${pin ? 'เอาหมุดออก' : 'ปักหมุดนำทาง'}</button></div><p></p>` : '<p></p>';
+      if (s) p.querySelector('.goal b').textContent = s.t || 'จุดที่เลือก';
+      p.querySelector('.goal p').textContent = s ? no : 'แตะจุดบนแผนที่หรือเลือกชื่อสถานที่ แล้วกดวาร์ป'; why = '';
+      p.querySelectorAll('.spots button').forEach((b, i) => b.setAttribute('aria-pressed', String(!!s && L[i].x === s.x && L[i].z === s.z)));
+      this.fullMap();
+    };
+    p.querySelector('.spots').innerHTML = L.map((s, i) => `<button data-s="${i}"><i style="background:${s.c}"></i><span></span></button>`).join(''); p.querySelectorAll('.spots span').forEach((e, i) => { e.textContent = L[i].t; });
+    const go = () => { const s = this.spot; why = warp(g, s.x, s.z, s.t); if (why) show(); else this.close(); };
+    // a finger is thicker than a dot on the map: what is close to it is meant
+    const at = (e) => { const r = this.panelMap.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 5000 - 2500, z = (e.clientY - r.top) / r.height * 5000 - 2500, d = (s) => Math.hypot(s.x - x, s.z - z), b = [...L].sort((a, b) => d(a) - d(b))[0]; return b && d(b) < (touch ? 24 : 14) * 5000 / r.width ? b : { x, z, t: '' }; };
+    this.panelMap.onclick = (e) => { this.spot = at(e); show(); };
+    this.panelMap.ondblclick = (e) => { this.spot = at(e); go(); };
+    p.onclick = (e) => { const b = e.target.closest?.('button'), a = b?.dataset.a; if (!b) return; if (a === 'x') this.close(); else if (b.dataset.s) { this.spot = L[+b.dataset.s]; show(); } else if (a === 'warp') go(); else if (a === 'pin') { const s = this.spot; g.way = g.way && Math.hypot(g.way.x - s.x, g.way.z - s.z) < 120 ? null : { x: s.x, z: s.z }; show(); } };
+    show();
+  }
+
+  /** What can be chosen on the map: the marks of the quests and friends first, then home, shops and sights. */
+  spots() {
+    const L = this.icons().filter((i) => i.t).sort((a, b) => !!b.big - !!a.big), R = [];
+    for (const l of M.landmarks) if (!l.farm) L.push({ x: l.x, z: l.z, t: l.name, c: this.g.jobs.seen.has(l.id) ? '#a8231c' : '#7b7368' });
+    for (const s of L) if (!R.some((q) => q.t === s.t && Math.hypot(q.x - s.x, q.z - s.z) < 40)) R.push({ x: s.x, z: s.z, t: s.t, c: s.c });
+    return R;
   }
 
   fullMap() {
@@ -251,9 +274,11 @@ export class Ui {
     g.nav.line(x, P, P, 6);
     const px = Math.min(30, Math.max(16, 11.5 * 1000 / (this.panelMap.clientWidth || 700)));
     x.font = `700 ${px}px Sarabun, sans-serif`; x.textAlign = 'center'; x.lineJoin = 'round';
-    const T = (t, a, b) => { a = Math.min(1000 - x.measureText(t).width / 2 - 6, Math.max(x.measureText(t).width / 2 + 6, a)); x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.9)'; x.strokeText(t, a, b); x.fillStyle = '#2a211a'; x.fillText(t, a, b); };
-    for (const l of M.landmarks) if (!l.farm) { x.fillStyle = g.jobs.seen.has(l.id) ? '#a8231c' : '#7b7368'; x.beginPath(); x.arc(P(l.x), P(l.z), 5, 0, 7); x.fill(); T(l.name, P(l.x), P(l.z) + ({ bophit: 24, police: 22, school: 22 }[l.id] ?? -10)); }
+    const names = [], put = [], T = (t, a, b, k = 1) => names.push([t, a, b, this.spot?.t === t ? 0 : k]), draw = (t, a, b) => { const w = x.measureText(t).width / 2; a = Math.min(994 - w, Math.max(w + 6, a)); if (put.some(([p, q, v]) => Math.abs(p - a) < w + v && Math.abs(q - b) < px)) return; put.push([a, b, w]); x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.9)'; x.strokeText(t, a, b); x.fillStyle = '#2a211a'; x.fillText(t, a, b); };
+    for (const l of M.landmarks) if (!l.farm) { x.fillStyle = g.jobs.seen.has(l.id) ? '#a8231c' : '#7b7368'; x.beginPath(); x.arc(P(l.x), P(l.z), 5, 0, 7); x.fill(); T(l.name, P(l.x), P(l.z) + ({ bophit: 24, police: 22, school: 22 }[l.id] ?? -10), 2); }
     for (const i of this.icons()) { x.fillStyle = i.c; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(P(i.x), P(i.z), 8, 0, 7); x.fill(); x.stroke(); if (i.t) T(i.t, P(i.x), P(i.z) + 26); }
+    for (const n of names.filter((n) => n[3]).sort((a, b) => a[3] - b[3])) draw(...n);      // where two names would lie on each other, only the more important one is written; all of them are in the list beside the map, and the chosen one is the heading there
+    if (this.spot) { const a = P(this.spot.x), b = P(this.spot.z); for (const [w, c] of [[9, '#fff'], [5, '#0b7d76']]) { x.lineWidth = w; x.strokeStyle = c; x.beginPath(); x.arc(a, b, 20, 0, 7); x.stroke(); } }
     x.save(); x.translate(P(p.x), P(p.z)); x.rotate(Math.PI - p.yaw); x.fillStyle = '#c4161c'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, -14); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.fill(); x.stroke(); x.restore();
   }
 }
