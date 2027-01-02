@@ -372,6 +372,11 @@ const T = {
     if (process.env.SHOW) console.log(JSON.stringify(r, null, 1));
     ok(r.log.first[0] === 'order' && !r.log.first[1] && /ส่ง[^]*มีแล้ว 0\/[^]*➜/.test(r.log.first[2]) && r.log.kept, 'an accepted order is followed', r.log); ok(!r.bad.length && r.story === 15 && r.gang === 8 && r.n > 200, 'every quest by the sign alone', [r.story, r.gang, r.n, r.bad.slice(0, 8)]); ok(r.log.rain === 2 && r.log.back === 1, 'rain and the new tuk-tuk', [r.log.rain, r.log.back]);
   },
+  /** The card under a posted link: the picture is there, has the size that is promised, and the address is a full one. */
+  async card({ ev }) {
+    const r = await ev(async () => { const d = new DOMParser().parseFromString(await (await fetch('./')).text(), 'text/html'), m = (k) => d.querySelector(`meta[property="${k}"],meta[name="${k}"]`)?.content, u = m('og:image'), i = new Image(), a = await fetch('./' + u.split('/').pop()), b = await a.blob(); i.src = URL.createObjectURL(b); await i.decode(); return { u, t: m('twitter:image'), c: m('twitter:card'), d: m('og:description'), url: m('og:url'), s: [i.width, i.height].join(), w: [m('og:image:width'), m('og:image:height')].join(), type: [b.type, m('og:image:type')], kb: b.size / 1024 }; });
+    ok(/^https:\/\/.+\/cover\.jpg/.test(r.u) && r.t === r.u && r.c === 'summary_large_image' && r.d && !r.url && r.s === '1200,630' && r.w === r.s && r.type[0] === r.type[1] && r.kb < 300, 'link card', r);
+  },
   async sellnav({ ev }) {
     const r = await ev(() => {
       const g = game, F = g.farm, N = g.nav, q = g.player, P = F.place, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.gang.q = 99; F.q = 4; F.on = true; F.prog = {}; F.order = null; for (const k in F.store) F.store[k] = 0; for (const k in F.seeds) F.seeds[k] = 0; N.off = false;
