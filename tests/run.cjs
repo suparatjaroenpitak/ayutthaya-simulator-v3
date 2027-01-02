@@ -314,6 +314,64 @@ const T = {
     ok(seen.includes('off') && seen.includes('farm') && seen.includes('gang'), 'change target', seen);
   },
   /** The selling quests: the navigator shows the way to the market as soon as there is rice, wherever it lies, and every step before that. */
+  async quests({ ev }) {
+    // somebody who knows nothing but the sign of the navigator: goes where it points and does what it says, through the whole story, all kinds of orders and the gang
+    const r = await ev(() => {
+      const g = game, F = g.farm, N = g.nav, p = g.player, G = g.gang, P = F.place, M = g.M, bad = [], log = {}, D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z); g.police.spawn = () => {}; g.crowd.maxCars = g.crowd.maxPeds = 0;
+      const talk = () => { let n = 0; while (g.ui.talking && n++ < 20) g.ui.nextTalk(); }, close = () => { if (g.ui.isOpen) g.ui.close(); };
+      const click = (li, re) => { const q = [...document.querySelectorAll('#panel li')].filter((l) => li.test(l.innerText)).flatMap((l) => [...l.querySelectorAll('button')]).find((x) => re.test(x.textContent) && !x.disabled); q?.click(); return !!q; };
+      const sign = (k) => { N.watch(); N.focus = k; N.off = false; N.t = 0; N.update(0); g.ui.tm = 0; g.ui.update(.05); return N.to; };
+      const to = (x, z) => { const c = p.car; if (c) { Object.assign(c, { x, z, v: 0, vx: 0, vz: 0 }); p.x = x; p.z = z; } else go(x, z); }, off = () => { const c = p.car; if (c) { p.leave(); } };
+      const step = (k) => {
+        if (k === 'farm' && F.order) k = 'order'; const m = sign(k); if (!m || m.k !== k) return `no target (${m?.k})`; const t = m.t, far = D(m, p);
+        if (far > 30 && !N.path) return 'no way: ' + t; if (!document.querySelector('#quest').innerText.includes(t) && k === 'order') return 'not on the card: ' + t;
+        (log[k + (k === 'farm' ? F.q : k === 'gang' ? G.q : '')] ??= new Set()).add(t); p.money = Math.max(p.money, 90000); p.energy = p.food = p.hp = 100;
+        const a = (re) => { const x = g.jobs.action(); return x && re.test(x.label) ? x : null; };
+        if (/^ไป(เอารถ|ที่รถ)/.test(t)) { off(); const c = g.vehicles.find((v) => D(v, m) < 1); if (!c) return 'no vehicle there'; go(c.x + 1.5, c.z); p.enter(c); return p.car === c ? '' : 'cannot get in'; }
+        if (/^คุยกับ/.test(t)) { off(); go(m.x, m.z + 1.5); const x = a(/คุย/); if (!x) return 'nobody to talk to: ' + t; x.run(); talk(); close(); return ''; }
+        if (/^(ไถดิน|รดน้ำ|ใส่ปุ๋ย|เก็บเกี่ยว|ปลูก|เลือกพันธุ์)/.test(t)) { off(); if (/^เลือก/.test(t)) { F.seedPanel(); if (!click(new RegExp('^' + t.match(/ปลูก(.*)/)[1]), /^เลือก$/)) return 'cannot choose: ' + t; close(); } go(m.x, m.z - .9); const x = a(/./); if (!x?.hold) return `nothing to do on the field: ${t} (${x?.label})`; run(1.1, { act: true }); return ''; }
+        if (/ุก$/.test(t) && /รอ/.test(t)) { F.pass(5); return ''; }
+        if (!p.car && D(m, p) > 26) { const c = F.carts()[0]; if (c) p.enter(c); } to(m.x, m.z); if (p.car && !/^ส่ง|โรงสี$|ตลาด|ยุ้ง|ขึ้นรถ/.test(t)) { off(); go(m.x, m.z); }
+        const good = ['ข้าวเปลือก', 'ข้าวสาร', 'แตงโม', 'สับปะรด', 'กล้วย', 'มะม่วง', 'ทุเรียน'].find((n) => t.includes(n)) ?? (/ผลไม้/.test(t) ? 'กล้วย|มะม่วง|ทุเรียน' : 'ข้าวเปลือก'), at = (re, li, b) => { const x = a(re); if (!x) return `no ${re} at: ${t} (${g.jobs.action()?.label})`; x.run(); talk(); const y = !li || click(new RegExp(li), b); close(); return y ? '' : `no button for: ${t}`; };
+        if (/^ลงของ/.test(t)) return at(/ขนของ/, /อื่น/.test(t) ? `^(?!${good})` : '.', /^ลง$/); if (/^สีข้าว/.test(t)) return at(/โรงสี/, 'ข้าวเปลือก 2', /สีทั้งหมด/);
+        if (/ขึ้นรถ|^รวม/.test(t)) return at(/ขนของ/, good, /ขึ้นหมด/); if (/^ขาย/.test(t)) return at(/โรงสี|ตลาด|แม่ค้าน้อย|เฮง/, good, /ขายหมด/);
+        if (/^ซื้อพันธุ์/.test(t)) return at(/โรงสี|เฮง/, `^(${t.match(/พันธุ์(.*)ที่/)[1].replace('พืช', 'ข้าว').replace('ผลไม้', 'กล้วย')}) ฿`, /ซื้อ/); if (/^ซื้อปุ๋ย/.test(t)) return at(/โรงสี|เฮง/, '^ปุ๋ย', /ซื้อ/);
+        if (/^คืนหนี้/.test(t)) return at(/โรงสี|เฮง/, 'คืนหนี้', F.q === 7 ? /5,000/ : /คืนหมด/); if (/^ซื้อเครื่อง/.test(t)) return at(/โรงสี|เฮง/, 'ปั๊มน้ำ', /ซื้อ/); if (/^ซื้อที่นา/.test(t)) return at(/ซื้อที่นา/);
+        if (/^รับใบ/.test(t)) return at(/ใบสั่ง|ผู้ใหญ่/, '฿', /^รับ$/); if (/^ส่งของ/.test(t)) return at(/^ส่ง/); if (/^สร้างบ้าน/.test(t)) { const e = at(/เข้าบ้าน/, 'สร้าง', /สร้าง/); F.setHouse(1); F.check(); return e; } if (/^ดูฐานะ/.test(t)) { p.money += 600000; const e = at(/เข้าบ้าน/); F.check(); return e; }
+        return 'unknown sign: ' + t;
+      };
+      const follow = (k, done, name, max = 260) => { let e = '', n = 0; while (!done() && !e && n++ < max) { e = step(k); if (F.up.pump && k === 'order') F.up.pump = F.up.pump; } if (e || !done()) bad.push([name, e || 'never ends', [...(log[k + (k === 'farm' ? F.q : k === 'gang' ? G.q : '')] ?? [])].slice(-6)]); return !e && done(); };
+      // accepted with nothing in stock: the order is on the card and the sign follows it
+      const own = () => g.vehicles.filter((v) => v.own), put = (k, n, id) => { F.order = null; F.orders = [{ id, who: 'ร้านข้าวแกงป้าศรี', k, n, pay: 100, x: P.market.x - 60, z: P.market.z + 40, by: 99, at: 'x' }]; F.order = F.orders[0]; };
+      G.q = 99; run(.2); { F.boardPanel(); N.off = true; click(/฿/, /^รับ$/); close(); N.t = 0; run(.2); g.ui.tm = 0; g.ui.update(.05); log.first = [N.to?.k, N.off, document.querySelector('#quest').innerText.slice(0, 90)]; const o = F.order; g.day++; run(.3); log.kept = F.order === o && F.orders.includes(o) && F.orders.length === 3 && new Set(F.orders.map((x) => x.who)).size === 3; F.order = null; }
+      // the whole story
+      for (let i = 0; i < 15 && F.q === i; i++) { if (i === 1) own()[0].x += 60; if (!follow('farm', () => F.q > i, `chapter ${i + 1}`)) break; }
+      const story = F.q; if (p.car) off();
+      // one order of every kind, from empty fields; the goods in two places; a full vehicle
+      F.up.pump = false; for (const [i, k] of ['rice', 'melon', 'pine', 'ban', 'mango', 'durian'].entries()) { for (const t of F.tiles) t.c = null; for (const q in F.store) F.store[q] = 0; for (const c of g.vehicles) c.cargo = {}; put(k, 10, 900 + i); follow('order', () => !F.order, 'order ' + k, 200); }
+      if (p.car) off(); put('melon', 8, 950); F.store.melon = 5; { const c = own().find((v) => v.kind === 'huakob'); Object.assign(c, { x: P.barn.x + 6, z: P.barn.z + 5, cargo: { melon: 3 } }); } follow('order', () => !F.order, 'two places', 20);
+      if (p.car) off(); put('rice', 10, 951); F.store.paddy = 2; { const c = own().find((v) => v.kind === 'huakob'); Object.assign(c, { x: P.barn.x + 6, z: P.barn.z + 5, cargo: { rice: 9, melon: 1 } }); } follow('order', () => !F.order, 'full vehicle', 30);
+      // rain before the can, and the tuk-tuk that burnt out
+      if (p.car) off(); F.q = 1; F.on = true; F.prog = { 0: 4 }; F.tiles.slice(0, 6).forEach((t) => Object.assign(t, { till: true, c: 'rice', g: 1, w: .1 })); F.pass(.1, 1); run(1.2); log.rain = F.q; F.q = 99;
+      for (const v of own()) if (v.kind === 'huakob') v.dead = -1; for (let i = 0; i < 25; i++) F.replace(); log.back = own().filter((v) => v.kind === 'huakob' && !v.dead).length;
+      // the gang
+      G.q = 0; G.on = false; G.told = true; F.q = 99; for (let i = 0; i < 8 && G.q === i; i++) {
+        let e = '', n = 0; while (G.q === i && !e && n++ < 60) {
+          const m = sign('gang'); if (m?.k !== 'gang') { e = 'no target'; break; } p.hp = 100; p.money = Math.max(p.money, 9e4); if (D(m, p) > 30 && !N.path) { e = 'no way: ' + m.t; break; } (log['gang' + i] ??= new Set()).add(m.t);
+          if (!G.on || G.left('meet:dao')) { e = /^คุยกับ/.test(m.t) ? step('gang') : 'who? ' + m.t; continue; } go(m.x, m.z); if (G.site) { if (!G.thugs.length) G.spawn(); const q = G.thugs.find((t) => t.hp > 0 && D(t, sign('gang')) < .5); if (q) { G.hit(q, 999, { x: 1, z: 0 }); continue; } const x = G.thugs.find((t) => t.boss && t.mood === 'give') ?? G.loot()[0]; if (D(m, G.site.o) < 45 && x) { p.x = x.x; p.z = x.z; p.y = x.y; const a = G.action(); if (!a) e = 'nothing to take: ' + m.t; G.thugs.forEach((t) => { if (t.hp > 0) t.mood = 'idle'; }); a?.run(); } continue; }
+          if (G.left('gun')) { p.x = m.x; p.z = m.z; p.y = 2.5; const a = G.action(); if (!a) e = 'no shop'; a?.run(); click(/M1911|ปืนพก|฿/, /^ซื้อ$/); [...document.querySelectorAll('#panel button')].filter((b) => b.textContent === 'ซื้อ' && !b.disabled).slice(-1)[0]?.click(); close(); continue; }
+          if (!G.inRange(m)) e = 'not in the range'; G.knockTarget(G.lanes[0]);
+        } if (e || G.q === i) bad.push([`gang ${i + 1}`, e || 'never ends', G.goals()]);
+      } G.clear();
+      // where orders and passengers wait in sixty days: a street leads there, and it ends next to them
+      let n = 0; const c = new g.Vehicle('pickup', 0, 0, 0); g.vehicles.push(c); F.order = null; G.on = false; g.way = null; const from = g.near(P.home.x, P.home.z), e0 = M.along(from.e, from.s), try1 = (q, name) => { go(e0[0], e0[1]); Object.assign(c, { x: e0[0], z: e0[1], v: 0 }); p.car = c; g.way = { x: q.x, z: q.z }; sign('way'); n++; const L = N.path; if (!L || N.direct || D(L.at(-2), q) > 9) bad.push([name, q.x | 0, q.z | 0, L && D(L.at(-2), q) | 0]); };
+      for (let d = 1; d <= 60; d++) { F.newOrders(d); for (const o of F.orders) try1(o, 'order'); } p.car = null;
+      for (let i = 0; i < 40; i++) { const k = ['taxi', 'food'][i % 2]; go(300 + i * 9, -100 + i * 13); g.jobs.start(k); const m = g.jobs.mark; if (m) try1(m, k); p.car = null; g.jobs.stop(); } g.way = null;
+      const out = {}; for (const k in log) out[k] = log[k] instanceof Set ? [...log[k]] : log[k]; return { bad, story, gang: G.q, n, log: out };
+    });
+    if (process.env.SHOW) console.log(JSON.stringify(r, null, 1));
+    ok(r.log.first[0] === 'order' && !r.log.first[1] && /ส่ง[^]*มีแล้ว 0\/[^]*➜/.test(r.log.first[2]) && r.log.kept, 'an accepted order is followed', r.log); ok(!r.bad.length && r.story === 15 && r.gang === 8 && r.n > 200, 'every quest by the sign alone', [r.story, r.gang, r.n, r.bad.slice(0, 8)]); ok(r.log.rain === 2 && r.log.back === 1, 'rain and the new tuk-tuk', [r.log.rain, r.log.back]);
+  },
   async sellnav({ ev }) {
     const r = await ev(() => {
       const g = game, F = g.farm, N = g.nav, q = g.player, P = F.place, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.gang.q = 99; F.q = 4; F.on = true; F.prog = {}; F.order = null; for (const k in F.store) F.store[k] = 0; for (const k in F.seeds) F.seeds[k] = 0; N.off = false;

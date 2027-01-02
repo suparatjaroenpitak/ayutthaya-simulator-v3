@@ -6,8 +6,7 @@ import * as M from './map.js';
 import { clamp, lerp, wrap } from './util.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), COUNT = 22, GAP = 6;
-const COLOR = { job: '#f2b705', farm: '#f2b705', sell: '#f2b705', gang: '#ff5a45', way: '#d565c8' };
-const NAME = { 'ยุ้งข้าว': 'barn', 'กระดานใบสั่งซื้อ': 'board', 'โรงสี': 'mill', 'ตลาด': 'market', 'บ้านไร่': 'home' };
+const COLOR = { job: '#f2b705', farm: '#f2b705', order: '#e2711d', sell: '#f2b705', gang: '#ff5a45', way: '#d565c8' };
 export const metres = (d) => (d < 1000 ? `${Math.max(10, Math.round(d / 10) * 10)} ม.` : `${(d / 1000).toFixed(1)} กม.`);
 const wet = (a, b) => { const l = dist(a, b), n = Math.ceil(l / 6); for (let i = 1; i < n; i++) if (M.sample(M.water, lerp(a.x, b.x, i / n), lerp(a.z, b.z, i / n)) < 1) return true; return false; };
 
@@ -21,23 +20,23 @@ export class Nav {
 
   /** Everything that can be steered to now. */
   options() {
-    const g = this.g, P = g.farm.place, L = [], f = g.farm, o = f.order;
+    const g = this.g, L = [], f = g.farm, o = f.errand, m = f.mark;
     if (g.jobs.mark) L.push({ k: 'job', ...g.jobs.mark, t: g.jobs.text });
-    const m = f.mark ?? (o ? { ...P.barn, r: 5 } : null);
-    if (m) L.push({ k: 'farm', ...m, t: m.t ? m.t : f.quest && !f.on && !(o && dist(m, o) < 1) ? `คุยกับ${Object.values(f.folk).find((q) => dist(q, m) < 1)?.name ?? 'คนในเรื่อง'}` : o && dist(m, o) < 1 ? `ส่งของให้${o.who}` : Object.entries(NAME).find(([, k]) => dist(P[k], m) < 6)?.[0] ?? 'แปลงนา' });
+    if (m && !(o && f.on && dist(m, o) < .1)) L.push({ k: 'farm', ...m, t: m.t ?? m.n ?? 'แปลงนา' });
+    if (o) L.push({ k: 'order', ...o });
     const s = f.goal; if (s) L.push({ k: 'sell', ...s });
     const d = g.gang.mark;
-    if (d) L.push({ k: 'gang', ...d, t: g.gang.bounty ? 'หมายจับ' : g.gang.now ?? 'คดี' });
+    if (d) L.push({ k: 'gang', ...d, t: g.gang.bounty ? 'หมายจับ' : !g.gang.on && g.gang.quest ? `คุยกับ${f.folk[g.gang.quest.by].name}` : g.gang.now ?? 'คดี' });
     if (g.way) L.push({ k: 'way', ...g.way, r: 14, t: 'หมุด' });
     return L;
   }
 
   /** Something new was taken on: steer there. */
   watch() {
-    const { farm: f, gang: d, jobs: j, way } = this.g, now = { farm: `${f.q} ${f.on} ${f.order?.id}`, gang: `${d.q} ${d.on} ${d.bounty?.i}`, job: j.job ? 1 : 0, way: way ? `${way.x} ${way.z}` : 0 }, old = this.sig;
+    const { farm: f, gang: d, jobs: j, way } = this.g, now = { farm: `${f.q} ${f.on}`, gang: `${d.q} ${d.on} ${d.bounty?.i}`, order: f.order?.id ?? 0, job: j.job ? 1 : 0, way: way ? `${way.x} ${way.z}` : 0 }, old = this.sig;
     this.sig = now;
     if (!old) return;
-    for (const k of ['farm', 'gang', 'job', 'way']) if (now[k] !== old[k] && now[k] && (k !== 'gang' || d.on || d.bounty)) { this.focus = k; this.t = 0; this.ping = this.g.time + 2; }
+    for (const k of ['farm', 'gang', 'order', 'job', 'way']) if (now[k] !== old[k] && now[k] && (k !== 'gang' || d.on || d.bounty)) { this.focus = k; if (k !== 'farm' || f.on) this.off = false; this.t = 0; this.ping = this.g.time + 2; }
   }
 
   next() {
@@ -75,10 +74,12 @@ export class Nav {
   route() {
     const g = this.g, p = g.player, to = this.to, c = p.car, l = dist(p, to), P = [{ x: p.x, z: p.z }], T = [];
     const stop = () => { P.push({ x: to.x, z: to.z }); let q = 0; P.forEach((v, i) => { if (i) q += dist(v, P[i - 1]); v.l = q; }); this.path = P; this.turns = T.map(([i, a]) => ({ l: P[i].l, a })); this.left = q; };
-    this.direct = !!c?.boat || l < 60 || (!c && l < 170 && !wet(p, to));
+    this.direct = !!c?.boat || l < 25 || (!c && l < 170 && !wet(p, to));
     if (this.direct) return stop();
     this.plan(to);
-    const E = this.end, a = this.road(p), e = a.e, dir = M.along(e, a.s), h = dir[2] * Math.sin(p.yaw) + dir[3] * Math.cos(p.yaw), turn = (s) => (c && s * h < -.3 ? 45 : 0);      // a turn round in the road costs something
+    const E = this.end, a = this.road(p), off = (r) => { const q = M.along(r.e, r.s); return [q[0], q[1]]; }, ra = off(a), rb = off(E);
+    if (l < 60 && !wet(p, to) && Math.hypot(ra[0] - p.x, ra[1] - p.z) + Math.hypot(rb[0] - to.x, rb[1] - to.z) > l * .6) { this.direct = true; return stop(); }      // across the yard, not out to the street and back
+    const e = a.e, dir = M.along(e, a.s), h = dir[2] * Math.sin(p.yaw) + dir[3] * Math.cos(p.yaw), turn = (s) => (c && s * h < -.3 ? 45 : 0);      // a turn round in the road costs something
     const ways = [[a.s + this.D[e.a] + turn(-1), -1], [e.L - a.s + this.D[e.b] + turn(1), 1]];
     if (e === E.e) ways.push([Math.abs(E.s - a.s) + turn(Math.sign(E.s - a.s)), 0]);
     const w = ways.sort((x, y) => x[0] - y[0])[0];

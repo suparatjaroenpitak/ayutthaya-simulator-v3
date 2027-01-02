@@ -59,7 +59,7 @@ export class Jobs {
     const g = this.g, p = g.player;
     this.job = { k, step: 0, n: 0, t: 0 };
     if (k === 'taxi') this.fare();
-    if (k === 'food') { this.job.left = 3; this.job.pot = 0; const s = M.stalls.filter((o) => !o.gone).sort((a, b) => dist(a, p) - dist(b, p))[0]; this.to(kerb(s.x, s.z), 'ไปรับอาหารที่ร้าน'); this.job.step = 'get'; }
+    if (k === 'food') { this.job.left = 3; this.job.pot = 0; const s = M.stalls.filter((o) => !o.gone).sort((a, b) => dist(a, p) - dist(b, p))[0]; if (!s) return this.stop('ไม่มีร้านเปิดอยู่เลย'); this.to(kerb(s.x, s.z), 'ไปรับอาหารที่ร้าน'); this.job.step = 'get'; }
     if (k === 'demo') {
       const c = M.items.filter((o) => (['woodhouse', 'warehouse', 'shopwood'].includes(o.m) || M.isHouse(o.m)) && !o.dark && g.gang.bounty?.i !== o.i && !g.phys.damaged.has(o) && dist(o, p) > 80 && dist(o, p) < 700);
       const o = pick(c.length ? c : M.items.filter((q) => M.isHouse(q.m)));

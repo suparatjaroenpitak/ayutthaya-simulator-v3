@@ -81,10 +81,11 @@ export class Ui {
   }
 
   icons() {
-    const g = this.g, J = g.jobs, P = g.farm.place, L = [{ x: J.home.x, z: J.home.z, c: '#2b7a3f', t: 'บ้านไร่' }, { x: P.mill.x, z: P.mill.z, c: '#8a5a2b', t: 'โรงสี' }, { x: P.market.x, z: P.market.z, c: '#8a5a2b', t: '' }, { ...M.yard, c: '#1b6fb3', t: 'ลานรถ' }], k = J.mark ? null : g.farm.mark;
+    const g = this.g, J = g.jobs, P = g.farm.place, L = [{ x: J.home.x, z: J.home.z, c: '#2b7a3f', t: 'บ้านไร่' }, { x: P.mill.x, z: P.mill.z, c: '#8a5a2b', t: 'โรงสี' }, { x: P.market.x, z: P.market.z, c: '#8a5a2b', t: '' }, { ...M.yard, c: '#1b6fb3', t: 'ลานรถ' }], k = J.mark ? null : g.farm.mark, O = g.farm.order, e = g.farm.errand;
     if (k) L.push({ x: k.x, z: k.z, c: '#f2b705', t: Math.hypot(k.x - J.home.x, k.z - J.home.z) > 150 ? 'เควส' : '', big: true, edge: true });
     L.push(...g.gang.icons());
-    if (g.farm.order) L.push({ x: g.farm.order.x, z: g.farm.order.z, c: '#e2711d', t: 'ส่งของ', big: true, edge: true });
+    if (O) L.push({ x: O.x, z: O.z, c: '#e2711d', t: 'ส่งของ', big: true, edge: true });
+    if (e && Math.hypot(e.x - O.x, e.z - O.z) > 1) L.push({ x: e.x, z: e.z, c: '#e2711d', t: '', big: true, edge: g.nav.to?.k === 'order' });
     if (J.mark) L.push({ x: J.mark.x, z: J.mark.z, c: '#f2b705', t: 'งาน', big: true, edge: true });
     if (g.way) L.push({ ...g.way, c: '#b03aa0', t: 'หมุด', big: true, edge: true });
     L.push(...g.online.icons());
@@ -124,7 +125,7 @@ export class Ui {
     show('#cross', !p.car && (['bomb', 'launcher'].includes(TOOLS[p.tool].id) || p.aiming || (p.gun && touch)));
     const j = g.jobs.status; show('#job', j); set('#job', j);
     const dk = g.gang.status, fs = g.farm.status, dark = dk && (g.nav.to?.k === 'gang' || (g.gang.mark && Math.hypot(g.gang.mark.x - p.x, g.gang.mark.z - p.z) < 30)),
-      two = (dark ? [dk, fs] : [fs, dk]).filter(Boolean), fq = g.gang.near ? dk : two.join('<hr>');      // the story that is followed comes first
+      ord = g.farm.task, two = (dark ? [dk, ord, fs] : g.nav.to?.k === 'order' ? [ord, fs, dk] : [fs, ord, dk]).filter(Boolean), fq = g.gang.near ? dk : two.join('<hr>');      // the story that is followed comes first
     show('#quest', fq); { const e = this.q('#quest'), y = touch ? e.scrollTop : 0; set('#quest', fq); if (y && e.scrollTop !== y) e.scrollTop = y; if (touch) this.scrollQuest(fq); }
     const nv = g.nav.text; show('#nav', nv); this.q('#side').classList.toggle('drive', !!p.car); if (nv) { set('#nav i', `<svg viewBox="0 0 24 24"><path d="${ARROW[nv.i]}"/></svg>`); this.q('#nav i').style.transform = `rotate(${nv.a}rad)`; this.q('#nav').style.setProperty('--c', nv.c); set('#nav b', nv.h); set('#nav small', nv.d || (touch ? 'แตะเพื่อเปิด' : 'กด N เพื่อเปิด')); this.q('#nav').classList.toggle('new', g.nav.ping > g.time); }
     const pad = this.q('#pad').classList, onFarm = g.farm.here && !p.car && !g.gang.near; pad.toggle('gun', !!p.gun); pad.toggle('farm', onFarm); pad.toggle('car', !!p.car); pad.toggle('keys', g.set.drv === 'keys'); const cb = this.q('#pad .b3'), ct = p.car ? 'ลง' : 'รถ'; if (cb.textContent !== ct) cb.textContent = ct;

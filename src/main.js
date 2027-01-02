@@ -502,7 +502,7 @@ class Game {
   }
 
   marker() {
-    const m = this.jobs.mark ?? this.farm.mark ?? null, g = this.ringM, h = this.jobs.home;
+    const k0 = this.nav.to?.k, m = k0 === 'order' ? this.farm.errand : k0 === 'farm' ? this.farm.mark : this.jobs.mark ?? this.farm.mark ?? this.farm.errand ?? null, g = this.ringM, h = this.jobs.home;
     g.visible = !!m;
     if (m) { const c = this.cam.c.position, k = Math.min(1, Math.max(0, (Math.hypot(c.x - m.x, c.z - m.z) - m.r) / 8)); g.position.set(m.x, M.LAND + .05, m.z); g.scale.set(m.r, .7 + (m.big ? 39 : 6.3) * k, m.r); g.material.opacity = .5 + .14 * Math.sin(this.time * 3); }   // low when the camera is close, so it never covers the view
     const k = this.gang.mark; this.gangM.visible = !!k; if (k) { this.gangM.position.set(k.x, Math.max(M.LAND, this.phys.floor(k.x, k.z, M.LAND + .3, .5)) + .05, k.z); this.gangM.scale.set(k.r, k.r > 4 ? 14 : 2.4, k.r); }
