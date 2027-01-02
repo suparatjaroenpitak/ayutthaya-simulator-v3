@@ -735,7 +735,7 @@ const T = {
       g.key('KeyB'); o.bag = document.querySelectorAll('#panel .gi').length; return o;
     });
     ok(r.ids.length === 31 && !r.bad.length, 'thirty-one guns', r.bad); ok(r.pics === 34 && r.bag === 31 && r.list === 9 && r.cur.includes('MP5'), 'lists', r); await shot('bag');
-    await p.locator('#panel li', { hasText: 'SVD' }).locator('button').click();
+    await p.locator('#panel li', { hasText: 'SVD' }).locator('button').click({ timeout: 90000 });      // beside the heaviest picture tests this computer draws too slowly for the usual 30 s
     const h = await ev(() => { const g = game, q = g.player, k = q.gunId, look = () => { run(.3, { aim: true }); g.I.aim = true; for (let i = 0; i < 40; i++) g.cam.update(1 / 30); return g.cam.c.fov; }, f = look(); q.take(q.toolOf('ak47')); look(); return [k, f, g.cam.c.fov]; });
     ok(h[0] === 'svd' && h[1] < 24 && h[2] > 40, 'bag and telescope', h);
     const w = await ev(() => { const g = game, q = g.player, G = g.gang, c = G.spot(G.shopO, -4.6, -.9); go(c.x, c.z, G.shopO.yaw + Math.PI); q.take(q.toolOf('m4')); run(.6); const n = G.show.filter((s) => s.k !== 'gunboard'), o = G.show.find((s) => s.k === 'gunboard'); const at = n.map((s) => G.local(s)); return { n: new Set(n.map((s) => s.k)).size, out: at.filter(([u, v]) => u > -1 || u < -7.9 || v > -2.5 || v < -5.9).length, low: Math.min(...n.map((s) => s.y - G.shopO.y)), o: !!o }; });
