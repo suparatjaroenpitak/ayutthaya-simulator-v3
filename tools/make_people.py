@@ -157,7 +157,9 @@ def table():
         p, mv = dict(base), np.array(mv0, float) + (0, q["y"], q["z"])
         for b, f in (("spine_02", .4), ("spine_03", .35), ("spine_04", .25)):
             p[b] = p.get(b, np.eye(3)) @ rig.rot(X, q["lean"] * f)
-        if sit:
+        if sit == "squat":                                             # the feet stay where they are, one a little in front
+            p = anim.legs(sk, p, mv, {s: (sk.J[f"foot_{s}"] * [1.25, 1, 1] + [0, (-.10 if s == "l" else .10) * min(1, -q["z"] / .3), 0], 0, 0) for s in "lr"})
+        elif sit:
             p = anim.legs(sk, p, mv, {s: (np.array([g * .135, -.43, sk.J[f"foot_{s}"][2]]), 0, 0) for s, g in (("l", 1), ("r", -1))})
         for s, g in (("l", 1), ("r", -1)):
             H = sk.fk(p, mv)[f"upperarm_{s}"][1]
@@ -218,6 +220,25 @@ def table():
             fr.append((p, mv))
         return {"frames": fr + [fr[0]], "loop": True, "speed": 0, "planted": False}
 
+    # the one who keeps the hens: a basket hangs from the left hand, the right one takes grain and strews it, or picks eggs out of the nest
+    B = dict(r=(.10, -.27, .93), l=(.17, -.27, 1.10), lean=6, nod=12, y=0, z=-.006)
+    up_, out_, end_ = dict(B, r=(-.06, -.36, 1.10), lean=4, nod=6), dict(B, r=(-.40, -.52, 1.04), lean=10, nod=10), dict(B, r=(-.50, -.26, .96), lean=5, nod=8)
+    W0 = dict(r=(-.25, -.07, .84), l=(.27, -.08, .86), lean=0, nod=2, y=0, z=-.006)
+    low_ = dict(r=(-.06, -.60, .36), l=(.33, -.24, .56), lean=40, nod=4, y=.10, z=-.36)
+    egg_, lay_ = dict(low_, r=(-.02, -.52, .50), lean=36), dict(low_, r=(.24, -.25, .44), lean=34, nod=10)
+
+    def tote():
+        fr = []
+        for p, mv in walk:
+            p = dict(p)
+            H = sk.fk(p, mv)["upperarm_l"][1]
+            U, W = anim.limb(sk, "upperarm_l", "lowerarm_l", "hand_l", H, np.array((.27, -.05, .87)) + mv, (.6, .4, -1), (0, 1, 0))
+            anim.set_global(sk, p, mv, "upperarm_l", U)
+            anim.set_global(sk, p, mv, "lowerarm_l", W)
+            p["hand_l"] = np.eye(3)
+            fr.append((p, mv))
+        return {"frames": fr, "loop": True, "speed": 1.35, "planted": True}
+
     return {
         "Sit": act([(0, S), (1.5, {**S, "lean": 4.5, "nod": 2}), (3, S)], True, True),
         "Eat": act([(0, dip), (.3, {**dip, "r": (-.16, -.35, .89)}), (.55, dip), (1.0, bite), (1.3, bite), (1.9, dip), (2.4, dip)], True, True),
@@ -228,6 +249,9 @@ def table():
         "Serve": act([(0, C), (.45, D), (.6, D), (.75, O), (1.15, E)], False),
         "Rest": lying(0, 0, 3, 34, (.06, .16, .26), (-.33, .02, .09), .125),
         "Lounge": lying(26, -62, 116, 30, (.09, .15, .29), (-.09, .20, .30), .13),
+        "Tote": tote(),
+        "Feed": act([(0, B), (.15, B), (.55, up_), (.85, out_), (1.1, end_), (1.35, end_), (2.0, B), (2.2, B)], True),
+        "Gather": act([(0, W0), (.7, low_), (.9, low_), (1.15, egg_), (1.5, lay_), (1.65, lay_), (2.0, low_), (2.15, low_), (2.35, egg_), (2.65, lay_), (2.8, lay_), (3.5, W0)], False, "squat"),
     }
 
 

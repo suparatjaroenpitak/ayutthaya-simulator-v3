@@ -25,7 +25,7 @@ export class Farm {
     this.homeO = M.steads[0].home;
     const at = (x, z) => ({ x: this.F.x + x, z: this.F.z + z });
     this.place = { home: at(-44, 38), barn: at(-22, 35), board: at(9, 40), mill: { x: M.farm.mill.x - 9, z: M.farm.mill.z - 20 }, market: { x: M.lm.market.x + 2, z: M.lm.market.z + 41 }, stand: at(20, 35) };
-    this.folk = Object.fromEntries([['kaew', at(-37, 35.5), 0], ['som', at(-12, 12.5), .3], ['heng', { x: M.farm.mill.x - 12, z: M.farm.mill.z - 14 }, Math.PI], ['noi', this.place.market, 0], ['yai', at(12, 42), -.4]].map(([k, p, yaw]) => { const d = FOLK[k], q = new Person(d.kind, p.x, p.z, yaw); if (d.shirt) q.shirt = lin(d.shirt); q.id = k; q.name = d.name; q.home = yaw; q.keep = true; return [k, q]; }));
+    this.folk = Object.fromEntries([['kaew', at(-37, 35.5), 0], ['som', at(-12, 12.5), .3], ['heng', { x: M.farm.mill.x - 12, z: M.farm.mill.z - 14 }, Math.PI], ['noi', this.place.market, 0], ['yai', at(12, 42), -.4], ['chan', at(M.pen.x + 1.5, M.pen.z + 5), 0]].map(([k, p, yaw]) => { const d = FOLK[k], q = new Person(d.kind, p.x, p.z, yaw); if (d.shirt) q.shirt = lin(d.shirt); q.id = k; q.name = d.name; q.home = yaw; q.keep = true; return [k, q]; }));
     this.newOrders(1);
   }
 
@@ -35,13 +35,14 @@ export class Farm {
     M.settle(k); this.seat = k; this.F = s; this.tiles = this.lots[k]; this.homeO = s.home;
     for (let i = 0; i < this.lots.length; i++) { M.land[i].forEach((p, j) => { p.own = i === k && j < 3; }); for (const t of this.lots[i]) Object.assign(t, { till: false, c: null, g: 0, w: 0, f: 0 }); }
     for (const q of ['home', 'barn', 'board', 'stand']) { this.place[q].x += dx; this.place[q].z += dz; }
-    for (const q of ['kaew', 'som', 'yai']) { this.folk[q].x += dx; this.folk[q].z += dz; }
+    for (const q of ['kaew', 'som', 'yai', 'chan']) { this.folk[q].x += dx; this.folk[q].z += dz; }
     Object.assign(g.jobs.home, { x: this.place.home.x, z: this.place.home.z }); Object.assign(g.gang.at.farm, { x: this.place.home.x, z: this.place.home.z });
-    g.world.gc?.clear(); g.world.lc?.clear();
+    g.world.gc?.clear(); g.world.lc?.clear(); g.hens?.settle();
   }
 
+  /** The hens travel in the signs of the last tiles, one yes or no in each (+256): the rules of the database know 149 signs and no more. */
   pack() {
-    const s = this.tiles.map((t) => String.fromCharCode(48 + (!t.till ? 0 : !t.c ? (t.w > .25 ? 2 : 1) : 3 + (KINDS.indexOf(t.c) * 4 + stageOf(t) - 1) * 2 + (t.w > .45 ? 1 : 0)))).join('');
+    const H = this.g.hens?.bits ?? 0, s = this.tiles.map((t, i) => String.fromCharCode(48 + (i > 119 && H >> i - 120 & 1 ? 256 : 0) + (!t.till ? 0 : !t.c ? (t.w > .25 ? 2 : 1) : 3 + (KINDS.indexOf(t.c) * 4 + stageOf(t) - 1) * 2 + (t.w > .45 ? 1 : 0)))).join('');
     return M.plots.reduce((n, p, i) => n + (p.own ? 1 << i : 0), 0).toString(16).padStart(3, '0') + this.house + (this.up.pump ? 1 : 0) + s;
   }
 
@@ -51,12 +52,14 @@ export class Farm {
     const own = v ? parseInt(v.slice(0, 3), 16) : 0, g = this.g; let other = false;
     M.land[k].forEach((p, i) => { const o = !!(own >> i & 1); other ||= o !== p.own; p.own = o; });
     this.lots[k].pump = v?.[4] === '1';
+    let hens = 0;
     this.lots[k].forEach((t, i) => {
-      const n = v ? v.charCodeAt(5 + i) - 48 : 0;
+      let n = v ? v.charCodeAt(5 + i) - 48 : 0; if (n > 255) { n -= 256; if (i > 119) hens |= 1 << i - 120; }
       if (!(n > 0 && n < 3 + KINDS.length * 8)) { Object.assign(t, { till: false, c: null, w: 0, g: 0 }); return; }
       const q = (n - 3) >> 1, c = n > 2 ? KINDS[q >> 2] : null, s = Math.min((q & 3) + 1, c ? LAST(c) : 1);
       Object.assign(t, { till: true, c, w: n > 2 ? ((n - 3) & 1 ? .8 : .2) : n === 2 ? .8 : 0, g: !c ? 0 : s === LAST(c) ? CROPS[c].grow : (CROPS[c].st[s - 1] - .02) * CROPS[c].grow });
     });
+    g.hens?.show(k, hens);
     if (other && Math.hypot(M.steads[k].x - g.player.x, M.steads[k].z - g.player.z) < 260) { g.world.gc?.clear(); g.world.lc?.clear(); }      // the grass is laid anew only where somebody sees it
     const h = v ? +v[3] : 0; if (M.steads[k].home.m !== HOUSES[h].m) this.build(M.steads[k].home, h);
   }
@@ -78,6 +81,7 @@ export class Farm {
       if (t.c) { const c = CROPS[t.c]; t.g = Math.min(c.grow, t.g + Math.min(h, this.up.pump ? h : t.w * DRY) * (t.f ? 1.3 : 1)); }
       t.w = Math.max(0, t.w - h / DRY);
     }
+    this.g.hens?.pass(h);
     for (const k in this.sold) this.sold[k] *= Math.exp(-h / 20);
     if (this.up.stall) {
       const H = this.g.hour;
@@ -262,6 +266,7 @@ export class Farm {
   ev(e, n) {
     if (e.startsWith('plant:') && TREE.includes(e.slice(6))) this.ev('plant:tree', n);
     if (e.startsWith('sell:') && TREE.includes(e.slice(5))) this.ev('sell:tree', n);
+    if (e.startsWith('sell:')) this.g.hens?.ev(e, n);
     if (!this.on || !this.quest) return;
     for (const [i, o] of this.quest.go.entries()) if (o.e === e) this.prog[i] = Math.min(o.n, (this.prog[i] ?? 0) + n);
     this.check();
@@ -300,6 +305,7 @@ export class Farm {
 
   /** Talk to somebody: next chapter, or small talk. */
   meet(k) {
+    if (k === 'chan') { this.g.hens.meet(); return; }
     const g = this.g, d = FOLK[k], q = this.quest;
     this.folk[k].play('Wai');
     if (q && !this.on && q.by === k) {
@@ -340,6 +346,7 @@ export class Farm {
 
   /** Nothing in stock: the next thing to do on the field until there is some of K. */
   grow(K) {
+    if (K[0] === 'egg' || K[0] === 'hen') return this.g.hens.grow(K[0]);
     const P = this.place, ours = (k) => K.includes(CROPS[k].good), n = K.length > 1 ? 'ผลไม้' : CROPS[Object.keys(CROPS).find(ours)].name, mine = (q) => q.c && ours(q.c);
     const now = this.spot((q) => mine(q) && this.ripe(q), `เก็บเกี่ยว${n}ที่สุกแล้ว`) ?? (this.up.pump ? null : this.spot((q) => mine(q) && q.w < .45, `รดน้ำ${n}`));
     if (now) return now;
@@ -425,6 +432,7 @@ export class Farm {
   // ---------------------------------------------------------------- every frame
   action() {
     const g = this.g, p = g.player, P = this.place, car = p.car, slow = !car || Math.abs(car.v) < 2.5;
+    if (!car) { const h = g.hens.action(p); if (h && h.d < dist(this.folk.chan, p)) return h; }
     if (!car) for (const k in this.folk) if (dist(this.folk[k], p) < 2.3) return { label: `คุยกับ${this.folk[k].name}`, run: () => this.meet(k) };
     if (!slow) return null;
     const o = this.order, c = car ?? null;
@@ -454,7 +462,7 @@ export class Farm {
     if (this.rest) { if (dist(this.rest, p) > .6 || p.car || p.down > 0) this.rest = null; else if ((p.energy = Math.min(100, p.energy + dt * 5)) >= 100) { this.rest = null; g.ui.toast('หายเหนื่อยแล้ว'); } }
     if (this.t > .012) { this.pass(this.t, g.weather.rain); this.t = 0; }
     if (this.day !== g.day) { if (this.day !== undefined) { if (this.order && this.order.by < g.day) { this.order = null; g.ui.toast('ใบสั่งซื้อหมดเวลาแล้ว'); } this.newOrders(g.day); } this.day = g.day; }
-    for (const k in this.folk) { const q = this.folk[k], d = dist(q, p); if (d > 200) continue; q.tick(dt); if (q.clip !== 'Wai' || q.done()) q.play(k === 'som' && d > 7 ? 'Hoe' : k === 'noi' && d > 6 ? 'Work' : 'Idle'); if (k === 'som' && q.clip === 'Hoe' && q.done()) q.t = 0; const a = d < 6 ? Math.atan2(p.x - q.x, p.z - q.z) : q.home; q.yaw += Math.atan2(Math.sin(a - q.yaw), Math.cos(a - q.yaw)) * Math.min(1, dt * 5); q.y = g.phys.floor(q.x, q.z, 2.6, .5); }
+    for (const k in this.folk) { const q = this.folk[k], d = dist(q, p); if (d > 200 || k === 'chan') continue; q.tick(dt); if (q.clip !== 'Wai' || q.done()) q.play(k === 'som' && d > 7 ? 'Hoe' : k === 'noi' && d > 6 ? 'Work' : 'Idle'); if (k === 'som' && q.clip === 'Hoe' && q.done()) q.t = 0; const a = d < 6 ? Math.atan2(p.x - q.x, p.z - q.z) : q.home; q.yaw += Math.atan2(Math.sin(a - q.yaw), Math.cos(a - q.yaw)) * Math.min(1, dt * 5); q.y = g.phys.floor(q.x, q.z, 2.6, .5); }
     if ((this.ckT = (this.ckT ?? 0) - dt) < 0) { this.ckT = 1; this.soak(); this.check(); this.replace(); }
     const c = p.car;
     if (c && this.here && Math.abs(c.v) > .3 && (c.kind === 'tractor' || c.kind === 'harvester')) {
@@ -494,7 +502,7 @@ export class Farm {
   save() {
     const st = { ...this.store };
     for (const c of this.g.vehicles) if (c.cargo && !c.dead) for (const k in c.cargo) st[k] += c.cargo[k];
-    return { own: M.plots.map((p) => +p.own), tiles: this.tiles.map((t) => (t.till ? [t.c ? Object.keys(CROPS).indexOf(t.c) + 1 : 0, +t.g.toFixed(2), +t.w.toFixed(2), t.f] : 0)), store: st, seeds: this.seeds, fert: this.fert, seed: this.seed, debt: this.debt, up: this.up, house: this.house, q: this.q, on: this.on, prog: this.prog, sold: this.sold, orders: this.orders, order: this.order?.id, stats: this.stats, fed: this.fed, tuk: this.hue };
+    return { own: M.plots.map((p) => +p.own), tiles: this.tiles.map((t) => (t.till ? [t.c ? Object.keys(CROPS).indexOf(t.c) + 1 : 0, +t.g.toFixed(2), +t.w.toFixed(2), t.f] : 0)), store: st, seeds: this.seeds, fert: this.fert, seed: this.seed, debt: this.debt, up: this.up, house: this.house, q: this.q, on: this.on, prog: this.prog, sold: this.sold, orders: this.orders, order: this.order?.id, stats: this.stats, fed: this.fed, tuk: this.hue, hens: this.g.hens?.save() };
   }
 
   load(S) {
@@ -508,6 +516,7 @@ export class Farm {
     this.setHouse(S.house);
     if (this.up.stall) this.stand();
     for (const k in this.up) if (UPS[k].car) this.spawn(k);
+    this.g.hens?.load(S.hens);
     this.day = this.g.day;
   }
 }

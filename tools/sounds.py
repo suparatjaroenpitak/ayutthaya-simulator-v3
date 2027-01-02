@@ -124,6 +124,7 @@ put('ouch', *ks('freesound/gasp-', 1, 2, 3), want=.3)
 # --- the world around
 put('dog', *ks('opengameart/dog-', 1, 3, 4), want=.3)
 put('rooster', *ks('freesound/rooster-', 1, 4), want=.25)
+put('hen', *ks('freesound/chicken-', 1, 2, 3, 4), want=.25)
 put('bird', *ks('opengameart/bird-', 1, 3, 4), want=.2)
 put('thunder', k('opengameart/thunder-1'), want=.7)
 for n, x in dict(car=cut('car-sound-effects-pack-low-quality/car_sound_effects_pack/Car_Engine_Loop.ogg'), moto=cut('K:freesound/generator-1', 1, 5), boat=cut('some-sounds-0/all-in-one_0/motorseamless01.wav'), siren=cut('sirens-and-alarm-noise/siren_0.mp3', 3.54, 6.55 + .02),

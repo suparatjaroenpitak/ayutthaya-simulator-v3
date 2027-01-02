@@ -16,6 +16,7 @@ import ultra
 import cars
 import interiors as it
 import things
+import hens
 import houses
 from interiors import put, room, slab, part, Flight
 
@@ -1272,6 +1273,7 @@ def farm(P):
     P.add("buffalo", lambda: buffalo(), "prop", radius=.8, mass=600)
     P.add("buffalo_lie", lambda: buffalo(True), "prop", radius=1.0, mass=600)
     P.add("egret", lambda: egret(), "tool")
+    hens.add(P)
     if HD:
         geo.curvy = True
     P.add("tractor", tractor(), "vehicle", l1=(.3, .5), l2=(.9, .3), wheels=[[s * .62, .62, -.62] for s in (-1, 1)] + [[s * .48, .36, 1.12] for s in (-1, 1)], wheel="wheel_r", wheel2="wheel_f", mass=1600, power=6, top=9, seat=[0, .62, -.6])

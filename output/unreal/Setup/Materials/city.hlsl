@@ -2,8 +2,8 @@
 // out 3 Rough1 Metal1 Dirt1 Nor3 Glow3
 // The one material of the town: same rules as cityMaterial in src/assets.js. Lengths in metres, z up.
 #noise
-const float Metal_[35] = {METAL};
-const float Tile_[35] = {TILE};
+const float Metal_[36] = {METAL};
+const float Tile_[36] = {TILE};
 int L = clamp((int)floor(Lay.x + .5), 0, 34), F = (int)floor(Lay.y + .5);
 bool bTint = fmod((float)F, 2.) > .5, bLamp = fmod(floor(F / 2.), 2.) > .5, bGloss = fmod(floor(F / 4.), 2.) > .5, bBright = fmod(floor(F / 8.), 2.) > .5, bOld = F > 15;
 float3 P = Rel / 100. + Eye;

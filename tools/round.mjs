@@ -8,7 +8,7 @@ import { gunzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 
 const dir = new URL('../public/assets/', import.meta.url), SETS = ['buildings', 'houses', 'things', 'props', 'vehicles', 'farm', 'arms', 'trees', 'people'];
-const layers = JSON.parse(readFileSync(new URL('layers.json', dir))).map((l) => l.name), soft = layers.map((n) => ['Leaf', 'Palm', 'Grass', 'Flower', 'Blade', 'Window'].includes(n));
+const layers = JSON.parse(readFileSync(new URL('layers.json', dir))).map((l) => l.name), soft = layers.map((n) => ['Leaf', 'Palm', 'Grass', 'Flower', 'Blade', 'Window', 'Feather'].includes(n));
 const NARROW = .035, FROM = Math.cos(58 / 57.2958), TO = Math.cos(30 / 57.2958);           // metres; angle between cut and face
 
 /** m: { n: points, pos(i, k), lay(i), nor(i) -> array, ix: triangles } -> Map(point -> new normal) */

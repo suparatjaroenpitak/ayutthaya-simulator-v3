@@ -173,5 +173,10 @@
 "name": "Skin",
 "tile": 0.25,
 "metal": 0
+},
+{
+"name": "Feather",
+"tile": 0.05,
+"metal": 0
 }
 ]

@@ -558,6 +558,51 @@ const T = {
     ok(c[0] === 4321 && c[1] === 20000 && c[2], 'old save', c);
   },
   /** Hands on all guns: both wrists meet their arms, the index finger reaches the trigger and pulls it, nothing is torn or bent too far; standing, walking, crouched, aiming up and down, loading; the gang too. */
+  /** The hens: the whole line of quests played with the action button, by following the navigator; the keeper's day; hunger, saving, the eyes of the friends. */
+  async hens({ ev }) {
+    const r = await ev(async () => { const g = game, H = g.hens, F = g.farm, p = g.player, N = g.nav, M = g.M, o = { bad: [], log: [] }; await g.A.late; g.crowd.maxCars = g.crowd.maxPeds = 0; g.vehicles = g.vehicles.filter((v) => v.own); g.crowd.peds.length = 0; g.police.spawn = () => {}; g.gang.q = 99; p.money = 20000; g.hour = 8;
+      const close = () => { while (g.ui.talking) g.ui.nextTalk(); if (g.ui.isOpen) g.ui.close(); }, press = (re, w) => { const b = [...document.querySelectorAll('#panel li')].filter((x) => re.test(x.innerText)).flatMap((x) => [...x.querySelectorAll('button')]).find((b) => w.test(b.textContent) && !b.disabled); if (b) b.click(); return !!b; };
+      const act = (re) => { const a = g.jobs.action(); if (!a || !re.test(a.label)) return `no ${re} but ${a?.label}`; a.run(); return ''; }, step = (s) => run(s);
+      const sleep = (h) => { F.pass(h); g.hour = 8; };
+      o.early = [H.open, N.options().some((x) => x.k === 'hen')]; F.q = 2; F.on = false; o.open = [H.open, H.mark?.t, /เลี้ยงไก่/.test(H.status)];
+      N.off = false; for (let n = 0; n < 200 && H.q < 6; n++) {
+        const m = H.mark, t = m.t; if (o.log.at(-1) !== `${H.q} ${t}`) o.log.push(`${H.q} ${t}`); let e = '';
+        if (H.on) { N.focus = 'hen'; N.t = 0; N.update(.2); if (N.to?.k !== 'hen' || Math.hypot(N.to.x - m.x, N.to.z - m.z) > 1) e = 'the navigator goes elsewhere'; }
+        const to = (x, z) => { go(x, z, 0); p.busy = 0; };
+        if (/^คุยกับ/.test(t)) { to(H.man.x + .9, H.man.z + .9); e = act(/คุยกับป้าจันทร์/); close(); if (!e && !H.on) e = 'the quest does not begin'; if (!e && N.focus !== 'hen') { N.update(.2); if (N.focus !== 'hen') e = 'no way is shown'; } }
+        else if (/^ซื้อ|^ขยาย/.test(t)) { const buy = () => { to(H.man.x + .9, H.man.z + .9); e = act(/คุยกับป้าจันทร์/); while (g.ui.talking) g.ui.nextTalk(); }; buy();
+          if (/อาหาร/.test(t)) { if (!press(/^อาหารไก่/, /ซื้อ 5/)) e ||= 'no feed'; } else if (/ไก่ไข่/.test(t)) { if (!press(/เล็กฮอร์น/, /ซื้อ 1/)) e ||= 'no hens'; } else if (/ลูกไก่/.test(t)) { if (!press(/บัฟ/, /ซื้อ 4/)) e ||= 'no chicks'; } else if (/^ขยาย/.test(t)) { if (!press(/ขยายคอก/, /ขยาย/)) e ||= 'no room'; }
+          else { const k = [0, 1, 2, 3, 4].find((i) => !H.birds.some((b) => b.k === i)) ?? 0; if (!press([/บาร์/, /ดำคอ/, /บัฟ/, /โรดแดง/, /เล็กฮอร์น/][k], /ซื้อ 1/)) e ||= 'no breed ' + k; } close(); }
+        else if (/^เติมอาหาร/.test(t)) { to(m.x + .2, m.z + 1); e = act(/^เติมอาหารไก่/); step(2); if (H.mine.food < 99) e ||= 'not fed'; }
+        else if (/^เติมน้ำ/.test(t)) { to(m.x, m.z + 1); e = act(/^เติมน้ำให้ไก่/); step(1.5); if (H.mine.water < 99) e ||= 'no water'; }
+        else if (/^เก็บไข่/.test(t)) { const b = H.count.eggs; to(m.x, m.z + 1.1); e = act(/^เก็บไข่/); step(2.4); if (H.count.eggs <= b) e ||= 'no eggs'; }
+        else if (/^จับไก่/.test(t)) { const b = F.store.hen; to(m.x, m.z - 1); e = act(/^จับไก่เนื้อ/); step(2); if (F.store.hen !== b + 1) e ||= 'not caught'; }
+        else if (/^นอนรอ/.test(t)) { const b = [H.mine.eggs, H.birds.reduce((s, q) => s + Math.min(q.g, 30), 0)]; sleep(4); if (H.mine.eggs <= b[0] && H.birds.reduce((s, q) => s + Math.min(q.g, 30), 0) <= b[1] && !H.birds.some((q) => q.lay)) e = 'waiting is no use'; }
+        else if (/^ไปเอารถ/.test(t)) { Object.assign(g.vehicles.find((v) => v.kind === 'huakob'), { x: F.place.barn.x + 5, z: F.place.barn.z + 5, v: 0 }); }
+        else if (/^ขน.*ยุ้ง/.test(t)) { to(F.place.barn.x, F.place.barn.z); e = act(/^ขนของ/); if (!press(/ไข่ไก่|ไก่เนื้อ/, /ขึ้นหมด/)) e ||= 'not loaded: ' + document.querySelector('#panel')?.innerText; close(); }
+        else if (/^ไปที่รถ/.test(t)) { const c = g.vehicles.find((v) => v.cargo?.egg || v.cargo?.hen); Object.assign(c, { x: F.place.market.x + 3, z: F.place.market.z }); }
+        else if (/^ขาย/.test(t)) { const c = g.vehicles.find((v) => v.cargo?.egg || v.cargo?.hen); Object.assign(c, { x: m.x + 4, z: m.z, v: 0 }); g.render(.02); to(m.x + 1, m.z + 1); e = act(/ตลาด|น้อย/); while (g.ui.talking) g.ui.nextTalk(); if (!press(/ไข่ไก่|ไก่เนื้อ/, /ขายหมด/)) e ||= 'not sold'; close(); }
+        else e = 'unknown sign';
+        if (e) { o.bad.push([H.q, t, e]); break; } close(); step(.1);
+      }
+      o.q = H.q; o.up = H.up; o.n = [H.birds.length, H.count.eggs, H.count.sold]; if (o.bad.length) return o;
+      // the day of the keeper, and what the hens do meanwhile
+      go(H.man.x + 12, H.man.z + 14); g.hour = 10; const clips = new Set(), did = new Set(), out = []; let near = 0; H.mine.food = H.mine.water = 80; const c0 = H.spot({ x: 0, z: 0 });
+      for (let i = 0; i < 1500; i++) { g.time += .1; H.update(.1); clips.add(H.man.clip); for (const b of H.birds) { did.add(b.st); if (Math.abs(b.x) > 7.5 || Math.abs(b.z) > 6 || !isFinite(b.x + b.z + b.yaw + b.nod)) out.push([b.st, b.x, b.z]); } if (H.man.clip === 'Feed') near = Math.max(near, H.birds.filter((b) => Math.hypot(b.x - .3, b.z - 1.6) < 2.6).length / H.birds.length); }
+      o.clips = [...clips]; o.did = [...did]; o.out = out.slice(0, 3); o.near = near; g.hour = 22; for (let i = 0; i < 400; i++) { g.time += .1; H.update(.1); } o.night = [H.birds.filter((b) => b.st === 'roost' && b.y > .3).length, H.birds.filter((b) => ['roost', 'sleep'].includes(b.st)).length, H.man.clip]; g.hour = 10; go(c0.x, c0.z + 4); g.render(.05);
+      // nothing to eat: nobody dies, nobody lays; a full day pays
+      H.mine.food = 0; H.mine.eggs = 0; H.pass(1); H.mine.eggs = 0; const n0 = H.birds.length; H.pass(60); o.hungry = [H.birds.length === n0, H.mine.eggs]; H.mine.food = H.mine.water = 100; H.pass(8); o.laid = H.mine.eggs; H.mine.eggs = 0; H.mine.food = H.mine.water = 100; for (let i = 0; i < 600; i++) H.pass(1 / 75); o.slow = H.mine.eggs;
+      // an order for eggs leads to the nests; old saves without hens; saving and loading; 149 signs for the friends
+      F.store.egg = 0; for (const v of g.vehicles) v.cargo = {}; F.order = { id: 1, who: 'x', k: 'egg', n: 4, pay: 9, x: 0, z: 0, by: 99, at: 'x' }; H.mine.eggs = 3; o.order = F.errand.t; F.order = null; F.store.egg = 2; for (let d = 1; d < 30; d++) { F.newOrders(d); o.asked ||= F.orders.some((q) => q.k === 'egg'); }
+      const S = JSON.parse(JSON.stringify(H.save())); H.reset(); o.empty = H.birds.length; H.load(undefined); H.load(S); o.back = JSON.stringify(H.save()) === JSON.stringify(S);
+      const f = F.pack(), b = H.bits; o.pack = [f.length, /^[0-9a-f]{3}[0-3][01].{144}$/.test(f)]; F.unpack(5, f); const V = H.all[5]; o.seen = [0, 1, 2, 3, 4].every((k) => V.birds.filter((q) => q.k === k && !q.small).length === Math.min(7, H.birds.filter((q) => q.k === k && !q.small).length)) && V.eggs === Math.min(15, H.mine.eggs) && b > 0; o.tiles = F.lots[5].filter((t) => t.till).length === F.tiles.filter((t) => t.till).length; F.unpack(5, null); o.gone = V.birds.length;
+      const pen = M.items.filter((q) => q.pen !== undefined), mid = (k) => ({ x: M.steads[k].x + M.pen.x, z: M.steads[k].z + M.pen.z }); o.yards = [pen.length, M.steads.length, M.items.filter((q) => q.pen === undefined && M.steads.some((s, k) => Math.abs(q.x - mid(k).x) < 7.6 && Math.abs(q.z - mid(k).z) < 6.1)).length, M.items.findIndex((q) => q.pen !== undefined) + pen.length === M.items.length || M.items.filter((q) => q.pen === undefined).length];
+      return o; });
+    if (process.env.SHOW) console.log(JSON.stringify(r, null, 1));
+    ok(!r.early[0] && !r.early[1] && r.open[0] && r.open[2], 'when the line begins', [r.early, r.open]); ok(!r.bad.length && r.q === 6 && r.up, 'the quests of the hens', [r.q, r.bad, r.log]);
+    ok(['Tote', 'Feed', 'Gather', 'Water'].every((c) => r.clips.includes(c)) && ['walk', 'peck', 'eat', 'drink', 'preen', 'sun'].every((c) => r.did.includes(c)) && !r.out.length && r.near > .5, 'the day in the yard', [r.clips, r.did, r.out, r.near]); ok(r.night[0] >= 6 && r.night[1] === r.n[0], 'the night in the yard', [r.night, r.n]);
+    ok(r.hungry[0] && !r.hungry[1] && r.laid > 3 && Math.abs(r.slow - r.laid) < 4, 'eggs', [r.hungry, r.laid, r.slow]); ok(/^เก็บไข่/.test(r.order) && r.asked && !r.empty && r.back, 'orders and saving', [r.order, r.asked, r.empty, r.back]); ok(r.pack[0] === 149 && r.pack[1] && r.seen && r.tiles && !r.gone, 'what the friends see', [r.pack, r.seen, r.tiles, r.gone]); ok(r.yards[0] === r.yards[1] * 41 && !r.yards[2], 'the yards', r.yards);
+  },
   async grip({ p, ev }) {
     await p.waitForFunction(() => !game.A.models.ak47.wait);
     const r = await ev(() => {

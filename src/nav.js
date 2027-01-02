@@ -6,7 +6,7 @@ import * as M from './map.js';
 import { clamp, lerp, wrap } from './util.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), COUNT = 22, GAP = 6;
-const COLOR = { job: '#f2b705', farm: '#f2b705', order: '#e2711d', sell: '#f2b705', gang: '#ff5a45', way: '#d565c8' };
+const COLOR = { job: '#f2b705', farm: '#f2b705', order: '#e2711d', sell: '#f2b705', gang: '#ff5a45', way: '#d565c8', hen: '#6fbf4a' };
 export const metres = (d) => (d < 1000 ? `${Math.max(10, Math.round(d / 10) * 10)} ม.` : `${(d / 1000).toFixed(1)} กม.`);
 const wet = (a, b) => { const l = dist(a, b), n = Math.ceil(l / 6); for (let i = 1; i < n; i++) if (M.sample(M.water, lerp(a.x, b.x, i / n), lerp(a.z, b.z, i / n)) < 1) return true; return false; };
 
@@ -25,6 +25,7 @@ export class Nav {
     if (m && !(o && f.on && dist(m, o) < .1)) L.push({ k: 'farm', ...m, t: m.t ?? m.n ?? 'แปลงนา' });
     if (o) L.push({ k: 'order', ...o });
     const s = f.goal; if (s) L.push({ k: 'sell', ...s });
+    const h = g.hens?.mark; if (h) L.push({ k: 'hen', ...h });
     const d = g.gang.mark;
     if (d) L.push({ k: 'gang', ...d, t: g.gang.bounty ? 'หมายจับ' : !g.gang.on && g.gang.quest ? `คุยกับ${f.folk[g.gang.quest.by].name}` : g.gang.now ?? 'คดี' });
     if (g.way) L.push({ k: 'way', ...g.way, r: 14, t: 'หมุด' });
@@ -33,10 +34,10 @@ export class Nav {
 
   /** Something new was taken on: steer there. */
   watch() {
-    const { farm: f, gang: d, jobs: j, way } = this.g, now = { farm: `${f.q} ${f.on}`, gang: `${d.q} ${d.on} ${d.bounty?.i}`, order: f.order?.id ?? 0, job: j.job ? 1 : 0, way: way ? `${way.x} ${way.z}` : 0 }, old = this.sig;
+    const { farm: f, gang: d, jobs: j, way, hens: h } = this.g, now = { farm: `${f.q} ${f.on}`, hen: h?.on ? h.q + 1 : 0, gang: `${d.q} ${d.on} ${d.bounty?.i}`, order: f.order?.id ?? 0, job: j.job ? 1 : 0, way: way ? `${way.x} ${way.z}` : 0 }, old = this.sig;
     this.sig = now;
     if (!old) return;
-    for (const k of ['farm', 'gang', 'order', 'job', 'way']) if (now[k] !== old[k] && now[k] && (k !== 'gang' || d.on || d.bounty)) { this.focus = k; if (k !== 'farm' || f.on) this.off = false; this.t = 0; this.ping = this.g.time + 2; }
+    for (const k of ['farm', 'gang', 'order', 'job', 'way', 'hen']) if (now[k] !== old[k] && now[k] && (k !== 'gang' || d.on || d.bounty)) { this.focus = k; if (k !== 'farm' || f.on) this.off = false; this.t = 0; this.ping = this.g.time + 2; }
   }
 
   next() {

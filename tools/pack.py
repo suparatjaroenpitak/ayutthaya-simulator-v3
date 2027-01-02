@@ -15,6 +15,7 @@ import ultra
 import interiors
 import dress
 import things
+import hens
 import housekit
 from housekit import Door
 
@@ -27,7 +28,7 @@ LIFT, USED = 8, 16                               # flags: the tint counts four t
 SCAN = json.loads((paths.OUT.parents[1] / "tools/data/scan.json").read_text())      # colours measured in the reference pictures: {model: {material as written in the source: #rrggbb}}
 CLEAN = {"Glass", "Window", "Leaf", "Palm", "Grass", "Flower", "Blade", "GGrass", "Sign", "Gold", "Skin"}
 AGED = {"thai", "woodhouse", "shopwood", "shop3", "shop4", "market", "warehouse", "gas", "station", "school", "den", "sala", "hut", "barn", "mill", "farmstand", "tractor", "harvester", "sack", "hoe", "sickle", "can", "pump", "board",
-        "forsale", "scarecrow", "boat", "motorbike", "hammer", "rail", "bridge"}
+        "forsale", "scarecrow", "henfeeder", "henstep", "nestbox", "henwater", "boat", "motorbike", "hammer", "rail", "bridge"}
 FRESH = {"mangoes", "pinecrate", "bananas", "leafpacket", "fern", "bougain_pot", "teajar", "fruitbowl", "flowervase", "mealset", "palmpot", "compass"}      # food and plants: not old
 NOW = ["", False]                                # model that is being packed, and whether it is an old one
 MEAN = {}
@@ -378,7 +379,7 @@ class Pack:
         if not s.hd:
             slots += dress.dress(name, geos0 + slots, interiors.ROOMS or ([(0, 0, .2, None)] if name == "market" else []))
         s.v, s.i, s.nv, s.ni = [], [], 0, 0
-        things.EXACT, things.AIR = s.ns["PART"] in ("things", "houses", "arms") or name in things.OLD, s.ns["PART"] == "arms"
+        things.EXACT, things.AIR = s.ns["PART"] in ("things", "houses", "arms") or name in things.OLD or name in hens.NAMES, s.ns["PART"] == "arms"
         NOW[:] = name, name not in FRESH and (s.ns["PART"] in ("things", "arms") or name in things.OLD or name in AGED or (name[0] == "h" and name[1:].isdigit() and int(name[1:]) <= 40))
         planes = planes_of([g for g in geos0 if not getattr(g, "inside", False)], chunk, len(name)) if chunk else None
         e = s._ultra(name, geos0, [g for g in s._make(name, geos, True) if not isinstance(g, (dress.Slot, Door))], planes, reach) if s.hd else s._base(name, geos0, kind, planes, l1, l2, lods, reach, meta)
@@ -396,7 +397,7 @@ class Pack:
         print(f"{name:16s} tris {[r[3] // 3 for r in e['lod']]} inside {e.get('in', [0] * 4)[3] // 3} slots {len(e.get('slots', []))} boxes {len(e.get('col', []))} chunks {len(e.get('chunks', []))} {e.get('size', '')}", flush=True)
 
     def _base(s, name, geos, kind, planes, l1, l2, lods, reach, meta):
-        whole, (pane, geos) = geos, s._clear(geos, s.ns["PART"] == "things" or name in things.OLD) if kind != "vehicle" and kind != "glass" else ([], geos)
+        whole, (pane, geos) = geos, s._clear(geos, s.ns["PART"] == "things" or name in things.OLD or name in hens.NAMES) if kind != "vehicle" and kind != "glass" else ([], geos)
         shell_ = [g for g in whole if not getattr(g, "inside", False)]           # closed doors included: for the far levels
         inner, geos = [g for g in geos if getattr(g, "inside", False)], [g for g in geos if not getattr(g, "ghost", False)]
         B = np.array([g.bounds() for g in shell_ if not getattr(g, "trim", False)])      # trim (air conditioners) does not count: the size lays out the town, and saved games depend on it
@@ -433,7 +434,7 @@ class Pack:
     def _ultra(s, name, base, geos, planes, reach):
         """One vertex block; the index list is sorted by fracture chunk (same numbering as the base model), so the whole model
         and every broken state are ranges of the same data. Big faces are really cut, fine relief is shared out by triangle."""
-        base, geos = ([g for g in s._clear(q, s.ns["PART"] == "things" or name in things.OLD)[1] if not getattr(g, "ghost", False)] for q in (base, geos))
+        base, geos = ([g for g in s._clear(q, s.ns["PART"] == "things" or name in things.OLD or name in hens.NAMES)[1] if not getattr(g, "ghost", False)] for q in (base, geos))
         bvh = tree_of(geos)
         if planes is None:
             return {"lod": [s._put(geos, bvh, reach)]}

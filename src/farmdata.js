@@ -12,8 +12,9 @@ export const CROPS = {
 export const GOODS = {
   paddy: { name: 'ข้าวเปลือก', unit: 'กระสอบ', price: 48 }, rice: { name: 'ข้าวสาร', unit: 'กระสอบ', price: 135 }, melon: { name: 'แตงโม', unit: 'ลัง', price: 72 }, pine: { name: 'สับปะรด', unit: 'ลัง', price: 96 },
   ban: { name: 'กล้วย', unit: 'ลัง', price: 64 }, mango: { name: 'มะม่วง', unit: 'ลัง', price: 118 }, durian: { name: 'ทุเรียน', unit: 'ลัง', price: 430 },
+  egg: { name: 'ไข่ไก่', unit: 'แผง', price: 62 }, hen: { name: 'ไก่เนื้อ', unit: 'ตัว', price: 165 },
 };
-export const BUYS = { mill: { paddy: 1, rice: .82 }, market: { rice: 1, melon: 1, pine: 1, ban: 1, mango: 1, durian: 1 }, stall: { rice: .88, melon: .88, pine: .88, ban: .88, mango: .88, durian: .85 } };
+export const BUYS = { mill: { paddy: 1, rice: .82 }, market: { rice: 1, melon: 1, pine: 1, ban: 1, mango: 1, durian: 1, egg: 1, hen: 1 }, stall: { rice: .88, melon: .88, pine: .88, ban: .88, mango: .88, durian: .85, egg: .88, hen: .88 } };
 export const MILL_FEE = 10, DEBT = 20000;
 export const UPS = {
   pump: { name: 'ปั๊มน้ำและท่อ', cost: 4500, d: 'รดน้ำทุกแปลงให้เอง' }, stall: { name: 'แผงขายของหน้าไร่', cost: 3500, d: 'ขายของในยุ้งให้เองตอนกลางวัน' },
@@ -29,6 +30,7 @@ export const FOLK = {
   noi: { name: 'แม่ค้าน้อย', kind: 'auntie', idle: ['ผลไม้สด ๆ คนแย่งกันซื้อเลยจ้ะ', 'วันไหนของขาด ราคาก็ขึ้น', 'ทุเรียนนี่แหละ ทำคนรวยมาเยอะแล้ว'] },
   yai: { name: 'ผู้ใหญ่บ้าน', kind: 'islander', idle: ['ดูใบสั่งซื้อที่ป้ายได้ทุกวัน', 'ช่วยกันทำมาหากิน บ้านเราก็เจริญ'] },
 };
+FOLK.chan = { name: 'ป้าจันทร์', kind: 'auntie', shirt: 0xc8643c, idle: [] };       // she keeps the hens, see hens.js
 /** goal: e = event name counted by the farm ('sell' also counts 'sell:paddy'), or is = state that must hold */
 export const QUESTS = [
   { by: 'kaew', t: 'กลับบ้านนา', say: ['กลับมาแล้วหรือลูก บ้านเราเงียบเหงามานาน', 'พ่อทิ้งที่นาไว้สามแปลง กับหนี้โรงสีอีกสองหมื่นบาท', 'เริ่มจากไถดินก่อนนะ เดินไปที่แปลงหน้าบ้านแล้วลงมือได้เลย'], go: [{ e: 'till', n: 4, t: 'ไถดิน' }], at: 'plot', pay: 100, give: { seed: { rice: 24 } } },

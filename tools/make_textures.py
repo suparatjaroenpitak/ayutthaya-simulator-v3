@@ -32,7 +32,7 @@ P = {
     "Glass": "glass", "RuinBrick": "ruin", "OldStucco": "stucco", "Corrugated": "corrugated", "Gold": "gold", "Bark": "bark",
     "Leaf": "leaf", "Palm": "palm", "Grass": "grassblade", "Sign": "sign", "Shutter": "shutter", "Window": "window",
     "GGrass": "ggrass", "GDirt": "gdirt", "GPaddy": "gpaddy", "Asphalt": "asphalt", "Paving": "paving", "Flower": "flower",
-    "Clay": "clay", "Soil": "soil", "Straw": "straw", "Blade": "blade", "Skin": "skin",
+    "Clay": "clay", "Soil": "soil", "Straw": "straw", "Blade": "blade", "Skin": "skin", "Feather": "feather",
 }
 METAL = {"Steel": .9, "Gold": .95, "Corrugated": .35, "PaintedMetal": .15}
 
@@ -349,6 +349,18 @@ def skin(r):
     return pack(np.stack([.93 + .05 * a, .90 + .07 * a, .88 + .08 * a], -1) * (.95 + .07 * b[..., None]), b * .0006, .52 + .12 * a, .25)
 
 
+def feather(r):
+    """One vane of a feather, near white: the shaft at u = .5, barbs that run up and outwards, a few splits. For modelled feathers."""
+    y, x = np.mgrid[0:N, 0:N] / N
+    d = np.abs(x - .5) * 2
+    a, b = noise(r, 1.6), noise(r, 1, 8, None, (1, 5))
+    barb = .5 + .5 * np.cos(2 * np.pi * (y * 34 + d * 9 + .7 * (a - .5)))
+    shaft = np.exp(-((x - .5) / .016) ** 2)
+    split = np.clip((b - .74) * 6, 0, 1) * np.clip(d * 1.6 - .3, 0, 1)
+    c = .80 + .10 * barb + .10 * a - .20 * split - .10 * d ** 2
+    return pack(mix(np.repeat(c[..., None], 3, 2), [.97, .95, .92], shaft * .75), barb * .0016 + shaft * .004 - split * .002, .58 + .16 * a + .1 * split, .05)
+
+
 def one(a):
     i, name, spec = a
     r = np.random.default_rng(1000 + i)
@@ -381,5 +393,5 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(4) as ex:
         print(len(list(ex.map(one, jobs))), "layers")
     tiles = {"Fabric": .09, "RoofTile": 1.6, "Glass": 2, "RuinBrick": 1.6, "OldStucco": 3, "Corrugated": 3, "Gold": 1, "Bark": 1.2, "Leaf": 1, "Palm": 1, "Grass": 1, "Sign": 1, "Shutter": 1.4, "Window": 1,
-             "GGrass": 5, "GDirt": 5, "GPaddy": 5, "Asphalt": 4, "Paving": 2.4, "Flower": 1, "Clay": 1, "Soil": 1.5, "Straw": .6, "Blade": 1, "Skin": .25}
+             "GGrass": 5, "GDirt": 5, "GPaddy": 5, "Asphalt": 4, "Paving": 2.4, "Flower": 1, "Clay": 1, "Soil": 1.5, "Straw": .6, "Blade": 1, "Skin": .25, "Feather": .05}
     (paths.OUT / "layers.json").write_text(json.dumps([{"name": n, "tile": s["tile_m"] if isinstance(s, dict) and n != "Fabric" else tiles[n], "metal": METAL.get(n, 0)} for n, s in P.items()], indent=0))

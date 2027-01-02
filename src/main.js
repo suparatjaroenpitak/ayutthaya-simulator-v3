@@ -452,6 +452,7 @@ class Game {
     this.weather.update(dt);
     this.doors.update(dt);
     this.farm.update(dt);
+    this.hens.update(dt);
     this.gang.update(dt);
     if (I.act && !p.car && p.busy <= 0) { const a = this.jobs.action(); if (a?.hold) a.run(); }
     this.updateShots(dt);
@@ -486,6 +487,7 @@ class Game {
     for (const q of this.police.men) q.draw(w, cx, cz, D);
     this.online.draw(w, cx, cz, D);
     this.farm.draw(w, cx, cz);
+    this.hens.draw(w, cx, cz);
     this.gang.draw(w, cx, cz);
     const r = this.jobs.job?.p; if (r?.state === 'ride') r.draw(w, cx, cz, D);
     if (this.cam.d > .9) p.draw(w, cx, cz, D);
@@ -502,7 +504,7 @@ class Game {
   }
 
   marker() {
-    const k0 = this.nav.to?.k, m = k0 === 'order' ? this.farm.errand : k0 === 'farm' ? this.farm.mark : this.jobs.mark ?? this.farm.mark ?? this.farm.errand ?? null, g = this.ringM, h = this.jobs.home;
+    const k0 = this.nav.to?.k, m = k0 === 'order' ? this.farm.errand : k0 === 'farm' ? this.farm.mark : k0 === 'hen' ? this.hens.mark : this.jobs.mark ?? this.farm.mark ?? this.farm.errand ?? null, g = this.ringM, h = this.jobs.home;
     g.visible = !!m;
     if (m) { const c = this.cam.c.position, k = Math.min(1, Math.max(0, (Math.hypot(c.x - m.x, c.z - m.z) - m.r) / 8)); g.position.set(m.x, M.LAND + .05, m.z); g.scale.set(m.r, .7 + (m.big ? 39 : 6.3) * k, m.r); g.material.opacity = .5 + .14 * Math.sin(this.time * 3); }   // low when the camera is close, so it never covers the view
     const k = this.gang.mark; this.gangM.visible = !!k; if (k) { this.gangM.position.set(k.x, Math.max(M.LAND, this.phys.floor(k.x, k.z, M.LAND + .3, .5)) + .05, k.z); this.gangM.scale.set(k.r, k.r > 4 ? 14 : 2.4, k.r); }
@@ -553,7 +555,7 @@ async function main() {
   const load = document.getElementById('ui');
   load.innerHTML = '<div id="load"><h1><img src="./logo.webp" width="1200" height="608" alt="Ayutthaya simulator"></h1><p>โอเพนเวิลด์เมืองอยุธยา 5 × 5 กม.</p><div class="pb"><i></i></div><small>กำลังโหลด…</small></div>';
   try { await loadAll((f) => { const i = load.querySelector('.pb i'); if (i) i.style.width = `${f * 85}%`; }, g.set.q === 'low' || (g.set.q === 'mob' && MEM < 6), g.coarse); } catch (e) { load.querySelector('small').textContent = e.message; throw e; }
-  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga, Bl, Na, Ea] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js'), import('./blood.js'), import('./nav.js'), import('./eat.js')]);
+  const [map, W, P, D, Ac, Pl, J, Po, Fx, So, Ui, Fa, We, On, Ga, Bl, Na, Ea, He] = await Promise.all([import('./map.js'), import('./world.js'), import('./physics.js'), import('./destroy.js'), import('./actors.js'), import('./player.js'), import('./jobs.js'), import('./police.js'), import('./fx.js'), import('./audio.js'), import('./ui.js'), import('./farm.js'), import('./weather.js'), import('./online.js'), import('./gang.js'), import('./blood.js'), import('./nav.js'), import('./eat.js'), import('./hens.js')]);
   M = g.M = map; g.A = A; g.GUNS = GUNS; g.solve = solve; g.fire = (k) => fire(g, g.player, k); g.trace = (o, d, far) => trace(g, o, d, far);
   await D.Destroy.init();
   g.Vehicle = Ac.Vehicle; g.near = Ac.nearestRoad; g.Person = Ac.Person;
@@ -564,6 +566,7 @@ async function main() {
   g.phys = new P.Physics(g.world); g.doors = g.world.doors = g.phys.doors = new Dr.Doors(g); g.destroy = new D.Destroy(g); g.fx = new Fx.Fx(g.scene); g.blood = new Bl.Blood(g); g.sound = new So.Sound(); g.cam = new Cam(g); g.crowd = new Ac.Crowd(g); g.police = new Po.Police(g); g.jobs = new J.Jobs(g); g.weather = new We.Weather(g);
   g.player = new Pl.Player(g, M.lm.sanphet.x + 60, M.lm.sanphet.z + 60);
   g.farm = new Fa.Farm(g);
+  g.hens = new He.Hens(g, g.farm);
   g.gang = new Ga.Gang(g);
   g.nav = new Na.Nav(g); g.coins = new Coins(g); g.eat = new Ea.Eat(g);
   g.input = new Input(g, Ui.touch);

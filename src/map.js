@@ -158,7 +158,8 @@ export const steads = [[farm.x, farm.z, 4], [200, farm.z, 4], [30, farm.z, 4], [
 export const land = steads.map((s, k) => Array.from({ length: 12 }, (_, i) => ({ i, k, x: s.x - 36 + (i % 4) * 16, z: s.z + 4 - Math.floor(i / 4) * 14, own: k > 0 && i < 3 })));
 export let plots = land[0];
 export const settle = (k) => { plots = land[k]; };
-export const farmBed = (x, z) => steads.some((s) => Math.abs(x - s.x + 4) < 4.4 && z > s.z + 28 && z < s.z + 50 + s.gap) || (Math.abs(x - farm.mill.x) < 23.5 && Math.abs(z - farm.mill.z + 6) < 29) || land.some((L) => Math.abs(x - L[0].x - 24) < 34 && Math.abs(z - L[0].z + 14) < 22 && L.some((p) => p.own && Math.abs(x - p.x) < 6.6 && Math.abs(z - p.z) < 5.1));
+export const pen = { x: 38, z: 11, w: 15, d: 12 };                // the yard of the hens on every farm, from its middle; see hens.js
+export const farmBed = (x, z) => steads.some((s) => (Math.abs(x - s.x + 4) < 4.4 && z > s.z + 28 && z < s.z + 50 + s.gap) || (Math.abs(x - s.x - pen.x) < pen.w / 2 + .3 && Math.abs(z - s.z - pen.z) < pen.d / 2 + .3)) || (Math.abs(x - farm.mill.x) < 23.5 && Math.abs(z - farm.mill.z + 6) < 29) || land.some((L) => Math.abs(x - L[0].x - 24) < 34 && Math.abs(z - L[0].z + 14) < 22 && L.some((p) => p.own && Math.abs(x - p.x) < 6.6 && Math.abs(z - p.z) < 5.1));
 landmarks.push({ id: 'farm', name: 'ไร่นาของเรา', x: farm.x, z: farm.z, w: farm.w, d: farm.d, city: true, farm: true, items: [['hut', -44, 26, 0], ['barn', -22, 27, 0], ['board', 9, 43, 0], ['pump', -54, 6, 0], ['scarecrow', -28, -3, .3], ['scarecrow', 4, -17, -.4]] },
   { id: 'mill', name: 'โรงสีข้าวเฮงเจริญ', x: farm.mill.x, z: farm.mill.z, w: 66, d: 66, city: true, farm: true, items: [['mill', 0, 6, Math.PI]] });
 export const RAIL_X = 1470;
@@ -579,6 +580,14 @@ for (let k = 1; k < steads.length; k++) {
   for (const [m, x, z, yaw] of [['barn', -22, 27, 0], ['board', 9, 43, 0], ['pump', -54, 6, 0], ['scarecrow', -28, -3, .3], ['scarecrow', 4, -17, -.4]]) put(m, s.x + x, s.z + z, yaw).lm = `farm${k}`;
   for (const [m, x, z, yaw] of [['buffalo', 47, 14, .6 + k], ['buffalo_lie', 42, -2, 2.1 * k], ['haystack', 36, 8, k], ['dragonjar', -50.5, 31.5, 0], ['dragonjar', -51.6, 30.4, 1], ['firewood', -37, 26, 1.57], ['plantstand', -49.5, 21, -1.57], ['basketstack', -28.6, 34.6, .4], ['wheelbarrow', -15.4, 34.5, 2.2], ['ricesack', -14.8, 32.8, .5]]) at(m, x, z, yaw);
   for (const [m, x, z, q] of [['mango', -60, 40, 1], ['raintree', 54, 34, .9], ['banana', -60, 12, 1], ['banana', -57, 34, .9], ['coconut', 30, 38, 1], ['bougainvillea', -33, 41, .7]]) { const o = at(m, x, z, (x * 7 + k) % 6, [.95, 1, .9]); o.s = q; }
+}
+// The yards of the hens, after everything else for the same reason. What stood there goes to the back of it.
+for (const [k, s] of steads.entries()) {
+  const X = s.x + pen.x, Z = s.z + pen.z, W = pen.w / 2, D = pen.d / 2; let n = 0;
+  for (const o of items) if (Math.abs(o.x - X) < W + 2.4 && Math.abs(o.z - Z) < D + 2.4) { o.was ??= { m: o.m, x: o.x, z: o.z }; o.x = s.x + 32 + n * 5; o.z = s.z - 9 - (n++ % 2) * 4; o.y = landY(o.x, o.z) - .03; }
+  const set = (m, x, z, yaw = 0) => { const o = put(m, X + x, Z + z, yaw); o.lm = `farm${k}`; o.pen = k; };
+  for (let i = 0; i < 10; i++) { const x = (i - 4.5) * 1.5; set('henfence', x, -D); if (i !== 5 && i !== 6) set('henfence', x, D); if (i < 8) for (const q of [-1, 1]) set('henfence', q * W, (i - 3.5) * 1.5, Math.PI / 2); }
+  for (const [m, x, z] of [['henfeeder', -2.6, -1.2], ['henwater', 3.2, -.6], ['nestbox', -5.6, -4.9], ['nestbox', -4.6, -4.9], ['nestbox', -3.6, -4.9], ['henroost', 3.6, -4.2], ['hencrate', 5.4, 4.6]]) set(m, x, z);
 }
 steads[0].home = items.find((o) => o.lm === 'farm' && o.m === 'hut');
 export const inIsland = inRing;
