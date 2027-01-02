@@ -377,6 +377,23 @@ const T = {
     const r = await ev(async () => { const d = new DOMParser().parseFromString(await (await fetch('./')).text(), 'text/html'), m = (k) => d.querySelector(`meta[property="${k}"],meta[name="${k}"]`)?.content, u = m('og:image'), i = new Image(), a = await fetch('./' + u.split('/').pop()), b = await a.blob(); i.src = URL.createObjectURL(b); await i.decode(); return { u, t: m('twitter:image'), c: m('twitter:card'), d: m('og:description'), url: m('og:url'), s: [i.width, i.height].join(), w: [m('og:image:width'), m('og:image:height')].join(), type: [b.type, m('og:image:type')], kb: b.size / 1024 }; });
     ok(/^https:\/\/.+\/cover\.jpg/.test(r.u) && r.t === r.u && r.c === 'summary_large_image' && r.d && !r.url && r.s === '1200,630' && r.w === r.s && r.type[0] === r.type[1] && r.kb < 300, 'link card', r);
   },
+  /** Quests that want the same thing do not work against each other: one card, one arrow, the right seed, and the goods of an order are not sold. */
+  async clash({ p, ev }) {
+    const r = await ev(() => {
+      const g = game, F = g.farm, N = g.nav, q = g.player, P = F.place, o = {}, el = document.querySelector('#quest'); g.crowd.maxCars = g.crowd.maxPeds = 0; g.gang.q = 99; for (const k in F.store) F.store[k] = 0; for (const k in F.seeds) F.seeds[k] = 12; N.off = false; for (const v of g.vehicles) if (v.own) v.cargo = {};
+      const T = F.tiles.filter((t) => t.p.own), put = (k, n) => { F.order = { id: 900, who: 'ร้านก๋วยเตี๋ยวเรือ', k, n, pay: 100, x: P.market.x - 60, z: P.market.z + 40, by: 99, at: 'x' }; F.orders = [F.order]; }, see = (f) => { if (f) N.focus = f; N.t = 0; N.update(0); N.t = 0; N.update(0); g.ui.tm = 0; g.ui.update(.05); const t = el.innerHTML; return { k: N.to?.k, t: N.to?.t, cards: el.querySelectorAll('hr').length + 1, arrows: t.split('➜').length - 1, text: el.innerText, opts: N.options().map((x) => x.k).join() }; };
+      T.forEach((t) => Object.assign(t, { till: true, c: null, g: 0, w: 1, f: 0 })); F.q = 8; F.on = true; F.prog = {}; F.seed = 'melon'; g.hens.q = 99;
+      put('rice', 8); o.feast = see('order'); o.seed = F.seed; const t = F.mark; go(t.x, t.z - .9); o.act = g.jobs.action()?.label; F.seed = 'melon'; F.picked = true; o.byhand = [see().t, F.seed]; N.focus = 'order';
+      F.order = null; o.board = see('farm');
+      // the story sells rice, the order needs rice
+      F.q = 4; F.prog = {}; put('rice', 8); const c = g.vehicles.find((v) => v.own && v.kind === 'huakob'); Object.assign(c, { x: P.barn.x + 5, z: P.barn.z + 4 }); c.cargo = { rice: 8 }; q.x = c.x + 2; q.z = c.z; o.short = see('order'); c.cargo = { rice: 12 }; o.more = see('farm'); o.market = Math.hypot(F.mark.x - P.market.x, F.mark.z - P.market.z) < 1;
+      F.sellPanel('market'); const row = () => [...document.querySelectorAll('#panel li')].find((l) => /ข้าวสาร/.test(l.innerText)); o.row = row().innerText; row().querySelectorAll('button')[1].click(); o.left = c.cargo.rice; g.ui.close();
+      // the stand in front of the farm
+      F.up.stall = 1; c.cargo = {}; F.store.rice = 10; g.hour = 10; F.pass(4); o.stand = F.store.rice; delete F.up.stall; F.order = null; return o;
+    });
+    ok(r.feast.cards === 1 && r.feast.arrows === 1 && /งานบุญ[^]*0\/2[^]*8 กระสอบ[^]*มีแล้ว 0\/8[^]*➜ ปลูกข้าว$/.test(r.feast.text.trim()) && r.feast.opts === 'order', 'the festival and its order are one task', r.feast); ok(r.seed === 'rice' && /^ปลูกข้าว/.test(r.act) && r.byhand[1] === 'melon' && /^เลือกพันธุ์/.test(r.byhand[0]), 'the seed of the quest', [r.seed, r.act, r.byhand]);
+    ok(/ป้าย/.test(r.board.t) && r.short.cards === 1 && r.short.opts === 'order' && /^ส่งของให้/.test(r.short.t) && r.market && r.more.cards === 2 && r.more.arrows === 1, 'order before market', [r.board, r.short, r.more, r.market]); ok(/ใบสั่งซื้อต้องใช้ 8/.test(r.row) && r.left === 8 && r.stand === 8, 'the goods of the order are kept', [r.row, r.left, r.stand]);
+  },
   async sellnav({ ev }) {
     const r = await ev(() => {
       const g = game, F = g.farm, N = g.nav, q = g.player, P = F.place, o = {}; g.crowd.maxCars = g.crowd.maxPeds = 0; g.gang.q = 99; F.q = 4; F.on = true; F.prog = {}; F.order = null; for (const k in F.store) F.store[k] = 0; for (const k in F.seeds) F.seeds[k] = 0; N.off = false;
@@ -592,7 +609,7 @@ const T = {
       for (const c of ['Water', 'Feed', 'Gather', 'Tote']) for (const d of [4, 10, 20, 40]) { for (let i = 0; i < 1500 && H.man.clip !== c; i++) { g.time += .1; H.update(.1); } go(H.man.x, H.man.z + d); g.cam.update?.(0); g.render(.01); }
       o.clips = [...clips]; o.did = [...did]; o.out = out.slice(0, 3); o.near = near; g.hour = 22; for (let i = 0; i < 400; i++) { g.time += .1; H.update(.1); } o.night = [H.birds.filter((b) => b.st === 'roost' && b.y > .3).length, H.birds.filter((b) => ['roost', 'sleep'].includes(b.st)).length, H.man.clip]; g.hour = 10; go(c0.x, c0.z + 4); g.render(.05);
       // nothing to eat: nobody dies, nobody lays; a full day pays
-      H.mine.food = 0; H.mine.eggs = 0; H.pass(1); H.mine.eggs = 0; const n0 = H.birds.length; H.pass(60); o.hungry = [H.birds.length === n0, H.mine.eggs]; H.mine.food = H.mine.water = 100; H.pass(8); o.laid = H.mine.eggs; H.mine.eggs = 0; H.mine.food = H.mine.water = 100; for (let i = 0; i < 600; i++) H.pass(1 / 75); o.slow = H.mine.eggs;
+      H.mine.food = 0; H.mine.eggs = 0; H.pass(1); H.mine.eggs = 0; const n0 = H.birds.length; H.pass(60); o.hungry = [H.birds.length === n0, H.mine.eggs]; const e0 = H.birds.map((q) => q.e); H.mine.food = H.mine.water = 100; H.pass(8); o.laid = H.mine.eggs; H.mine.eggs = 0; H.birds.forEach((q, i) => { q.e = e0[i]; }); H.mine.food = H.mine.water = 100; for (let i = 0; i < 600; i++) H.pass(1 / 75); o.slow = H.mine.eggs;
       // an order for eggs leads to the nests; old saves without hens; saving and loading; 149 signs for the friends
       F.store.egg = 0; for (const v of g.vehicles) v.cargo = {}; F.order = { id: 1, who: 'x', k: 'egg', n: 4, pay: 9, x: 0, z: 0, by: 99, at: 'x' }; H.mine.eggs = 3; o.order = F.errand.t; F.order = null; F.store.egg = 2; for (let d = 1; d < 30; d++) { F.newOrders(d); o.asked ||= F.orders.some((q) => q.k === 'egg'); }
       const S = JSON.parse(JSON.stringify(H.save())); H.reset(); o.empty = H.birds.length; H.load(undefined); H.load(S); o.back = JSON.stringify(H.save()) === JSON.stringify(S);

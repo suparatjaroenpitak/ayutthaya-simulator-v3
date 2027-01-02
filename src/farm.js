@@ -87,7 +87,7 @@ export class Farm {
       const H = this.g.hour;
       this.stallT += h > 3 ? 5 : H > 7 && H < 19 ? h : 0;
       let got = 0, n = 0;
-      while (this.stallT >= .5) { this.stallT -= .5; const k = Object.keys(BUYS.stall).filter((q) => this.store[q] > 0).sort((a, b) => this.price(b, 'stall') - this.price(a, 'stall'))[0]; if (!k) { this.stallT = 0; break; } got += this.price(k, 'stall'); n++; this.store[k]--; this.sold[k] += .5; this.ev('sell:' + k, 1); }
+      while (this.stallT >= .5) { this.stallT -= .5; const k = Object.keys(BUYS.stall).filter((q) => this.store[q] > this.keep(q, this.store[q])).sort((a, b) => this.price(b, 'stall') - this.price(a, 'stall'))[0]; if (!k) { this.stallT = 0; break; } got += this.price(k, 'stall'); n++; this.store[k]--; this.sold[k] += .5; this.ev('sell:' + k, 1); }
       if (n) { this.g.player.money += got; this.stats.income += got; this.g.sound.coin(); this.g.ui.toast(`แผงหน้าไร่ขายได้ ${n} หน่วย ${baht(got)}`); }
     }
   }
@@ -192,7 +192,7 @@ export class Farm {
   sellPanel(at) {
     const g = this.g, p = g.player, want = (q) => [...Object.keys(BUYS[at]), ...(at === 'mill' ? ['paddy'] : [])].some((k) => q?.cargo?.[k]), near = g.vehicles.filter((q) => want(q) && !q.driver && !q.dead && !q.sunk && dist(q, p) < 26).sort((a, b) => dist(a, p) - dist(b, p))[0], own = this.cart(), c = want(own) ? own : near ?? own, cg = c?.cargo ?? {}, name = at === 'mill' ? 'โรงสีข้าวเฮงเจริญ' : 'ตลาดเจ้าพรหม';
     g.ui.list(() => {
-      const rows = Object.keys(BUYS[at]).map((k) => ({ t: `${GOODS[k].name} <b>${baht(this.price(k, at))}</b>`, d: `บนรถ ${cg[k] ?? 0} ${GOODS[k].unit}`, b: [['ขาย 1', () => this.sell(c, k, 1, at), !cg[k]], ['ขายหมด', () => this.sell(c, k, 999, at), !cg[k]]] }));
+      const rows = Object.keys(BUYS[at]).map((k) => { const n = cg[k] ?? 0, s = this.keep(k, n), m = n - s; return { t: `${GOODS[k].name} <b>${baht(this.price(k, at))}</b>`, d: `บนรถ ${n} ${GOODS[k].unit}${s && n ? ` · ใบสั่งซื้อต้องใช้ ${Math.min(s, n)}` : ''}`, b: [['ขาย 1', () => this.sell(c, k, 1, at), !n], s && m > 0 ? [`ขาย ${m}`, () => this.sell(c, k, m, at)] : ['ขายหมด', () => this.sell(c, k, 999, at), !n]] }; });
       const S = [{ h: 'ขาย', rows }];
       if (at === 'mill') {
         const n = Math.floor((cg.paddy ?? 0) / 2);
@@ -358,7 +358,8 @@ export class Farm {
   sow(S, n) {
     const P = this.place, s = S.includes(this.seed) && this.seeds[this.seed] > 0 ? this.seed : S.find((k) => this.seeds[k] > 0);
     if (!s) return { x: P.mill.x, z: P.mill.z, r: 5, t: `ซื้อพันธุ์${n}ที่โรงสี` };
-    return this.spot((q) => q.till && !q.c, `${this.seed === s ? '' : 'เลือกพันธุ์แล้ว'}ปลูก${CROPS[s].name}`) ?? this.spot((q) => !q.till, `ไถดินเพื่อปลูก${n}`) ?? this.spot((q) => this.ripe(q), 'เก็บเกี่ยวแปลงที่สุกก่อน') ?? { x: P.home.x, z: P.home.z, r: 2, t: this.g.net ? 'รอให้พืชในแปลงสุก' : 'นอนรอให้พืชในแปลงสุก' };
+    const at = this.spot((q) => q.till && !q.c, `${this.seed === s ? '' : 'เลือกพันธุ์แล้ว'}ปลูก${CROPS[s].name}`); if (at) return { ...at, seed: s };
+    return this.spot((q) => !q.till, `ไถดินเพื่อปลูก${n}`) ?? this.spot((q) => this.ripe(q), 'เก็บเกี่ยวแปลงที่สุกก่อน') ?? { x: P.home.x, z: P.home.z, r: 2, t: this.g.net ? 'รอให้พืชในแปลงสุก' : 'นอนรอให้พืชในแปลงสุก' };
   }
 
   /** How many of k there are: in the barn and on vehicles. */
@@ -381,9 +382,18 @@ export class Farm {
     return full ? this.toBarn('ลงของที่ยุ้งก่อน แล้วขนข้าวเปลือกขึ้นรถ') : this.haul(['paddy'], this.place.mill, 'สีข้าวเป็นข้าวสารที่โรงสี', 2) ?? this.toBarn('ขนข้าวเปลือกขึ้นรถที่ยุ้ง');
   }
 
+  /** The accepted order needs the same goods and there are not more of them than it takes: it has a date, so it goes before the market. */
+  first(K) { const o = this.order; return !!o && K.includes(o.k) && this.have(o.k) <= o.n; }
+
+  /** The story asks for just what the order asks for: one task, one card. */
+  get same() { const e = this.on && this.errand, m = e && this.mark; return !!m && (m.t ?? m.n) === e.t && dist(m, e) < .1 && /^(order|sell)/.test(this.quest.go[this.goals().findIndex((o) => o.v < o.n)]?.e); }
+
+  /** How many of the cg units of k in one place must stay for the order. */
+  keep(k, cg) { const o = this.order, n = !o ? 0 : o.k === k ? o.n : o.k === 'rice' && k === 'paddy' ? 2 * Math.max(0, o.n - this.have('rice')) : 0; return Math.max(0, n - this.have(k) + cg); }
+
   /** The market or the mill of a selling quest while there is still something else to do first: a second target of the navigator. */
   get goal() {
-    const o = this.on && this.quest?.go[this.goals().findIndex((q) => q.v < q.n)], m = this.mark; if (!o?.e?.startsWith('sell') || !m) return null;
+    const o = this.on && this.quest?.go[this.goals().findIndex((q) => q.v < q.n)], m = this.mark; if (!o?.e?.startsWith('sell') || !m || this.same) return null;
     const mill = o.e === 'sell:paddy', at = mill ? this.place.mill : this.place.market;
     return dist(at, m) < 1 ? null : { x: at.x, z: at.z, r: 6, t: mill ? 'โรงสี' : 'ตลาดเจ้าพรหม' };
   }
@@ -393,7 +403,7 @@ export class Farm {
     const q = this.quest, P = this.place, r = (p, rad, n) => ({ x: p.x, z: p.z, r: rad, n });
     if (!q) return null;
     if (!this.on) return r(this.folk[q.by], 1.6, `คุยกับ${FOLK[q.by].name}`);
-    const i = this.goals().findIndex((o) => o.v < o.n), o = q.go[i] ?? q.go[0], e = o.e ?? o.is, say = (m) => m && { x: m.x, z: m.z, r: m.r, n: m.t };
+    const i = this.goals().findIndex((o) => o.v < o.n), o = q.go[i] ?? q.go[0], e = o.e ?? o.is, say = (m) => m && { x: m.x, z: m.z, r: m.r, n: m.t, seed: m.seed };
     if (e === 'till') return say(this.spot((t) => !t.till, 'ไถดิน') ?? this.sow(Object.keys(CROPS), 'พืช'));
     if (e.startsWith('plant')) { const k = e.slice(6); return say(k === 'tree' ? this.sow(TREE, 'ผลไม้') : this.sow([k], CROPS[k].name)); }
     if (e === 'water') return say(this.spot((t) => t.c && t.w < .45, 'รดน้ำ') ?? this.sow(Object.keys(CROPS), 'พืช'));
@@ -403,6 +413,7 @@ export class Farm {
     if (e === 'mill') return this.haul(['paddy'], P.mill, 'สีข้าวที่โรงสี', 2) ?? this.grow(['paddy']);
     if (e.startsWith('sell')) {
       const k = e.slice(5), K = k === 'tree' ? TREE : [k], n = k === 'tree' ? 'ผลไม้' : GOODS[k].name;
+      if (this.first(K)) return this.errand;
       return this.haul(K, k === 'paddy' ? P.mill : P.market, `ขาย${n}ที่${k === 'paddy' ? 'โรงสี' : 'ตลาดเจ้าพรหม'}`) ?? (k === 'rice' ? this.haul(['paddy'], P.mill, 'สีข้าวเป็นข้าวสารที่โรงสี', 2) ?? this.grow(['paddy']) : this.grow(K));
     }
     if (e === 'order') return this.order ? say(this.errand) : r(P.board, 2.4, 'รับใบสั่งซื้อที่ป้าย');
@@ -422,7 +433,8 @@ export class Farm {
     const q = this.quest;
     if (!q) return '';
     if (!this.on) return `<b>${q.t}</b><br>คุยกับ${FOLK[q.by].name}`;
-    return `<b>${q.t}</b>${this.goals().map((g) => `<br>${g.v >= g.n ? '✓' : '·'} ${g.t}${g.n > 1 ? ` ${g.v.toLocaleString('th-TH')}/${g.n.toLocaleString('th-TH')}` : ''}`).join('')}${this.mark?.t ? `<br><i>➜ ${this.mark.t}</i>` : ''}`;
+    const L = this.same && this.task.replace(/<\/?b>/g, '');
+    return `<b>${q.t}</b>${this.goals().map((g) => `<br>${g.v >= g.n ? '✓' : '·'} ${g.t}${g.n > 1 ? ` ${g.v.toLocaleString('th-TH')}/${g.n.toLocaleString('th-TH')}` : ''}`).join('')}${L ? `<br>${L}` : this.mark?.t ? `<br><i>➜ ${this.mark.t}</i>` : ''}`;
   }
 
   get wealth() { const own = M.plots.filter((p) => p.own).length; let v = this.g.player.money - this.debt + own * 1400; for (const k in this.up) v += UPS[k].cost * .8; for (let i = 1; i <= this.house; i++) v += HOUSES[i].cost; for (const k in this.store) v += this.store[k] * GOODS[k].price * .7; return v; }
@@ -453,7 +465,7 @@ export class Farm {
 
   seedPanel() {
     const g = this.g;
-    g.ui.list(() => ({ h: 'เลือกพันธุ์พืช', sub: `ปุ๋ย ${this.fert} · ใส่ให้เองเมื่อมี`, rows: Object.entries(CROPS).map(([k, v]) => ({ t: v.name, d: `มี ${this.seeds[k]} · โต ${v.grow} ชม. · ขาย ${baht(GOODS[v.good].price)}`, b: [[this.seed === k ? 'เลือกอยู่' : 'เลือก', () => { this.seed = k; g.ui.close(); }, this.seed === k]] })) }));
+    g.ui.list(() => ({ h: 'เลือกพันธุ์พืช', sub: `ปุ๋ย ${this.fert} · ใส่ให้เองเมื่อมี`, rows: Object.entries(CROPS).map(([k, v]) => ({ t: v.name, d: `มี ${this.seeds[k]} · โต ${v.grow} ชม. · ขาย ${baht(GOODS[v.good].price)}`, b: [[this.seed === k ? 'เลือกอยู่' : 'เลือก', () => { this.seed = k; this.picked = true; g.ui.close(); }, this.seed === k]] })) }));
   }
 
   update(dt) {

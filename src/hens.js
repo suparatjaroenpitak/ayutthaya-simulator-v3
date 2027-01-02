@@ -277,7 +277,7 @@ export class Hens {
     if (e === 'hwater') return S(WATER, 1.3, 'เติมน้ำให้ไก่ที่ถัง');
     if (e === 'egg') return this.grow('egg');
     if (e === 'hcatch') return this.grow('hen');
-    if (e === 'sell:egg' || e === 'sell:hen') { const k = e.slice(5), i = q.go.indexOf(o); if (this.f.have(k) < o.n - (this.prog[i] ?? 0)) return this.grow(k);          // not before there is enough
+    if (e === 'sell:egg' || e === 'sell:hen') { const k = e.slice(5), i = q.go.indexOf(o); if (this.f.first([k])) return this.f.errand; if (this.f.have(k) < o.n - (this.prog[i] ?? 0)) return this.grow(k);          // not before there is enough
       return this.f.haul([k], this.f.place.market, k === 'egg' ? 'ขายไข่ไก่ที่ตลาดเจ้าพรหม' : 'ขายไก่เนื้อที่ตลาดเจ้าพรหม') ?? this.grow(k); }
     if (this.birds.length >= this.room) return !this.up ? shop('ขยายคอกกับป้าจันทร์') : this.ripe ? S(CRATE, 1.4, 'จับไก่เนื้อใส่กรง') : this.want('ไก่เนื้อโต');
     return shop(e === 'breeds' ? 'ซื้อไก่พันธุ์ที่ยังขาดกับป้าจันทร์' : e === 'birds' ? 'ซื้อไก่เพิ่มกับป้าจันทร์' : 'ซื้อลูกไก่เนื้อกับป้าจันทร์');

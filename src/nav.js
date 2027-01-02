@@ -22,10 +22,10 @@ export class Nav {
   options() {
     const g = this.g, L = [], f = g.farm, o = f.errand, m = f.mark;
     if (g.jobs.mark) L.push({ k: 'job', ...g.jobs.mark, t: g.jobs.text });
-    if (m && !(o && f.on && dist(m, o) < .1)) L.push({ k: 'farm', ...m, t: m.t ?? m.n ?? 'แปลงนา' });
+    if (m && !(o && f.on && (dist(m, o) < .1 || f.same))) L.push({ k: 'farm', ...m, t: m.t ?? m.n ?? 'แปลงนา' });
     if (o) L.push({ k: 'order', ...o });
     const s = f.goal; if (s) L.push({ k: 'sell', ...s });
-    const h = g.hens?.mark; if (h) L.push({ k: 'hen', ...h });
+    const h = g.hens?.mark; if (h && !(o && h.t === o.t && dist(h, o) < .1)) L.push({ k: 'hen', ...h });
     const d = g.gang.mark;
     if (d) L.push({ k: 'gang', ...d, t: g.gang.bounty ? 'หมายจับ' : !g.gang.on && g.gang.quest ? `คุยกับ${f.folk[g.gang.quest.by].name}` : g.gang.now ?? 'คดี' });
     if (g.way) L.push({ k: 'way', ...g.way, r: 14, t: 'หมุด' });
@@ -106,7 +106,9 @@ export class Nav {
       this.t = .12;
       const L = this.options(), was = this.to?.k;
       this.to = this.off ? null : L.find((o) => o.k === this.focus) ?? L[0] ?? null;
-      if (this.to?.k !== was) this.key = null;
+      const f = g.farm, s = this.to?.seed;
+      if (this.to?.k !== was) { this.key = null; f.picked = false; }
+      if (s && s !== f.seed && !f.picked && f.seeds[s] > 0) { f.seed = s; this.to = this.options().find((o) => o.k === this.to.k) ?? this.to; }      // the button plants what the quest asks for, until another kind is picked by hand
       this.any = L.length > 0; this.back = false;
       if (this.to) this.route(); else this.path = null;
       if (this.to && dist(p, this.to) < Math.max(this.to.r ?? 3, 9)) this.path = null;       // there
